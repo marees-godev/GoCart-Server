@@ -65,6 +65,7 @@ const (
 	EventTypeProductUpdated   = "ProductUpdated"
 	EventTypeProductPublished = "ProductPublished"
 	EventTypeProductDeleted   = "ProductDeleted"
+	EventTypeProductReported  = "ProductReported"
 
 	// Return Service Events
 	EventTypeReturnRequested      = "ReturnRequested"
@@ -145,6 +146,7 @@ const (
 	TopicProductUpdated   = "gocart.accounts"
 	TopicProductPublished = "gocart.accounts"
 	TopicProductDeleted   = "gocart.accounts"
+	TopicProductReported  = "gocart.accounts"
 
 	// Return Service Topics
 	TopicReturnRequested      = "gocart.orders"
