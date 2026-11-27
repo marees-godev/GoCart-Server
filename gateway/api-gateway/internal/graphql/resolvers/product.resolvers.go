@@ -539,8 +539,8 @@ func (r *queryResolver) ProductReports(ctx context.Context, productID *string, l
 	}
 
 	var pID *string
-	if productID != nil {
-		id := *productID
+	if productID != nil && strings.TrimSpace(*productID) != "" {
+		id := strings.TrimSpace(*productID)
 		pID = &id
 	}
 
