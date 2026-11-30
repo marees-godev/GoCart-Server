@@ -19,6 +19,9 @@ service NotificationService {
 
   rpc GetUserPreferences (GetUserPreferencesRequest) returns (GetUserPreferencesResponse);
   rpc UpdateUserPreference (UpdateUserPreferenceRequest) returns (UpdateUserPreferenceResponse);
+
+  rpc SubscribeNewsletter (SubscribeNewsletterRequest) returns (SubscriberNewsletterResponse);
+  rpc UnsubscribeNewsletter (UnsubscribeNewsletterRequest) returns (UnsubscribeNewsletterResponse);
 }
 
 message Notification {
@@ -196,4 +199,24 @@ message UpdateUserPreferenceRequest {
 message UpdateUserPreferenceResponse {
   bool success = 1;
   PreferenceItem preference = 2;
+}
+
+message SubscribeNewsletterRequest {
+  string email = 1;
+  optional string user_id = 2;
+}
+
+message SubscriberNewsletterResponse {
+  bool success = 1;
+  string message = 2;
+  bool already_subscribed = 3;
+}
+
+message UnsubscribeNewsletterRequest {
+  string token = 1;
+}
+
+message UnsubscribeNewsletterResponse {
+  bool success = 1;
+  string message = 2;
 }

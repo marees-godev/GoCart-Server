@@ -228,6 +228,39 @@ func (r *mutationResolver) UpdateNotificationPreference(ctx context.Context, inp
 	}, nil
 }
 
+// SubscribeNewsletter is the resolver for the subscribeNewsletter field.
+func (r *mutationResolver) SubscribeNewsletter(ctx context.Context, email string) (*model.NewsletterSubscriptionResponse, error) {
+	client, err := r.getNotificationClient()
+	if err != nil {
+		return nil, err
+	}
+
+	normEmail := strings.TrimSpace(email)
+	if normEmail == "" {
+		return nil, appErrors.BadRequest("email is required")
+	}
+
+	var userIDPtr *string
+	authUserID := getAuthUserIDFromCtx(ctx)
+	if authUserID != "" {
+		userIDPtr = &authUserID
+	}
+
+	resp, err := client.SubscribeNewsletter(ctx, &notificationpb.SubscribeNewsletterRequest{
+		Email:  normEmail,
+		UserId: userIDPtr,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return &model.NewsletterSubscriptionResponse{
+		Success:           resp.GetSuccess(),
+		Message:           resp.GetMessage(),
+		AlreadySubscribed: resp.GetAlreadySubscribed(),
+	}, nil
+}
+
 // Notifications is the resolver for the notifications field.
 func (r *queryResolver) Notifications(ctx context.Context, userID *string, filter *model.NotificationFilterInput, limit *int, offset *int) (*model.NotificationList, error) {
 	client, err := r.getNotificationClient()

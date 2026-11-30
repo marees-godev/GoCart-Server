@@ -29,6 +29,13 @@ const (
 	ChannelPush  = "PUSH"
 )
 
+type NewsletterStatus string
+
+const (
+	NewsletterStatusSubscribed   NewsletterStatus = "SUBSCRIBED"
+	NewsletterStatusUnsubscribed NewsletterStatus = "UNSUBSCRIBED"
+)
+
 type Channel struct {
 	ID        string    `json:"id"`
 	Code      string    `json:"code"`
@@ -56,6 +63,23 @@ type Preference struct {
 	IsEnabled bool      `json:"is_enabled"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type NewsletterSubscriber struct {
+	ID               string           `json:"id"`
+	Email            string           `json:"email"`
+	UserID           *string          `json:"user_id,omitempty"`
+	Status           NewsletterStatus `json:"status"`
+	UnsubscribeToken string           `json:"unsubscribe_token"`
+	SubscribedAt     time.Time        `json:"subscribed_at"`
+	UnsubscribedAt   *time.Time       `json:"unsubscribed_at,omitempty"`
+	CreatedAt        time.Time        `json:"created_at"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+}
+
+type SubscribeResult struct {
+	Subscriber        *NewsletterSubscriber
+	AlreadySubscribed bool
 }
 
 type NotificationJob struct {

@@ -224,5 +224,19 @@
     "channel": "PUSH",
     "subject_template": "Product Reported",
     "body_template": "A report was submitted for product #{{.ProductID}}."
+  },
+  {
+    "event_type": "NewsletterSubscribed",
+    "channel":"EMAIL",
+    "subject_template":"🎉 Welcome to GoCart VIP Club — Here is your 10% OFF code!",
+    "body_template": "Hello {{.Email}}, welcome to the GoCart VIP Club! Use code {{if .DiscountCode}}{{.DiscountCode}}{{else}}VIPWELCOME10{{end}} for 10% off your next order. Unsubscribe: {{.UnsubscribeURL}}",
+    "template_file": "emails/vip_club_welcome.html"
+  },
+  {
+    "event_type": "DailyNewsletter",
+    "channel": "EMAIL",
+    "subject_template": "🔥 Today's Top Deals & Flash Drops on GoCart!",
+    "body_template": "Check out today's exclusive discounts on GoCart! Unsubscribe: {{.UnsubscribeURL}}",
+    "template_file": "emails/daily_newsletter.html"
   }
 ]
