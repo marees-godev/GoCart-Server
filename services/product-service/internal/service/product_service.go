@@ -32,6 +32,7 @@ type StoreClient interface {
 
 type CategoryClient interface {
 	GetCategory(ctx context.Context, in *categorypb.GetCategoryRequest, opts ...grpc.CallOption) (*categorypb.GetCategoryResponse, error)
+	ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error)
 }
 
 type MerchantClient interface {
@@ -46,6 +47,7 @@ type ProductService interface {
 	CreateProduct(ctx context.Context, req dto.CreateProductRequest) (*model.Product, error)
 	GetProduct(ctx context.Context, id string) (*model.Product, error)
 	ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error)
+	SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error)
 	UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error)
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
@@ -281,6 +283,7 @@ func (s *productService) CreateProduct(ctx context.Context, req dto.CreateProduc
 		Status:              prodStatus,
 		ImageURL:            imgURL,
 		AvgRating:           0.00,
+		Brand:               req.Brand,
 		Weight:              req.Weight,
 		IsExchangeEligible:  req.IsExchangeEligible,
 		MaxExchangeDiscount: req.MaxExchangeDiscount,
@@ -310,6 +313,43 @@ func (s *productService) GetProduct(ctx context.Context, id string) (*model.Prod
 
 func (s *productService) ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error) {
 	return s.repo.ListProducts(ctx, req)
+}
+
+func (s *productService) SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error) {
+	if err := req.Validate(); err != nil {
+		return nil, 0, err
+	}
+
+	var matchingCategoryIDs []string
+	if s.categoryClient != nil && req.CategoryID == "" {
+		catResp, err := s.categoryClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{
+			Limit: 100,
+		})
+		if err == nil && catResp != nil {
+			queryLower := strings.ToLower(req.Query)
+			words := strings.Fields(queryLower)
+			for _, cat := range catResp.Categories {
+				if cat == nil || !cat.IsActive {
+					continue
+				}
+				catNameLower := strings.ToLower(cat.Name)
+				matched := strings.Contains(catNameLower, queryLower) || strings.Contains(queryLower, catNameLower)
+				if !matched {
+					for _, w := range words {
+						if len(w) >= 3 && strings.Contains(catNameLower, w) {
+							matched = true
+							break
+						}
+					}
+				}
+				if matched && cat.Id != "" {
+					matchingCategoryIDs = append(matchingCategoryIDs, cat.Id)
+				}
+			}
+		}
+	}
+
+	return s.repo.SearchProducts(ctx, req, matchingCategoryIDs)
 }
 
 func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {
@@ -365,6 +405,9 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 	}
 	if req.Weight != nil {
 		existing.Weight = *req.Weight
+	}
+	if req.Brand != nil {
+		existing.Brand = *req.Brand
 	}
 
 	if req.Status != nil {

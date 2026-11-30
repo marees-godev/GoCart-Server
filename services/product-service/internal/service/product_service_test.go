@@ -107,6 +107,124 @@ func (m *mockRepo) ListProducts(ctx context.Context, filter dto.ListProductsRequ
 	return res, int32(len(res)), nil
 }
 
+func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error) {
+	type scoredProduct struct {
+		product *model.Product
+		score   float64
+	}
+
+	queryLower := strings.ToLower(strings.TrimSpace(req.Query))
+	catIDMap := make(map[string]bool)
+	for _, cid := range matchingCategoryIDs {
+		catIDMap[cid] = true
+	}
+
+	var scored []*scoredProduct
+
+	for _, p := range m.products {
+		if p.DeletedAt != nil {
+			continue
+		}
+		if p.Status == model.StatusUnpublished ||
+			p.Status == model.StatusSuspended ||
+			p.Status == model.StatusDeleted ||
+			p.Status == model.StatusDraft ||
+			p.Status == model.StatusPendingReview {
+			continue
+		}
+		if req.StoreID != "" && p.StoreID != req.StoreID {
+			continue
+		}
+		if req.CategoryID != "" && p.CategoryID != req.CategoryID {
+			continue
+		}
+
+		nameLower := strings.ToLower(p.Name)
+		brandLower := strings.ToLower(p.Brand)
+		descLower := strings.ToLower(p.Description)
+
+		var score float64
+		matched := false
+
+		if nameLower == queryLower {
+			score += 100.0
+			matched = true
+		} else if strings.HasPrefix(nameLower, queryLower) {
+			score += 60.0
+			matched = true
+		} else if strings.Contains(nameLower, queryLower) {
+			score += 30.0
+			matched = true
+		}
+
+		if brandLower != "" {
+			if brandLower == queryLower {
+				score += 50.0
+				matched = true
+			} else if strings.Contains(brandLower, queryLower) {
+				score += 25.0
+				matched = true
+			}
+		}
+
+		if descLower != "" && strings.Contains(descLower, queryLower) {
+			score += 10.0
+			matched = true
+		}
+
+		if catIDMap[p.CategoryID] {
+			score += 15.0
+			matched = true
+		}
+
+		for _, v := range p.Variants {
+			vNameLower := strings.ToLower(v.Name)
+			vSKULower := strings.ToLower(v.SKU)
+			if strings.Contains(vNameLower, queryLower) || strings.Contains(vSKULower, queryLower) {
+				score += 15.0
+				matched = true
+				break
+			}
+		}
+
+		if matched {
+			score += p.AvgRating * 0.1
+			scored = append(scored, &scoredProduct{product: p, score: score})
+		}
+	}
+
+	sort.Slice(scored, func(i, j int) bool {
+		if scored[i].score != scored[j].score {
+			return scored[i].score > scored[j].score
+		}
+		return scored[i].product.CreatedAt.After(scored[j].product.CreatedAt)
+	})
+
+	total := int32(len(scored))
+	limit := int(req.Limit)
+	if limit <= 0 {
+		limit = 50
+	}
+	offset := int(req.Offset)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(scored) {
+		return []*model.Product{}, total, nil
+	}
+	end := offset + limit
+	if end > len(scored) {
+		end = len(scored)
+	}
+
+	res := make([]*model.Product, 0, end-offset)
+	for _, sp := range scored[offset:end] {
+		res = append(res, sp.product)
+	}
+
+	return res, total, nil
+}
+
 func (m *mockRepo) UpdateProduct(ctx context.Context, p *model.Product) error {
 	if p.Status == model.StatusDiscontinued || p.DeletedAt != nil {
 		return appErrors.NotFound("product not found")
@@ -324,6 +442,17 @@ func (m *mockCategoryClient) GetCategory(ctx context.Context, in *categorypb.Get
 		return nil, errors.New("category not found")
 	}
 	return &categorypb.GetCategoryResponse{Category: cat}, nil
+}
+
+func (m *mockCategoryClient) ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error) {
+	cats := make([]*categorypb.Category, 0, len(m.categories))
+	for _, c := range m.categories {
+		cats = append(cats, c)
+	}
+	return &categorypb.ListCategoriesResponse{
+		Categories: cats,
+		Total:      int32(len(cats)),
+	}, nil
 }
 
 func TestProductService_CreateProduct(t *testing.T) {
@@ -1574,6 +1703,253 @@ func TestProductService_RecentSearches(t *testing.T) {
 		guestList, err := svc.ListRecentSearches(ctx, "", "sess-1", 10)
 		if err != nil || len(guestList) != 1 || guestList[0].SearchQuery != "mouse" {
 			t.Fatalf("expected guest session search preserved, got %+v (err=%v)", guestList, err)
+		}
+	})
+}
+
+func TestProductService_SearchProducts(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepo()
+	storeID := "11111111-1111-1111-1111-111111111111"
+	catAudioID := "22222222-2222-2222-2222-222222222222"
+	catShoesID := "33333333-3333-3333-3333-333333333333"
+
+	catClient := &mockCategoryClient{
+		categories: map[string]*categorypb.Category{
+			catAudioID: {Id: catAudioID, Name: "Audio & Headphones", IsActive: true},
+			catShoesID: {Id: catShoesID, Name: "Running Shoes", IsActive: true},
+		},
+	}
+	svc := service.NewProductService(repo, nil, catClient, nil)
+
+	now := time.Now()
+	p1 := &model.Product{
+		ID:          "p-1",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "SONY-WH1000",
+		Name:        "Sony WH-1000XM5 Wireless Headphones",
+		Brand:       "Sony",
+		Description: "Industry leading noise canceling wireless over-ear headphones",
+		Price:       399.99,
+		Status:      model.StatusPublished,
+		AvgRating:   4.8,
+		CreatedAt:   now.Add(-10 * time.Minute),
+	}
+	p2 := &model.Product{
+		ID:          "p-2",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "APPLE-AIRPODS",
+		Name:        "Apple AirPods Max",
+		Brand:       "Apple",
+		Description: "Wireless bluetooth over-ear headphones with active noise cancellation",
+		Price:       549.99,
+		Status:      model.StatusPublished,
+		AvgRating:   4.6,
+		CreatedAt:   now.Add(-9 * time.Minute),
+	}
+	p3 := &model.Product{
+		ID:          "p-3",
+		StoreID:     storeID,
+		CategoryID:  catShoesID,
+		SKU:         "NIKE-AIR-ZOOM",
+		Name:        "Nike Air Zoom Pegasus",
+		Brand:       "Nike",
+		Description: "Lightweight running shoes designed for marathon runners",
+		Price:       130.00,
+		Status:      model.StatusPublished,
+		AvgRating:   4.5,
+		CreatedAt:   now.Add(-8 * time.Minute),
+	}
+	p4 := &model.Product{
+		ID:          "p-4",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "GENERIC-HEADPHONES",
+		Name:        "Headphones",
+		Brand:       "GenericAudio",
+		Description: "Simple wired headphones",
+		Price:       19.99,
+		Status:      model.StatusPublished,
+		AvgRating:   3.5,
+		CreatedAt:   now.Add(-7 * time.Minute),
+	}
+	pUnpublished := &model.Product{
+		ID:          "p-unpub",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "UNPUB-HEADPHONES",
+		Name:        "Unpublished Wireless Headphones",
+		Brand:       "Sony",
+		Description: "Not ready for sale",
+		Price:       199.99,
+		Status:      model.StatusUnpublished,
+		CreatedAt:   now.Add(-6 * time.Minute),
+	}
+	pSuspended := &model.Product{
+		ID:          "p-susp",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "SUSP-HEADPHONES",
+		Name:        "Suspended Wireless Headphones",
+		Brand:       "Sony",
+		Description: "Policy violation",
+		Price:       199.99,
+		Status:      model.StatusSuspended,
+		CreatedAt:   now.Add(-5 * time.Minute),
+	}
+	pDraft := &model.Product{
+		ID:          "p-draft",
+		StoreID:     storeID,
+		CategoryID:  catAudioID,
+		SKU:         "DRAFT-HEADPHONES",
+		Name:        "Draft Wireless Headphones",
+		Brand:       "Sony",
+		Description: "Draft status",
+		Price:       199.99,
+		Status:      model.StatusDraft,
+		CreatedAt:   now.Add(-4 * time.Minute),
+	}
+
+	for _, p := range []*model.Product{p1, p2, p3, p4, pUnpublished, pSuspended, pDraft} {
+		repo.products[p.ID] = p
+	}
+
+	t.Run("Query Validation - Empty or whitespace query fails", func(t *testing.T) {
+		_, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: ""})
+		if err == nil {
+			t.Fatal("expected error for empty query")
+		}
+		_, _, err = svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "   "})
+		if err == nil {
+			t.Fatal("expected error for whitespace query")
+		}
+	})
+
+	t.Run("Query Validation - Overly long query fails", func(t *testing.T) {
+		longQ := strings.Repeat("a", 256)
+		_, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: longQ})
+		if err == nil {
+			t.Fatal("expected error for query > 255 chars")
+		}
+	})
+
+	t.Run("Query Validation - Invalid category UUID fails", func(t *testing.T) {
+		_, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "headphones", CategoryID: "not-a-uuid"})
+		if err == nil {
+			t.Fatal("expected error for invalid category UUID")
+		}
+	})
+
+	t.Run("Unpublished and suspended products are strictly excluded", func(t *testing.T) {
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "Wireless Headphones"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		for _, p := range prods {
+			if p.Status == model.StatusUnpublished || p.Status == model.StatusSuspended || p.Status == model.StatusDraft {
+				t.Errorf("product %s with status %s was not excluded", p.ID, p.Status)
+			}
+		}
+		if total < 1 {
+			t.Errorf("expected at least 1 published product, got %d", total)
+		}
+	})
+
+	t.Run("Match against Name, Brand, Description, and Category", func(t *testing.T) {
+		byBrand, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "Nike"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(byBrand) == 0 || byBrand[0].ID != "p-3" {
+			t.Errorf("expected to find Nike shoe p-3, got %v", byBrand)
+		}
+
+		byDesc, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "marathon"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(byDesc) == 0 || byDesc[0].ID != "p-3" {
+			t.Errorf("expected to find product matching description 'marathon', got %v", byDesc)
+		}
+
+		byCat, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "Audio"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(byCat) == 0 {
+			t.Errorf("expected products matching category 'Audio', got 0")
+		}
+	})
+
+	t.Run("Relevance Ordering - Exact name match ranks highest", func(t *testing.T) {
+		prods, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{Query: "Headphones"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(prods) == 0 {
+			t.Fatal("expected products, got 0")
+		}
+		if prods[0].ID != "p-4" {
+			t.Errorf("expected exact match p-4 to be first, got %s (%s)", prods[0].ID, prods[0].Name)
+		}
+	})
+
+	t.Run("Pagination - Limit and Offset", func(t *testing.T) {
+		page1, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:  "Headphones",
+			Limit:  1,
+			Offset: 0,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(page1) != 1 {
+			t.Fatalf("expected 1 product on page 1, got %d", len(page1))
+		}
+		if total <= 1 {
+			t.Errorf("expected total > 1, got %d", total)
+		}
+
+		page2, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:  "Headphones",
+			Limit:  1,
+			Offset: 1,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(page2) != 1 {
+			t.Fatalf("expected 1 product on page 2, got %d", len(page2))
+		}
+		if page1[0].ID == page2[0].ID {
+			t.Errorf("page 1 and page 2 should have different products")
+		}
+	})
+
+	t.Run("Scoped Search by CategoryID", func(t *testing.T) {
+		prods, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:      "shoes",
+			CategoryID: catShoesID,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(prods) == 0 || prods[0].CategoryID != catShoesID {
+			t.Errorf("expected products scoped to category %s", catShoesID)
+		}
+	})
+
+	t.Run("No matching keywords returns empty list without error", func(t *testing.T) {
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query: "nonexistentproductquery123xyz",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 0 || len(prods) != 0 {
+			t.Errorf("expected 0 products, got %d", total)
 		}
 	})
 }

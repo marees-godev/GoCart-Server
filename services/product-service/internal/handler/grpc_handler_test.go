@@ -63,6 +63,17 @@ func (m *mockProductService) ListProducts(ctx context.Context, req dto.ListProdu
 	return res, int32(len(res)), nil
 }
 
+func (m *mockProductService) SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error) {
+	if req.Query == "" {
+		return nil, 0, appErrors.InvalidArgument("search query cannot be empty")
+	}
+	res := []*model.Product{}
+	for _, p := range m.products {
+		res = append(res, p)
+	}
+	return res, int32(len(res)), nil
+}
+
 func (m *mockProductService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {
 	p, ok := m.products[req.ID]
 	if !ok {
@@ -322,6 +333,27 @@ func TestProductGRPCHandler(t *testing.T) {
 		}
 		if resp.Total != 1 || len(resp.Reports) != 1 {
 			t.Errorf("expected 1 report, got %d", resp.Total)
+		}
+	})
+
+	t.Run("SearchProducts RPC", func(t *testing.T) {
+		resp, err := h.SearchProducts(ctx, &productpb.SearchProductsRequest{
+			Query: "Test",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resp == nil {
+			t.Fatalf("expected non-nil response")
+		}
+	})
+
+	t.Run("SearchProducts RPC invalid empty query", func(t *testing.T) {
+		_, err := h.SearchProducts(ctx, &productpb.SearchProductsRequest{
+			Query: "",
+		})
+		if err == nil {
+			t.Fatalf("expected error for empty search query")
 		}
 	})
 }

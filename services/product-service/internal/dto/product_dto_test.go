@@ -157,3 +157,80 @@ func TestCreateProductRequest_VariantValidation(t *testing.T) {
 	})
 }
 
+func TestSearchProductsRequest_Validation(t *testing.T) {
+	t.Run("valid search request", func(t *testing.T) {
+		req := dto.SearchProductsRequest{
+			Query: "wireless headphones",
+			Limit: 20,
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("expected valid search request, got error: %v", err)
+		}
+		if req.Limit != 20 {
+			t.Errorf("expected limit 20, got %d", req.Limit)
+		}
+	})
+
+	t.Run("empty and whitespace queries rejected", func(t *testing.T) {
+		for _, q := range []string{"", "   ", "\t\n"} {
+			req := dto.SearchProductsRequest{Query: q}
+			if err := req.Validate(); err == nil {
+				t.Fatalf("expected error for empty query %q, got nil", q)
+			}
+		}
+	})
+
+	t.Run("query exceeding 255 chars rejected", func(t *testing.T) {
+		req := dto.SearchProductsRequest{Query: strings.Repeat("x", 256)}
+		if err := req.Validate(); err == nil {
+			t.Fatal("expected error for query > 255 chars, got nil")
+		}
+	})
+
+	t.Run("invalid category_id rejected", func(t *testing.T) {
+		req := dto.SearchProductsRequest{
+			Query:      "shoes",
+			CategoryID: "invalid-uuid",
+		}
+		if err := req.Validate(); err == nil {
+			t.Fatal("expected error for invalid category UUID, got nil")
+		}
+	})
+
+	t.Run("invalid store_id rejected", func(t *testing.T) {
+		req := dto.SearchProductsRequest{
+			Query:   "shoes",
+			StoreID: "invalid-uuid",
+		}
+		if err := req.Validate(); err == nil {
+			t.Fatal("expected error for invalid store UUID, got nil")
+		}
+	})
+
+	t.Run("limit and offset normalization", func(t *testing.T) {
+		req := dto.SearchProductsRequest{
+			Query:  "shoes",
+			Limit:  -5,
+			Offset: -10,
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if req.Limit != 50 {
+			t.Errorf("expected default limit 50, got %d", req.Limit)
+		}
+		if req.Offset != 0 {
+			t.Errorf("expected offset 0, got %d", req.Offset)
+		}
+
+		// Cap max limit at 100
+		req.Limit = 500
+		if err := req.Validate(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if req.Limit != 100 {
+			t.Errorf("expected capped limit 100, got %d", req.Limit)
+		}
+	})
+}
+
