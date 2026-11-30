@@ -31,6 +31,7 @@ type CreateProductRequest struct {
 	MRP                 float64                `json:"mrp"`
 	Tax                 float64                `json:"tax"`
 	Weight              float64                `json:"weight"`
+	Brand               string                 `json:"brand"`
 	Status              string                 `json:"status"`
 	ImageURL            string                 `json:"image_url,omitempty"`
 	IsExchangeEligible  bool                   `json:"is_exchange_eligible"`
@@ -65,6 +66,8 @@ func (r *CreateProductRequest) Validate() error {
 	if r.Name == "" {
 		return appErrors.InvalidArgument("product name is required")
 	}
+
+	r.Brand = strings.TrimSpace(r.Brand)
 
 	if r.Price < 0 {
 		return appErrors.InvalidArgument("price cannot be negative")
@@ -142,6 +145,7 @@ type UpdateProductRequest struct {
 	MRP                 *float64               `json:"mrp,omitempty"`
 	Tax                 *float64               `json:"tax,omitempty"`
 	Weight              *float64               `json:"weight,omitempty"`
+	Brand               *string                `json:"brand,omitempty"`
 	Status              *string                `json:"status,omitempty"`
 	CategoryID          *string                `json:"category_id,omitempty"`
 	ImageURL            *string                `json:"image_url,omitempty"`
@@ -166,6 +170,11 @@ func (r *UpdateProductRequest) Validate() error {
 			return appErrors.InvalidArgument("product name cannot be empty")
 		}
 		r.Name = &n
+	}
+
+	if r.Brand != nil {
+		b := strings.TrimSpace(*r.Brand)
+		r.Brand = &b
 	}
 
 	if r.CategoryID != nil {
@@ -249,6 +258,45 @@ type ListProductsRequest struct {
 	Status     string `json:"status"`
 }
 
+type SearchProductsRequest struct {
+	Query      string `json:"query"`
+	Limit      int32  `json:"limit"`
+	Offset     int32  `json:"offset"`
+	CategoryID string `json:"category_id"`
+	StoreID    string `json:"store_id"`
+}
+
+func (r *SearchProductsRequest) Validate() error {
+	r.Query = strings.TrimSpace(r.Query)
+	if r.Query == "" {
+		return appErrors.InvalidArgument("search query cannot be empty")
+	}
+	if len(r.Query) > 255 {
+		return appErrors.InvalidArgument("search query cannot exceed 255 characters")
+	}
+	r.CategoryID = strings.TrimSpace(r.CategoryID)
+	if r.CategoryID != "" {
+		if _, err := uuid.Parse(r.CategoryID); err != nil {
+			return appErrors.InvalidArgument("category_id must be a valid UUID")
+		}
+	}
+	r.StoreID = strings.TrimSpace(r.StoreID)
+	if r.StoreID != "" {
+		if _, err := uuid.Parse(r.StoreID); err != nil {
+			return appErrors.InvalidArgument("store_id must be a valid UUID")
+		}
+	}
+	if r.Limit <= 0 {
+		r.Limit = 50
+	} else if r.Limit > 100 {
+		r.Limit = 100
+	}
+	if r.Offset < 0 {
+		r.Offset = 0
+	}
+	return nil
+}
+
 func ToProductPB(p *model.Product) *productpb.Product {
 	if p == nil {
 		return nil
@@ -289,6 +337,7 @@ func ToProductPB(p *model.Product) *productpb.Product {
 		DeletedAt:           deletedAtStr,
 		IsReturnable:        true,
 		Weight:              p.Weight,
+		Brand:               p.Brand,
 		IsExchangeEligible:  p.IsExchangeEligible,
 		MaxExchangeDiscount: p.MaxExchangeDiscount,
 	}

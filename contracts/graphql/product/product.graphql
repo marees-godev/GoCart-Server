@@ -45,6 +45,7 @@ type Product {
   images: [String!]
   variants: [ProductVariant!]
   avgRating: Float!
+  brand: String
   createdAt: String
   updatedAt: String
   deletedAt: String
@@ -84,6 +85,7 @@ input CreateProductInput {
   mrp: Float!
   tax: Float
   weight: Float!
+  brand: String
   status: ProductStatus
   imageUrl: String
   isExchangeEligible: Boolean
@@ -111,6 +113,7 @@ input UpdateProductInput {
   mrp: Float
   tax: Float
   weight: Float
+  brand: String
   status: ProductStatus
   imageUrl: String
   isExchangeEligible: Boolean
@@ -167,7 +170,8 @@ input ReportProductInput {
 
 extend type Query {
   product(id: ID!): Product
-  products(limit: Int, offset: Int, categoryId: String, storeId: String, status: ProductStatus): ProductList!
+  products(limit: Int, offset: Int, categoryId: String, storeId: String, status: ProductStatus, search: String): ProductList!
+  searchProducts(query: String!, limit: Int, offset: Int, categoryId: String, storeId: String): ProductList!
   productReports(productId: ID, limit: Int, offset: Int, status: ProductReportStatus): ProductReportList! @auth(requires: [ADMIN, MERCHANT])
 }
 

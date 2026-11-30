@@ -261,6 +261,7 @@ type Product struct {
 	IsExchangeEligible  bool                   `protobuf:"varint,20,opt,name=is_exchange_eligible,json=isExchangeEligible,proto3" json:"is_exchange_eligible,omitempty"`
 	MaxExchangeDiscount float64                `protobuf:"fixed64,21,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3" json:"max_exchange_discount,omitempty"`
 	Weight              float64                `protobuf:"fixed64,22,opt,name=weight,proto3" json:"weight,omitempty"`
+	Brand               string                 `protobuf:"bytes,23,opt,name=brand,proto3" json:"brand,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -447,6 +448,13 @@ func (x *Product) GetWeight() float64 {
 		return x.Weight
 	}
 	return 0
+}
+
+func (x *Product) GetBrand() string {
+	if x != nil {
+		return x.Brand
+	}
+	return ""
 }
 
 type GetProductRequest struct {
@@ -767,6 +775,7 @@ type CreateProductRequest struct {
 	IsExchangeEligible  bool                         `protobuf:"varint,14,opt,name=is_exchange_eligible,json=isExchangeEligible,proto3" json:"is_exchange_eligible,omitempty"`
 	MaxExchangeDiscount float64                      `protobuf:"fixed64,15,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3" json:"max_exchange_discount,omitempty"`
 	Weight              *float64                     `protobuf:"fixed64,16,opt,name=weight,proto3,oneof" json:"weight,omitempty"`
+	Brand               *string                      `protobuf:"bytes,17,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -911,6 +920,13 @@ func (x *CreateProductRequest) GetWeight() float64 {
 		return *x.Weight
 	}
 	return 0
+}
+
+func (x *CreateProductRequest) GetBrand() string {
+	if x != nil && x.Brand != nil {
+		return *x.Brand
+	}
+	return ""
 }
 
 type CreateProductResponse struct {
@@ -1074,6 +1090,7 @@ type UpdateProductRequest struct {
 	IsExchangeEligible  *bool                        `protobuf:"varint,13,opt,name=is_exchange_eligible,json=isExchangeEligible,proto3,oneof" json:"is_exchange_eligible,omitempty"`
 	MaxExchangeDiscount *float64                     `protobuf:"fixed64,14,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3,oneof" json:"max_exchange_discount,omitempty"`
 	Weight              *float64                     `protobuf:"fixed64,15,opt,name=weight,proto3,oneof" json:"weight,omitempty"`
+	Brand               *string                      `protobuf:"bytes,16,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1211,6 +1228,13 @@ func (x *UpdateProductRequest) GetWeight() float64 {
 		return *x.Weight
 	}
 	return 0
+}
+
+func (x *UpdateProductRequest) GetBrand() string {
+	if x != nil && x.Brand != nil {
+		return *x.Brand
+	}
+	return ""
 }
 
 type UpdateProductResponse struct {
@@ -1805,6 +1829,134 @@ func (x *ListProductReportsResponse) GetTotal() int32 {
 	return 0
 }
 
+type SearchProductsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	CategoryId    *string                `protobuf:"bytes,4,opt,name=category_id,json=categoryId,proto3,oneof" json:"category_id,omitempty"`
+	StoreId       *string                `protobuf:"bytes,5,opt,name=store_id,json=storeId,proto3,oneof" json:"store_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchProductsRequest) Reset() {
+	*x = SearchProductsRequest{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchProductsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchProductsRequest) ProtoMessage() {}
+
+func (x *SearchProductsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchProductsRequest.ProtoReflect.Descriptor instead.
+func (*SearchProductsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SearchProductsRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetCategoryId() string {
+	if x != nil && x.CategoryId != nil {
+		return *x.CategoryId
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetStoreId() string {
+	if x != nil && x.StoreId != nil {
+		return *x.StoreId
+	}
+	return ""
+}
+
+type SearchProductsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Products      []*Product             `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
+	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchProductsResponse) Reset() {
+	*x = SearchProductsResponse{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchProductsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchProductsResponse) ProtoMessage() {}
+
+func (x *SearchProductsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchProductsResponse.ProtoReflect.Descriptor instead.
+func (*SearchProductsResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SearchProductsResponse) GetProducts() []*Product {
+	if x != nil {
+		return x.Products
+	}
+	return nil
+}
+
+func (x *SearchProductsResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 var File_contracts_protobuf_product_product_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_product_product_proto_rawDesc = "" +
@@ -1836,7 +1988,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\balt_text\x18\x04 \x01(\tR\aaltText\x12\x1d\n" +
 	"\n" +
 	"is_primary\x18\x05 \x01(\bR\tisPrimary\x12#\n" +
-	"\rdisplay_order\x18\x06 \x01(\x05R\fdisplayOrder\"\xa4\x05\n" +
+	"\rdisplay_order\x18\x06 \x01(\x05R\fdisplayOrder\"\xba\x05\n" +
 	"\aProduct\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x1f\n" +
@@ -1865,7 +2017,8 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\ris_returnable\x18\x13 \x01(\bR\fisReturnable\x120\n" +
 	"\x14is_exchange_eligible\x18\x14 \x01(\bR\x12isExchangeEligible\x122\n" +
 	"\x15max_exchange_discount\x18\x15 \x01(\x01R\x13maxExchangeDiscount\x12\x16\n" +
-	"\x06weight\x18\x16 \x01(\x01R\x06weight\"#\n" +
+	"\x06weight\x18\x16 \x01(\x01R\x06weight\x12\x14\n" +
+	"\x05brand\x18\x17 \x01(\tR\x05brand\"#\n" +
 	"\x11GetProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"J\n" +
 	"\x12GetProductResponse\x124\n" +
@@ -1886,7 +2039,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x05price\x18\x03 \x01(\x01R\x05price\x12\x10\n" +
 	"\x03mrp\x18\x04 \x01(\x01R\x03mrp\x12\x14\n" +
 	"\x05stock\x18\x05 \x01(\x05R\x05stock\x12'\n" +
-	"\x0fattributes_json\x18\x06 \x01(\tR\x0eattributesJson\"\x9b\x04\n" +
+	"\x0fattributes_json\x18\x06 \x01(\tR\x0eattributesJson\"\xc0\x04\n" +
 	"\x14CreateProductRequest\x12\x19\n" +
 	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x1f\n" +
 	"\vcategory_id\x18\x02 \x01(\tR\n" +
@@ -1905,8 +2058,10 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\timage_url\x18\r \x01(\tR\bimageUrl\x120\n" +
 	"\x14is_exchange_eligible\x18\x0e \x01(\bR\x12isExchangeEligible\x122\n" +
 	"\x15max_exchange_discount\x18\x0f \x01(\x01R\x13maxExchangeDiscount\x12\x1b\n" +
-	"\x06weight\x18\x10 \x01(\x01H\x00R\x06weight\x88\x01\x01B\t\n" +
-	"\a_weight\"M\n" +
+	"\x06weight\x18\x10 \x01(\x01H\x00R\x06weight\x88\x01\x01\x12\x19\n" +
+	"\x05brand\x18\x11 \x01(\tH\x01R\x05brand\x88\x01\x01B\t\n" +
+	"\a_weightB\b\n" +
+	"\x06_brand\"M\n" +
 	"\x15CreateProductResponse\x124\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"\xd0\x01\n" +
 	"\x19UpdateProductVariantInput\x12\x0e\n" +
@@ -1917,7 +2072,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x03mrp\x18\x05 \x01(\x01R\x03mrp\x12\x14\n" +
 	"\x05stock\x18\x06 \x01(\x05R\x05stock\x12'\n" +
 	"\x0fattributes_json\x18\a \x01(\tR\x0eattributesJson\x12\x16\n" +
-	"\x06status\x18\b \x01(\tR\x06status\"\xd4\x05\n" +
+	"\x06status\x18\b \x01(\tR\x06status\"\xf9\x05\n" +
 	"\x14UpdateProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
@@ -1936,7 +2091,8 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x14is_exchange_eligible\x18\r \x01(\bH\tR\x12isExchangeEligible\x88\x01\x01\x127\n" +
 	"\x15max_exchange_discount\x18\x0e \x01(\x01H\n" +
 	"R\x13maxExchangeDiscount\x88\x01\x01\x12\x1b\n" +
-	"\x06weight\x18\x0f \x01(\x01H\vR\x06weight\x88\x01\x01B\a\n" +
+	"\x06weight\x18\x0f \x01(\x01H\vR\x06weight\x88\x01\x01\x12\x19\n" +
+	"\x05brand\x18\x10 \x01(\tH\fR\x05brand\x88\x01\x01B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\b\n" +
 	"\x06_priceB\x06\n" +
@@ -1949,7 +2105,8 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"_image_urlB\x17\n" +
 	"\x15_is_exchange_eligibleB\x18\n" +
 	"\x16_max_exchange_discountB\t\n" +
-	"\a_weight\"M\n" +
+	"\a_weightB\b\n" +
+	"\x06_brand\"M\n" +
 	"\x15UpdateProductResponse\x124\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"&\n" +
 	"\x14DeleteProductRequest\x12\x0e\n" +
@@ -1999,7 +2156,19 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\a_status\"n\n" +
 	"\x1aListProductReportsResponse\x12:\n" +
 	"\areports\x18\x01 \x03(\v2 .gocart.product.v1.ProductReportR\areports\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total2\xc8\x06\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"\xbe\x01\n" +
+	"\x15SearchProductsRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\x12$\n" +
+	"\vcategory_id\x18\x04 \x01(\tH\x00R\n" +
+	"categoryId\x88\x01\x01\x12\x1e\n" +
+	"\bstore_id\x18\x05 \x01(\tH\x01R\astoreId\x88\x01\x01B\x0e\n" +
+	"\f_category_idB\v\n" +
+	"\t_store_id\"f\n" +
+	"\x16SearchProductsResponse\x126\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1a.gocart.product.v1.ProductR\bproducts\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total2\xaf\a\n" +
 	"\x0eProductService\x12Y\n" +
 	"\n" +
 	"GetProduct\x12$.gocart.product.v1.GetProductRequest\x1a%.gocart.product.v1.GetProductResponse\x12_\n" +
@@ -2009,7 +2178,8 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\rDeleteProduct\x12'.gocart.product.v1.DeleteProductRequest\x1a(.gocart.product.v1.DeleteProductResponse\x12w\n" +
 	"\x14DeleteProductVariant\x12..gocart.product.v1.DeleteProductVariantRequest\x1a/.gocart.product.v1.DeleteProductVariantResponse\x12b\n" +
 	"\rReportProduct\x12'.gocart.product.v1.ReportProductRequest\x1a(.gocart.product.v1.ReportProductResponse\x12q\n" +
-	"\x12ListProductReports\x12,.gocart.product.v1.ListProductReportsRequest\x1a-.gocart.product.v1.ListProductReportsResponseBJZHgithub.com/marees-godev/GoCart-Server/contracts/protobuf/product;productb\x06proto3"
+	"\x12ListProductReports\x12,.gocart.product.v1.ListProductReportsRequest\x1a-.gocart.product.v1.ListProductReportsResponse\x12e\n" +
+	"\x0eSearchProducts\x12(.gocart.product.v1.SearchProductsRequest\x1a).gocart.product.v1.SearchProductsResponseBJZHgithub.com/marees-godev/GoCart-Server/contracts/protobuf/product;productb\x06proto3"
 
 var (
 	file_contracts_protobuf_product_product_proto_rawDescOnce sync.Once
@@ -2023,7 +2193,7 @@ func file_contracts_protobuf_product_product_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_product_product_proto_rawDescData
 }
 
-var file_contracts_protobuf_product_product_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_contracts_protobuf_product_product_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_contracts_protobuf_product_product_proto_goTypes = []any{
 	(*ProductVariant)(nil),               // 0: gocart.product.v1.ProductVariant
 	(*ProductImage)(nil),                 // 1: gocart.product.v1.ProductImage
@@ -2047,6 +2217,8 @@ var file_contracts_protobuf_product_product_proto_goTypes = []any{
 	(*ReportProductResponse)(nil),        // 19: gocart.product.v1.ReportProductResponse
 	(*ListProductReportsRequest)(nil),    // 20: gocart.product.v1.ListProductReportsRequest
 	(*ListProductReportsResponse)(nil),   // 21: gocart.product.v1.ListProductReportsResponse
+	(*SearchProductsRequest)(nil),        // 22: gocart.product.v1.SearchProductsRequest
+	(*SearchProductsResponse)(nil),       // 23: gocart.product.v1.SearchProductsResponse
 }
 var file_contracts_protobuf_product_product_proto_depIdxs = []int32{
 	0,  // 0: gocart.product.v1.Product.variants:type_name -> gocart.product.v1.ProductVariant
@@ -2058,27 +2230,30 @@ var file_contracts_protobuf_product_product_proto_depIdxs = []int32{
 	2,  // 6: gocart.product.v1.UpdateProductResponse.product:type_name -> gocart.product.v1.Product
 	17, // 7: gocart.product.v1.ReportProductResponse.report:type_name -> gocart.product.v1.ProductReport
 	17, // 8: gocart.product.v1.ListProductReportsResponse.reports:type_name -> gocart.product.v1.ProductReport
-	3,  // 9: gocart.product.v1.ProductService.GetProduct:input_type -> gocart.product.v1.GetProductRequest
-	5,  // 10: gocart.product.v1.ProductService.ListProducts:input_type -> gocart.product.v1.ListProductsRequest
-	8,  // 11: gocart.product.v1.ProductService.CreateProduct:input_type -> gocart.product.v1.CreateProductRequest
-	11, // 12: gocart.product.v1.ProductService.UpdateProduct:input_type -> gocart.product.v1.UpdateProductRequest
-	13, // 13: gocart.product.v1.ProductService.DeleteProduct:input_type -> gocart.product.v1.DeleteProductRequest
-	15, // 14: gocart.product.v1.ProductService.DeleteProductVariant:input_type -> gocart.product.v1.DeleteProductVariantRequest
-	18, // 15: gocart.product.v1.ProductService.ReportProduct:input_type -> gocart.product.v1.ReportProductRequest
-	20, // 16: gocart.product.v1.ProductService.ListProductReports:input_type -> gocart.product.v1.ListProductReportsRequest
-	4,  // 17: gocart.product.v1.ProductService.GetProduct:output_type -> gocart.product.v1.GetProductResponse
-	6,  // 18: gocart.product.v1.ProductService.ListProducts:output_type -> gocart.product.v1.ListProductsResponse
-	9,  // 19: gocart.product.v1.ProductService.CreateProduct:output_type -> gocart.product.v1.CreateProductResponse
-	12, // 20: gocart.product.v1.ProductService.UpdateProduct:output_type -> gocart.product.v1.UpdateProductResponse
-	14, // 21: gocart.product.v1.ProductService.DeleteProduct:output_type -> gocart.product.v1.DeleteProductResponse
-	16, // 22: gocart.product.v1.ProductService.DeleteProductVariant:output_type -> gocart.product.v1.DeleteProductVariantResponse
-	19, // 23: gocart.product.v1.ProductService.ReportProduct:output_type -> gocart.product.v1.ReportProductResponse
-	21, // 24: gocart.product.v1.ProductService.ListProductReports:output_type -> gocart.product.v1.ListProductReportsResponse
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	2,  // 9: gocart.product.v1.SearchProductsResponse.products:type_name -> gocart.product.v1.Product
+	3,  // 10: gocart.product.v1.ProductService.GetProduct:input_type -> gocart.product.v1.GetProductRequest
+	5,  // 11: gocart.product.v1.ProductService.ListProducts:input_type -> gocart.product.v1.ListProductsRequest
+	8,  // 12: gocart.product.v1.ProductService.CreateProduct:input_type -> gocart.product.v1.CreateProductRequest
+	11, // 13: gocart.product.v1.ProductService.UpdateProduct:input_type -> gocart.product.v1.UpdateProductRequest
+	13, // 14: gocart.product.v1.ProductService.DeleteProduct:input_type -> gocart.product.v1.DeleteProductRequest
+	15, // 15: gocart.product.v1.ProductService.DeleteProductVariant:input_type -> gocart.product.v1.DeleteProductVariantRequest
+	18, // 16: gocart.product.v1.ProductService.ReportProduct:input_type -> gocart.product.v1.ReportProductRequest
+	20, // 17: gocart.product.v1.ProductService.ListProductReports:input_type -> gocart.product.v1.ListProductReportsRequest
+	22, // 18: gocart.product.v1.ProductService.SearchProducts:input_type -> gocart.product.v1.SearchProductsRequest
+	4,  // 19: gocart.product.v1.ProductService.GetProduct:output_type -> gocart.product.v1.GetProductResponse
+	6,  // 20: gocart.product.v1.ProductService.ListProducts:output_type -> gocart.product.v1.ListProductsResponse
+	9,  // 21: gocart.product.v1.ProductService.CreateProduct:output_type -> gocart.product.v1.CreateProductResponse
+	12, // 22: gocart.product.v1.ProductService.UpdateProduct:output_type -> gocart.product.v1.UpdateProductResponse
+	14, // 23: gocart.product.v1.ProductService.DeleteProduct:output_type -> gocart.product.v1.DeleteProductResponse
+	16, // 24: gocart.product.v1.ProductService.DeleteProductVariant:output_type -> gocart.product.v1.DeleteProductVariantResponse
+	19, // 25: gocart.product.v1.ProductService.ReportProduct:output_type -> gocart.product.v1.ReportProductResponse
+	21, // 26: gocart.product.v1.ProductService.ListProductReports:output_type -> gocart.product.v1.ListProductReportsResponse
+	23, // 27: gocart.product.v1.ProductService.SearchProducts:output_type -> gocart.product.v1.SearchProductsResponse
+	19, // [19:28] is the sub-list for method output_type
+	10, // [10:19] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_product_product_proto_init() }
@@ -2090,13 +2265,14 @@ func file_contracts_protobuf_product_product_proto_init() {
 	file_contracts_protobuf_product_product_proto_msgTypes[11].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[18].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[20].OneofWrappers = []any{}
+	file_contracts_protobuf_product_product_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_product_product_proto_rawDesc), len(file_contracts_protobuf_product_product_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

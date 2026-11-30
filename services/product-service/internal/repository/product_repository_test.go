@@ -163,6 +163,7 @@ func TestCreateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		ImageURL:            "https://example.com/mouse.png",
 		AvgRating:           4.5,
 		Weight:              0.125,
+		Brand:               "Logitech",
 		IsExchangeEligible:  true,
 		MaxExchangeDiscount: 5.00,
 	}
@@ -185,7 +186,7 @@ func TestCreateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		t.Fatal("expected INSERT INTO products query to be executed")
 	}
 
-	assertPlaceholdersMatchArgs(t, *insertQuery, 15)
+	assertPlaceholdersMatchArgs(t, *insertQuery, 16)
 
 	if got, ok := insertQuery.args[12].(float64); !ok || got != 0.125 {
 		t.Fatalf("expected $13 (weight) = 0.125, got %#v", insertQuery.args[12])
@@ -195,6 +196,9 @@ func TestCreateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 	}
 	if got, ok := insertQuery.args[14].(float64); !ok || got != 5.00 {
 		t.Fatalf("expected $15 (max_exchange_discount) = 5.00, got %#v", insertQuery.args[14])
+	}
+	if got, ok := insertQuery.args[15].(string); !ok || got != "Logitech" {
+		t.Fatalf("expected $16 (brand) = Logitech, got %#v", insertQuery.args[15])
 	}
 }
 
@@ -219,6 +223,7 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		Status:              model.StatusDraft,
 		ImageURL:            "https://example.com/mouse-pro.png",
 		Weight:              0.140,
+		Brand:               "Logitech Pro",
 		IsExchangeEligible:  true,
 		MaxExchangeDiscount: 7.50,
 	}
@@ -241,13 +246,14 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		t.Fatal("expected UPDATE products query to be executed")
 	}
 
-	assertPlaceholdersMatchArgs(t, *updateQuery, 12)
+	assertPlaceholdersMatchArgs(t, *updateQuery, 13)
 
 	expectedClauses := []string{
 		"weight = $9",
 		"is_exchange_eligible = $10",
 		"max_exchange_discount = $11",
-		"WHERE id = $12",
+		"brand = $12",
+		"WHERE id = $13",
 	}
 	for _, clause := range expectedClauses {
 		if !strings.Contains(updateQuery.sql, clause) {
@@ -264,8 +270,11 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 	if got, ok := updateQuery.args[10].(float64); !ok || got != 7.50 {
 		t.Fatalf("expected $11 (max_exchange_discount) = 7.50, got %#v", updateQuery.args[10])
 	}
-	if got, ok := updateQuery.args[11].(string); !ok || got != "prod-123" {
-		t.Fatalf("expected $12 (id) = prod-123, got %#v", updateQuery.args[11])
+	if got, ok := updateQuery.args[11].(string); !ok || got != "Logitech Pro" {
+		t.Fatalf("expected $12 (brand) = Logitech Pro, got %#v", updateQuery.args[11])
+	}
+	if got, ok := updateQuery.args[12].(string); !ok || got != "prod-123" {
+		t.Fatalf("expected $13 (id) = prod-123, got %#v", updateQuery.args[12])
 	}
 }
 
