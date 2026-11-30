@@ -132,11 +132,17 @@ func main() {
 	notifSvc := service.NewNotificationService(repo, repo, repo, repo, tmplSvc, pushClient, log, localNotifier)
 	pipelineSvc := service.NewPushNotificationPipelineService(tmplSvc, prefSvc, repo, repo, notifSvc, orderLookup, log, userLookup)
 	eventConsumer := consumer.NewNotificationEventConsumer(pipelineSvc, log)
-	grpcHandler := handler.NewNotificationGRPCHandler(notifSvc, subSvc, prefSvc)
+	baseURL := os.Getenv("API_GATEWAY_URL")
+	if baseURL == "" {
+		baseURL = "http://localhost:8080"
+	}
+	newsletterSvc := service.NewNewsletterService(repo, tmplSvc, baseURL, log)
+	grpcHandler := handler.NewNotificationGRPCHandler(notifSvc, subSvc, prefSvc, newsletterSvc)
 
 	// 6. Start Asynchronous Notification Job Worker with Provider Registry
 	providerRegistry := provider.NewRegistryFromConfig(cfg.Providers, log)
 	jobWorker := service.NewJobWorker(repo, providerRegistry, log, 5*time.Second)
+	jobWorker.SetBaseURL(baseURL)
 	go jobWorker.Start(ctx)
 
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 {
@@ -216,6 +222,25 @@ func main() {
 			}
 		}()
 	}
+
+	// 7. Start Daily Newsletter Cron Worker (Runs every 24 hours)
+	go func() {
+		log.Info("Starting Daily Newsletter Cron Scheduler...")
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ticker.C:
+				log.Info("Daily newsletter cron triggered, sending blast to active subscribers...")
+				if err := newsletterSvc.SendDailyNewsletter(ctx); err != nil {
+					log.Error("Daily newsletter blast failed", "error", err)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 
 	grpcServer := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(

@@ -640,6 +640,12 @@ type ModerateRatingResponse struct {
 type Mutation struct {
 }
 
+type NewsletterSubscriptionResponse struct {
+	Success           bool   `json:"success"`
+	Message           string `json:"message"`
+	AlreadySubscribed bool   `json:"alreadySubscribed"`
+}
+
 type Notification struct {
 	ID            string  `json:"id"`
 	UserID        string  `json:"userId"`
