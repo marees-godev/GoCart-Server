@@ -13,7 +13,9 @@ import (
 )
 
 type mockProductService struct {
-	products map[string]*model.Product
+	products      map[string]*model.Product
+	lastListReq   *dto.ListProductsRequest
+	lastSearchReq *dto.SearchProductsRequest
 }
 
 func newMockProductService() *mockProductService {
@@ -50,6 +52,8 @@ func (m *mockProductService) GetProduct(ctx context.Context, id string) (*model.
 }
 
 func (m *mockProductService) ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error) {
+	reqCopy := req
+	m.lastListReq = &reqCopy
 	res := []*model.Product{}
 	for _, p := range m.products {
 		res = append(res, p)
@@ -57,15 +61,53 @@ func (m *mockProductService) ListProducts(ctx context.Context, req dto.ListProdu
 	return res, int32(len(res)), nil
 }
 
+func (m *mockProductService) ListProductsWithFacets(ctx context.Context, req dto.ListProductsRequest) (*model.ProductListResult, error) {
+	reqCopy := req
+	m.lastListReq = &reqCopy
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	res := []*model.Product{}
+	for _, p := range m.products {
+		res = append(res, p)
+	}
+	return &model.ProductListResult{
+		Products: res,
+		Total:    int32(len(res)),
+		Facets:   &model.ProductSearchFacets{},
+	}, nil
+}
+
 func (m *mockProductService) SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error) {
-	if req.Query == "" {
-		return nil, 0, appErrors.InvalidArgument("search query cannot be empty")
+	reqCopy := req
+	m.lastSearchReq = &reqCopy
+	if err := req.Validate(); err != nil {
+		return nil, 0, err
 	}
 	res := []*model.Product{}
 	for _, p := range m.products {
 		res = append(res, p)
 	}
 	return res, int32(len(res)), nil
+}
+
+func (m *mockProductService) SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest) (*model.ProductListResult, error) {
+	reqCopy := req
+	m.lastSearchReq = &reqCopy
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	res := []*model.Product{}
+	for _, p := range m.products {
+		res = append(res, p)
+	}
+	return &model.ProductListResult{
+		Products: res,
+		Total:    int32(len(res)),
+		Facets: &model.ProductSearchFacets{
+			Brands: []model.BrandFacetCount{{Brand: "Nike", Count: 1}},
+		},
+	}, nil
 }
 
 func (m *mockProductService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {
@@ -223,6 +265,89 @@ func TestProductGRPCHandler(t *testing.T) {
 		})
 		if err == nil {
 			t.Fatalf("expected error for empty search query")
+		}
+	})
+
+	t.Run("SearchProducts RPC forwards filters", func(t *testing.T) {
+		catID := "22222222-2222-2222-2222-222222222222"
+		brand := "Nike"
+		minP := 50.0
+		maxP := 200.0
+		minR := 4.0
+		minD := 15.0
+		avail := "IN_STOCK"
+		st := "PUBLISHED"
+		ex := true
+		sb := "PRICE_ASC"
+		so := "ASC"
+		resp, err := h.SearchProducts(ctx, &productpb.SearchProductsRequest{
+			Query:              "shoes",
+			CategoryId:         &catID,
+			Brand:              &brand,
+			MinPrice:           &minP,
+			MaxPrice:           &maxP,
+			MinRating:          &minR,
+			MinDiscount:        &minD,
+			Availability:       &avail,
+			Status:             &st,
+			IsExchangeEligible: &ex,
+			SortBy:             &sb,
+			SortOrder:          &so,
+			Attributes: []*productpb.ProductAttributeFilter{
+				{Key: "color", Value: "Black"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resp.Facets == nil || len(resp.Facets.Brands) != 1 {
+			t.Fatalf("expected facets in SearchProductsResponse, got %+v", resp.Facets)
+		}
+		if svc.lastSearchReq == nil {
+			t.Fatal("expected lastSearchReq to be captured")
+		}
+		if svc.lastSearchReq.Brand == nil || *svc.lastSearchReq.Brand != "Nike" {
+			t.Errorf("expected brand Nike, got %v", svc.lastSearchReq.Brand)
+		}
+		if svc.lastSearchReq.MinPrice == nil || *svc.lastSearchReq.MinPrice != 50.0 {
+			t.Errorf("expected minPrice 50.0, got %v", svc.lastSearchReq.MinPrice)
+		}
+		if svc.lastSearchReq.MaxPrice == nil || *svc.lastSearchReq.MaxPrice != 200.0 {
+			t.Errorf("expected maxPrice 200.0, got %v", svc.lastSearchReq.MaxPrice)
+		}
+		if svc.lastSearchReq.MinRating == nil || *svc.lastSearchReq.MinRating != 4.0 {
+			t.Errorf("expected minRating 4.0, got %v", svc.lastSearchReq.MinRating)
+		}
+		if svc.lastSearchReq.MinDiscount == nil || *svc.lastSearchReq.MinDiscount != 15.0 {
+			t.Errorf("expected minDiscount 15.0, got %v", svc.lastSearchReq.MinDiscount)
+		}
+		if svc.lastSearchReq.Status == nil || *svc.lastSearchReq.Status != "PUBLISHED" {
+			t.Errorf("expected status PUBLISHED, got %v", svc.lastSearchReq.Status)
+		}
+		if svc.lastSearchReq.IsExchangeEligible == nil || !*svc.lastSearchReq.IsExchangeEligible {
+			t.Errorf("expected IsExchangeEligible true, got %v", svc.lastSearchReq.IsExchangeEligible)
+		}
+		if svc.lastSearchReq.SortBy == nil || *svc.lastSearchReq.SortBy != "PRICE_ASC" {
+			t.Errorf("expected SortBy PRICE_ASC, got %v", svc.lastSearchReq.SortBy)
+		}
+		if svc.lastSearchReq.Availability == nil || *svc.lastSearchReq.Availability != "IN_STOCK" {
+			t.Errorf("expected availability IN_STOCK, got %v", svc.lastSearchReq.Availability)
+		}
+		if len(svc.lastSearchReq.Attributes) != 1 || svc.lastSearchReq.Attributes[0].Key != "color" || svc.lastSearchReq.Attributes[0].Value != "Black" {
+			t.Errorf("expected attributes [{color Black}], got %+v", svc.lastSearchReq.Attributes)
+		}
+	})
+
+	t.Run("SearchProducts RPC rejects invalid filter", func(t *testing.T) {
+		minP := 200.0
+		maxP := 100.0
+		_, err := h.SearchProducts(ctx, &productpb.SearchProductsRequest{
+			Query:    "shoes",
+			MinPrice: &minP,
+			MaxPrice: &maxP,
+		})
+		if err == nil {
+			t.Fatal("expected error when min_price > max_price")
 		}
 	})
 }

@@ -23,6 +23,8 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/repository"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type StoreClient interface {
@@ -47,7 +49,9 @@ type ProductService interface {
 	CreateProduct(ctx context.Context, req dto.CreateProductRequest) (*model.Product, error)
 	GetProduct(ctx context.Context, id string) (*model.Product, error)
 	ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error)
+	ListProductsWithFacets(ctx context.Context, req dto.ListProductsRequest) (*model.ProductListResult, error)
 	SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error)
+	SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest) (*model.ProductListResult, error)
 	UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error)
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
@@ -308,44 +312,197 @@ func (s *productService) GetProduct(ctx context.Context, id string) (*model.Prod
 }
 
 func (s *productService) ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error) {
-	return s.repo.ListProducts(ctx, req)
-}
-
-func (s *productService) SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error) {
 	if err := req.Validate(); err != nil {
 		return nil, 0, err
 	}
+	return s.repo.ListProducts(ctx, req)
+}
 
+func (s *productService) ListProductsWithFacets(ctx context.Context, req dto.ListProductsRequest) (*model.ProductListResult, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListProductsWithFacets(ctx, req)
+}
+
+func isCustomerVisibleProduct(p *model.Product) bool {
+	if p == nil || p.DeletedAt != nil {
+		return false
+	}
+	switch p.Status {
+	case model.StatusUnpublished, model.StatusSuspended, model.StatusDeleted, model.StatusDraft, model.StatusPendingReview:
+		return false
+	default:
+		return true
+	}
+}
+
+func emptySearchFacets() *model.ProductSearchFacets {
+	return &model.ProductSearchFacets{
+		Categories: []model.CategoryFacetCount{},
+		Brands:     []model.BrandFacetCount{},
+		Ratings: []model.RatingFacetCount{
+			{MinRating: 4, Label: "4★ & Up", Count: 0},
+			{MinRating: 3, Label: "3★ & Up", Count: 0},
+			{MinRating: 2, Label: "2★ & Up", Count: 0},
+			{MinRating: 1, Label: "1★ & Up", Count: 0},
+		},
+		Discounts: []model.DiscountFacetCount{
+			{MinDiscount: 10, Label: "10% & Up", Count: 0},
+			{MinDiscount: 20, Label: "20% & Up", Count: 0},
+			{MinDiscount: 30, Label: "30% & Up", Count: 0},
+			{MinDiscount: 50, Label: "50% & Up", Count: 0},
+		},
+		Attributes: []model.AttributeFacet{},
+	}
+}
+
+func (s *productService) resolveSearchCategoryIDs(ctx context.Context, query string) []string {
 	var matchingCategoryIDs []string
-	if s.categoryClient != nil && req.CategoryID == "" {
-		catResp, err := s.categoryClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{
-			Limit: 100,
-		})
-		if err == nil && catResp != nil {
-			queryLower := strings.ToLower(req.Query)
-			words := strings.Fields(queryLower)
-			for _, cat := range catResp.Categories {
-				if cat == nil || !cat.IsActive {
-					continue
-				}
-				catNameLower := strings.ToLower(cat.Name)
-				matched := strings.Contains(catNameLower, queryLower) || strings.Contains(queryLower, catNameLower)
-				if !matched {
-					for _, w := range words {
-						if len(w) >= 3 && strings.Contains(catNameLower, w) {
-							matched = true
-							break
-						}
-					}
-				}
-				if matched && cat.Id != "" {
-					matchingCategoryIDs = append(matchingCategoryIDs, cat.Id)
+	if s.categoryClient == nil {
+		return matchingCategoryIDs
+	}
+
+	catResp, err := s.categoryClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{
+		Limit: 100,
+	})
+	if err != nil || catResp == nil {
+		return matchingCategoryIDs
+	}
+
+	queryLower := strings.ToLower(query)
+	words := strings.Fields(queryLower)
+	for _, cat := range catResp.Categories {
+		if cat == nil || !cat.IsActive {
+			continue
+		}
+		catNameLower := strings.ToLower(cat.Name)
+		matched := strings.Contains(catNameLower, queryLower) || strings.Contains(queryLower, catNameLower)
+		if !matched {
+			for _, w := range words {
+				if len(w) >= 3 && strings.Contains(catNameLower, w) {
+					matched = true
+					break
 				}
 			}
 		}
+		if matched && cat.Id != "" {
+			matchingCategoryIDs = append(matchingCategoryIDs, cat.Id)
+		}
+	}
+	return matchingCategoryIDs
+}
+
+func (s *productService) SearchProducts(ctx context.Context, req dto.SearchProductsRequest) ([]*model.Product, int32, error) {
+	res, err := s.searchProductsInternal(ctx, req, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Products, res.Total, nil
+}
+
+func (s *productService) SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest) (*model.ProductListResult, error) {
+	return s.searchProductsInternal(ctx, req, true)
+}
+
+func (s *productService) searchProductsInternal(ctx context.Context, req dto.SearchProductsRequest, includeFacets bool) (*model.ProductListResult, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
 	}
 
-	return s.repo.SearchProducts(ctx, req, matchingCategoryIDs)
+	if req.CategoryID != "" && s.categoryClient != nil {
+		catResp, err := s.categoryClient.GetCategory(ctx, &categorypb.GetCategoryRequest{Id: req.CategoryID})
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return nil, appErrors.InvalidArgument("invalid or non-existent category_id")
+			}
+			if s.logger != nil {
+				s.logger.Warn("SearchProducts category lookup failed, proceeding with repository filter", "category_id", req.CategoryID, "error", err)
+			}
+		} else if catResp != nil && catResp.Category != nil && !catResp.Category.IsActive {
+			res := &model.ProductListResult{Products: []*model.Product{}, Total: 0}
+			if includeFacets {
+				res.Facets = emptySearchFacets()
+			}
+			return res, nil
+		}
+	}
+
+	if req.StoreID != "" && s.storeClient != nil {
+		stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: req.StoreID})
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return nil, appErrors.InvalidArgument("invalid or non-existent store_id")
+			}
+			if s.logger != nil {
+				s.logger.Warn("SearchProducts store lookup failed, proceeding with repository filter", "store_id", req.StoreID, "error", err)
+			}
+		} else if stResp != nil && stResp.Store != nil && strings.ToUpper(strings.TrimSpace(stResp.Store.ApprovalStatus)) != "APPROVED" {
+			res := &model.ProductListResult{Products: []*model.Product{}, Total: 0}
+			if includeFacets {
+				res.Facets = emptySearchFacets()
+			}
+			return res, nil
+		}
+	}
+
+	var matchingCategoryIDs []string
+	if req.CategoryID == "" {
+		matchingCategoryIDs = s.resolveSearchCategoryIDs(ctx, req.Query)
+	}
+
+	var result *model.ProductListResult
+	if includeFacets {
+		var err error
+		result, err = s.repo.SearchProductsWithFacets(ctx, req, matchingCategoryIDs)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		products, total, err := s.repo.SearchProducts(ctx, req, matchingCategoryIDs)
+		if err != nil {
+			return nil, err
+		}
+		result = &model.ProductListResult{Products: products, Total: total}
+	}
+
+	visible := make([]*model.Product, 0, len(result.Products))
+	removed := int32(0)
+	for _, p := range result.Products {
+		if !isCustomerVisibleProduct(p) {
+			removed++
+			continue
+		}
+		visible = append(visible, p)
+	}
+	if removed > 0 {
+		result.Total -= removed
+		if result.Total < 0 {
+			result.Total = 0
+		}
+	}
+	result.Products = visible
+
+	if s.logger != nil {
+		s.logger.Debug("SearchProducts completed",
+			"query", req.Query,
+			"category_id", req.CategoryID,
+			"store_id", req.StoreID,
+			"has_brand", req.Brand != nil,
+			"has_min_price", req.MinPrice != nil,
+			"has_max_price", req.MaxPrice != nil,
+			"has_min_rating", req.MinRating != nil,
+			"has_min_discount", req.MinDiscount != nil,
+			"has_availability", req.Availability != nil,
+			"has_status", req.Status != nil,
+			"has_exchange_eligible", req.IsExchangeEligible != nil,
+			"attribute_filters", len(req.Attributes),
+			"has_sort_by", req.SortBy != nil,
+			"total", result.Total,
+		)
+	}
+
+	return result, nil
 }
 
 func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {

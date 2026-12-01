@@ -1,6 +1,7 @@
 package dto_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -230,6 +231,153 @@ func TestSearchProductsRequest_Validation(t *testing.T) {
 		}
 		if req.Limit != 100 {
 			t.Errorf("expected capped limit 100, got %d", req.Limit)
+		}
+	})
+
+	t.Run("valid combined filters accepted and normalized", func(t *testing.T) {
+		brand := " Nike "
+		minP := 25.0
+		maxP := 250.0
+		avail := " in_stock "
+		req := dto.SearchProductsRequest{
+			Query:        "shoes",
+			CategoryID:   "33333333-3333-3333-3333-333333333333",
+			Brand:        &brand,
+			MinPrice:     &minP,
+			MaxPrice:     &maxP,
+			Availability: &avail,
+			Attributes: []dto.AttributeFilter{
+				{Key: " color ", Value: " Black "},
+				{Key: "size", Value: "10"},
+			},
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("expected valid combined filters, got error: %v", err)
+		}
+		if *req.Brand != "Nike" {
+			t.Errorf("expected trimmed brand Nike, got %q", *req.Brand)
+		}
+		if *req.Availability != dto.AvailabilityInStock {
+			t.Errorf("expected normalized availability IN_STOCK, got %q", *req.Availability)
+		}
+		if req.Attributes[0].Key != "color" || req.Attributes[0].Value != "Black" {
+			t.Errorf("expected trimmed attribute, got %+v", req.Attributes[0])
+		}
+	})
+
+	t.Run("invalid filter values rejected", func(t *testing.T) {
+		emptyBrand := "   "
+		if err := (&dto.SearchProductsRequest{Query: "shoes", Brand: &emptyBrand}).Validate(); err == nil {
+			t.Error("expected error for whitespace-only brand")
+		}
+
+		longBrand := strings.Repeat("b", 101)
+		if err := (&dto.SearchProductsRequest{Query: "shoes", Brand: &longBrand}).Validate(); err == nil {
+			t.Error("expected error for brand > 100 chars")
+		}
+
+		neg := -1.0
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinPrice: &neg}).Validate(); err == nil {
+			t.Error("expected error for negative min_price")
+		}
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MaxPrice: &neg}).Validate(); err == nil {
+			t.Error("expected error for negative max_price")
+		}
+
+		nanVal := math.NaN()
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinPrice: &nanVal}).Validate(); err == nil {
+			t.Error("expected error for NaN min_price")
+		}
+		infVal := math.Inf(1)
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MaxPrice: &infVal}).Validate(); err == nil {
+			t.Error("expected error for Inf max_price")
+		}
+
+		minP, maxP := 200.0, 100.0
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinPrice: &minP, MaxPrice: &maxP}).Validate(); err == nil {
+			t.Error("expected error when min_price > max_price")
+		}
+
+		badAvail := "AVAILABLE_SOON"
+		if err := (&dto.SearchProductsRequest{Query: "shoes", Availability: &badAvail}).Validate(); err == nil {
+			t.Error("expected error for invalid availability value")
+		}
+
+		if err := (&dto.SearchProductsRequest{
+			Query:      "shoes",
+			Attributes: []dto.AttributeFilter{{Key: "", Value: "Black"}},
+		}).Validate(); err == nil {
+			t.Error("expected error for empty attribute key")
+		}
+
+		if err := (&dto.SearchProductsRequest{
+			Query:      "shoes",
+			Attributes: []dto.AttributeFilter{{Key: "color", Value: "   "}},
+		}).Validate(); err == nil {
+			t.Error("expected error for empty attribute value")
+		}
+
+		if err := (&dto.SearchProductsRequest{
+			Query: "shoes",
+			Attributes: []dto.AttributeFilter{
+				{Key: "color", Value: "Black"},
+				{Key: "Color", Value: "White"},
+			},
+		}).Validate(); err == nil {
+			t.Error("expected error for duplicate attribute key")
+		}
+
+		badRating := 5.5
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinRating: &badRating}).Validate(); err == nil {
+			t.Error("expected error for min_rating > 5")
+		}
+		negRating := -0.5
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinRating: &negRating}).Validate(); err == nil {
+			t.Error("expected error for negative min_rating")
+		}
+
+		badDiscount := 105.0
+		if err := (&dto.SearchProductsRequest{Query: "shoes", MinDiscount: &badDiscount}).Validate(); err == nil {
+			t.Error("expected error for min_discount > 100")
+		}
+
+		draftStatus := "DRAFT"
+		if err := (&dto.SearchProductsRequest{Query: "shoes", Status: &draftStatus}).Validate(); err == nil {
+			t.Error("expected error for non-public status in search")
+		}
+
+		badSort := "POPULARITY"
+		if err := (&dto.SearchProductsRequest{Query: "shoes", SortBy: &badSort}).Validate(); err == nil {
+			t.Error("expected error for invalid sort_by")
+		}
+
+		badOrder := "UP"
+		if err := (&dto.SearchProductsRequest{Query: "shoes", SortOrder: &badOrder}).Validate(); err == nil {
+			t.Error("expected error for invalid sort_order")
+		}
+	})
+
+	t.Run("search status, rating, discount, exchange, and sort normalization", func(t *testing.T) {
+		minR := 4.0
+		minD := 25.0
+		st := " in_stock "
+		ex := true
+		sb := " price_asc "
+		so := " asc "
+		req := dto.SearchProductsRequest{
+			Query:              "shoes",
+			MinRating:          &minR,
+			MinDiscount:        &minD,
+			Status:             &st,
+			IsExchangeEligible: &ex,
+			SortBy:             &sb,
+			SortOrder:          &so,
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if *req.Status != "IN_STOCK" || *req.SortBy != "PRICE_ASC" || *req.SortOrder != "ASC" {
+			t.Errorf("expected normalized status/sort, got %v / %v / %v", *req.Status, *req.SortBy, *req.SortOrder)
 		}
 	})
 }

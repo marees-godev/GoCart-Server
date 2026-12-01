@@ -351,14 +351,19 @@ func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product,
 }
 
 // Products is the resolver for the products field.
-func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string) (*model.ProductList, error) {
+func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string, brand *string, minPrice *float64, maxPrice *float64, minRating *float64, minDiscount *float64, availability *model.ProductAvailabilityFilter, isExchangeEligible *bool, attributes []*model.ProductAttributeFilterInput, sortBy *model.ProductSortBy, sortOrder *model.SortOrder) (*model.ProductList, error) {
 	client, err := r.getProductClient()
 	if err != nil {
 		return nil, err
 	}
 
 	if search != nil && strings.TrimSpace(*search) != "" {
-		return r.SearchProducts(ctx, *search, limit, offset, categoryID, storeID)
+		return r.SearchProducts(ctx, *search, limit, offset, categoryID, storeID, brand, minPrice, maxPrice, minRating, minDiscount, availability, status, isExchangeEligible, attributes, sortBy, sortOrder)
+	}
+
+	filters, err := validateProductFilterInputs(brand, minPrice, maxPrice, minRating, minDiscount, availability, isExchangeEligible, attributes, sortBy, sortOrder)
+	if err != nil {
+		return nil, err
 	}
 
 	var l int32 = 50
@@ -387,11 +392,21 @@ func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, c
 	}
 
 	req := &productpb.ListProductsRequest{
-		Limit:      l,
-		Offset:     o,
-		CategoryId: catID,
-		StoreId:    sID,
-		Status:     stStr,
+		Limit:              l,
+		Offset:             o,
+		CategoryId:         catID,
+		StoreId:            sID,
+		Status:             stStr,
+		Brand:              filters.brand,
+		MinPrice:           filters.minPrice,
+		MaxPrice:           filters.maxPrice,
+		MinRating:          filters.minRating,
+		MinDiscount:        filters.minDiscount,
+		Availability:       filters.availability,
+		IsExchangeEligible: filters.isExchangeEligible,
+		Attributes:         filters.attributes,
+		SortBy:             filters.sortBy,
+		SortOrder:          filters.sortOrder,
 	}
 
 	resp, err := client.ListProducts(ctx, req)
@@ -402,11 +417,12 @@ func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, c
 	return &model.ProductList{
 		Products: maps.MapProducts(resp.GetProducts()),
 		Total:    int(resp.GetTotal()),
+		Facets:   maps.MapProductSearchFacets(resp.GetFacets()),
 	}, nil
 }
 
 // SearchProducts is the resolver for the searchProducts field.
-func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit *int, offset *int, categoryID *string, storeID *string) (*model.ProductList, error) {
+func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit *int, offset *int, categoryID *string, storeID *string, brand *string, minPrice *float64, maxPrice *float64, minRating *float64, minDiscount *float64, availability *model.ProductAvailabilityFilter, status *model.ProductStatus, isExchangeEligible *bool, attributes []*model.ProductAttributeFilterInput, sortBy *model.ProductSortBy, sortOrder *model.SortOrder) (*model.ProductList, error) {
 	client, err := r.getProductClient()
 	if err != nil {
 		return nil, err
@@ -420,6 +436,11 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 		return nil, appErrors.BadRequest("search query cannot exceed 255 characters")
 	}
 
+	filters, err := validateProductFilterInputs(brand, minPrice, maxPrice, minRating, minDiscount, availability, isExchangeEligible, attributes, sortBy, sortOrder)
+	if err != nil {
+		return nil, err
+	}
+
 	var l int32 = 50
 	if limit != nil && *limit > 0 {
 		l = int32(*limit)
@@ -431,9 +452,19 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 	}
 
 	req := &productpb.SearchProductsRequest{
-		Query:  trimmed,
-		Limit:  l,
-		Offset: o,
+		Query:              trimmed,
+		Limit:              l,
+		Offset:             o,
+		Brand:              filters.brand,
+		MinPrice:           filters.minPrice,
+		MaxPrice:           filters.maxPrice,
+		MinRating:          filters.minRating,
+		MinDiscount:        filters.minDiscount,
+		Availability:       filters.availability,
+		IsExchangeEligible: filters.isExchangeEligible,
+		Attributes:         filters.attributes,
+		SortBy:             filters.sortBy,
+		SortOrder:          filters.sortOrder,
 	}
 
 	if categoryID != nil && *categoryID != "" {
@@ -441,6 +472,17 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 	}
 	if storeID != nil && *storeID != "" {
 		req.StoreId = storeID
+	}
+	if status != nil {
+		if !status.IsValid() {
+			return nil, appErrors.BadRequest("invalid product status")
+		}
+		switch *status {
+		case model.ProductStatusDraft, model.ProductStatusPendingReview, model.ProductStatusUnpublished, model.ProductStatusSuspended, model.ProductStatusDeleted:
+			return nil, appErrors.BadRequest("search status filter cannot include non-public status")
+		}
+		st := string(*status)
+		req.Status = &st
 	}
 
 	resp, err := client.SearchProducts(ctx, req)
@@ -451,6 +493,7 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 	return &model.ProductList{
 		Products: maps.MapProducts(resp.GetProducts()),
 		Total:    int(resp.GetTotal()),
+		Facets:   maps.MapProductSearchFacets(resp.GetFacets()),
 	}, nil
 }
 
@@ -499,20 +542,4 @@ func (r *queryResolver) ProductReports(ctx context.Context, productID *string, l
 		Reports: maps.MapProductReports(resp.GetReports()),
 		Total:   int(resp.GetTotal()),
 	}, nil
-}
-
-// !!! WARNING !!!
-// The code below was going to be deleted when updating resolvers. It has been copied here so you have
-// one last chance to move it out of harms way if you want. There are two reasons this happens:
-//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
-//     it when you're done.
-//   - You have helper methods in this file. Move them out to keep these resolver files clean.
-func (r *Resolver) getProductClient() (productpb.ProductServiceClient, error) {
-	if r.Clients != nil && r.Clients.ProductClient != nil {
-		return r.Clients.ProductClient, nil
-	}
-	if r.ClientMgr != nil && r.ClientMgr.ProductClient != nil {
-		return r.ClientMgr.ProductClient, nil
-	}
-	return nil, appErrors.Internal(nil, "product service client unavailable")
 }

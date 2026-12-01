@@ -44,12 +44,28 @@ type ApplyExchangeToOrderInput struct {
 	OrderItemID string `json:"orderItemId"`
 }
 
+type AttributeFacet struct {
+	Key    string                      `json:"key"`
+	Values []*AttributeValueFacetCount `json:"values"`
+}
+
+type AttributeValueFacetCount struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
 type AuthPayload struct {
 	Token        string  `json:"token"`
 	RefreshToken *string `json:"refreshToken,omitempty"`
 	Role         *Role   `json:"role,omitempty"`
 	TokenType    *string `json:"tokenType,omitempty"`
 	ExpiresIn    *int    `json:"expiresIn,omitempty"`
+}
+
+type AvailabilityFacetCounts struct {
+	InStock    int `json:"inStock"`
+	OutOfStock int `json:"outOfStock"`
+	LowStock   int `json:"lowStock"`
 }
 
 type BankAccount struct {
@@ -66,6 +82,11 @@ type BankAccountInput struct {
 	AccountNumber     string  `json:"accountNumber"`
 	IfscCode          *string `json:"ifscCode,omitempty"`
 	Gstin             *string `json:"gstin,omitempty"`
+}
+
+type BrandFacetCount struct {
+	Brand string `json:"brand"`
+	Count int    `json:"count"`
 }
 
 type CalculateExchangeValuationInput struct {
@@ -117,6 +138,11 @@ type Category struct {
 	IsActive         bool    `json:"isActive"`
 	CreatedAt        *string `json:"createdAt,omitempty"`
 	UpdatedAt        *string `json:"updatedAt,omitempty"`
+}
+
+type CategoryFacetCount struct {
+	CategoryID string `json:"categoryId"`
+	Count      int    `json:"count"`
 }
 
 type CategoryList struct {
@@ -361,6 +387,12 @@ type DeliveryPartnerProfile struct {
 	DeletedAt          *string               `json:"deletedAt,omitempty"`
 	CreatedAt          *string               `json:"createdAt,omitempty"`
 	UpdatedAt          *string               `json:"updatedAt,omitempty"`
+}
+
+type DiscountFacetCount struct {
+	MinDiscount int    `json:"minDiscount"`
+	Label       string `json:"label"`
+	Count       int    `json:"count"`
 }
 
 type Exchange struct {
@@ -772,6 +804,11 @@ type PostOffice struct {
 	Pincode        string  `json:"pincode"`
 }
 
+type PriceRangeFacet struct {
+	MinPrice float64 `json:"minPrice"`
+	MaxPrice float64 `json:"maxPrice"`
+}
+
 type ProcessPaymentInput struct {
 	OrderID        string   `json:"orderId"`
 	Amount         *float64 `json:"amount,omitempty"`
@@ -804,9 +841,15 @@ type Product struct {
 	DeletedAt           *string           `json:"deletedAt,omitempty"`
 }
 
+type ProductAttributeFilterInput struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
 type ProductList struct {
-	Products []*Product `json:"products"`
-	Total    int        `json:"total"`
+	Products []*Product           `json:"products"`
+	Total    int                  `json:"total"`
+	Facets   *ProductSearchFacets `json:"facets,omitempty"`
 }
 
 type ProductRatings struct {
@@ -830,6 +873,17 @@ type ProductReport struct {
 type ProductReportList struct {
 	Reports []*ProductReport `json:"reports"`
 	Total   int              `json:"total"`
+}
+
+type ProductSearchFacets struct {
+	Categories            []*CategoryFacetCount    `json:"categories"`
+	Brands                []*BrandFacetCount       `json:"brands"`
+	Ratings               []*RatingFacetCount      `json:"ratings"`
+	Discounts             []*DiscountFacetCount    `json:"discounts"`
+	Availability          *AvailabilityFacetCounts `json:"availability"`
+	ExchangeEligibleCount int                      `json:"exchangeEligibleCount"`
+	PriceRange            *PriceRangeFacet         `json:"priceRange"`
+	Attributes            []*AttributeFacet        `json:"attributes"`
 }
 
 type ProductVariant struct {
@@ -907,6 +961,12 @@ type Rating struct {
 	Images      []*RatingImage `json:"images,omitempty"`
 	CreatedAt   *string        `json:"createdAt,omitempty"`
 	UpdatedAt   *string        `json:"updatedAt,omitempty"`
+}
+
+type RatingFacetCount struct {
+	MinRating int    `json:"minRating"`
+	Label     string `json:"label"`
+	Count     int    `json:"count"`
 }
 
 type RatingFlagInfo struct {
@@ -1764,6 +1824,49 @@ func (e PartnerApprovalStatus) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
+type ProductAvailabilityFilter string
+
+const (
+	ProductAvailabilityFilterInStock    ProductAvailabilityFilter = "IN_STOCK"
+	ProductAvailabilityFilterOutOfStock ProductAvailabilityFilter = "OUT_OF_STOCK"
+	ProductAvailabilityFilterLowStock   ProductAvailabilityFilter = "LOW_STOCK"
+)
+
+var AllProductAvailabilityFilter = []ProductAvailabilityFilter{
+	ProductAvailabilityFilterInStock,
+	ProductAvailabilityFilterOutOfStock,
+	ProductAvailabilityFilterLowStock,
+}
+
+func (e ProductAvailabilityFilter) IsValid() bool {
+	switch e {
+	case ProductAvailabilityFilterInStock, ProductAvailabilityFilterOutOfStock, ProductAvailabilityFilterLowStock:
+		return true
+	}
+	return false
+}
+
+func (e ProductAvailabilityFilter) String() string {
+	return string(e)
+}
+
+func (e *ProductAvailabilityFilter) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProductAvailabilityFilter(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProductAvailabilityFilter", str)
+	}
+	return nil
+}
+
+func (e ProductAvailabilityFilter) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
 type ProductReportReason string
 
 const (
@@ -1855,6 +1958,59 @@ func (e *ProductReportStatus) UnmarshalGQL(v interface{}) error {
 }
 
 func (e ProductReportStatus) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type ProductSortBy string
+
+const (
+	ProductSortByRelevance   ProductSortBy = "RELEVANCE"
+	ProductSortByPrice       ProductSortBy = "PRICE"
+	ProductSortByPriceAsc    ProductSortBy = "PRICE_ASC"
+	ProductSortByPriceDesc   ProductSortBy = "PRICE_DESC"
+	ProductSortByRating      ProductSortBy = "RATING"
+	ProductSortByRatingDesc  ProductSortBy = "RATING_DESC"
+	ProductSortByNewest      ProductSortBy = "NEWEST"
+	ProductSortByBestselling ProductSortBy = "BESTSELLING"
+)
+
+var AllProductSortBy = []ProductSortBy{
+	ProductSortByRelevance,
+	ProductSortByPrice,
+	ProductSortByPriceAsc,
+	ProductSortByPriceDesc,
+	ProductSortByRating,
+	ProductSortByRatingDesc,
+	ProductSortByNewest,
+	ProductSortByBestselling,
+}
+
+func (e ProductSortBy) IsValid() bool {
+	switch e {
+	case ProductSortByRelevance, ProductSortByPrice, ProductSortByPriceAsc, ProductSortByPriceDesc, ProductSortByRating, ProductSortByRatingDesc, ProductSortByNewest, ProductSortByBestselling:
+		return true
+	}
+	return false
+}
+
+func (e ProductSortBy) String() string {
+	return string(e)
+}
+
+func (e *ProductSortBy) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProductSortBy(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProductSortBy", str)
+	}
+	return nil
+}
+
+func (e ProductSortBy) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
@@ -2073,6 +2229,47 @@ func (e *Role) UnmarshalGQL(v interface{}) error {
 }
 
 func (e Role) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type SortOrder string
+
+const (
+	SortOrderAsc  SortOrder = "ASC"
+	SortOrderDesc SortOrder = "DESC"
+)
+
+var AllSortOrder = []SortOrder{
+	SortOrderAsc,
+	SortOrderDesc,
+}
+
+func (e SortOrder) IsValid() bool {
+	switch e {
+	case SortOrderAsc, SortOrderDesc:
+		return true
+	}
+	return false
+}
+
+func (e SortOrder) String() string {
+	return string(e)
+}
+
+func (e *SortOrder) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SortOrder(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SortOrder", str)
+	}
+	return nil
+}
+
+func (e SortOrder) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

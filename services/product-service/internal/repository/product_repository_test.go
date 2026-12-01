@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/marees-godev/GoCart-Server/services/product-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/model"
 )
 
@@ -278,3 +281,295 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 	}
 }
 
+type fakeRows struct {
+	idx    int
+	rows   []func(dest ...any) error
+	err    error
+	closed bool
+}
+
+func (r *fakeRows) Close()                                       { r.closed = true }
+func (r *fakeRows) Err() error                                   { return r.err }
+func (r *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
+func (r *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (r *fakeRows) Next() bool {
+	if r.idx < len(r.rows) {
+		r.idx++
+		return true
+	}
+	return false
+}
+func (r *fakeRows) Scan(dest ...any) error {
+	return r.rows[r.idx-1](dest...)
+}
+func (r *fakeRows) Values() ([]any, error) { return nil, nil }
+func (r *fakeRows) RawValues() [][]byte    { return nil }
+func (r *fakeRows) Conn() *pgx.Conn        { return nil }
+func (r *fakeRows) TypeMap() *pgtype.Map   { return nil }
+
+func scanMockProductRow(id, name string) func(dest ...any) error {
+	now := time.Now().UTC()
+	return func(dest ...any) error {
+		*(dest[0].(*string)) = id
+		*(dest[1].(*string)) = "store-1"
+		*(dest[2].(*string)) = "cat-1"
+		*(dest[3].(*string)) = "SKU-1"
+		*(dest[4].(*string)) = name
+		*(dest[5].(*string)) = "desc"
+		*(dest[6].(*float64)) = 120.0
+		*(dest[7].(*float64)) = 150.0
+		*(dest[8].(*float64)) = 5.0
+		*(dest[9].(*string)) = "USD"
+		*(dest[10].(*model.ProductStatus)) = model.StatusPublished
+		*(dest[11].(*string)) = ""
+		*(dest[12].(*float64)) = 4.5
+		*(dest[13].(*float64)) = 0.5
+		*(dest[14].(*string)) = "Nike"
+		*(dest[15].(*time.Time)) = now
+		*(dest[16].(*time.Time)) = now
+		*(dest[17].(**time.Time)) = nil
+		*(dest[18].(*bool)) = false
+		*(dest[19].(*float64)) = 0.0
+		return nil
+	}
+}
+
+func TestSearchProducts_SQLFiltersAndVisibility(t *testing.T) {
+	var capturedCount recordedQuery
+	var capturedSearch recordedQuery
+
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.queryRowFn = func(ctx context.Context, sql string, args ...any) pgx.Row {
+		capturedCount = recordedQuery{sql: sql, args: args}
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*int32)) = 1
+				return nil
+			},
+		}
+	}
+	repo.queryFn = func(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+		switch {
+		case strings.Contains(sql, "FROM product_images"):
+			return &fakeRows{}, nil
+		case strings.Contains(sql, "SELECT id, product_id, sku"):
+			return &fakeRows{}, nil
+		default:
+			capturedSearch = recordedQuery{sql: sql, args: args}
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					scanMockProductRow("prod-1", "Nike Air Zoom"),
+				},
+			}, nil
+		}
+	}
+
+	brand := "Nike"
+	minP := 50.0
+	maxP := 200.0
+	minR := 4.0
+	minD := 20.0
+	avail := dto.AvailabilityInStock
+	st := "IN_STOCK"
+	ex := true
+	sb := dto.SortByBestselling
+	so := dto.SortOrderDesc
+	req := dto.SearchProductsRequest{
+		Query:              "shoes",
+		CategoryID:         "33333333-3333-3333-3333-333333333333",
+		StoreID:            "11111111-1111-1111-1111-111111111111",
+		Brand:              &brand,
+		MinPrice:           &minP,
+		MaxPrice:           &maxP,
+		MinRating:          &minR,
+		MinDiscount:        &minD,
+		Availability:       &avail,
+		Status:             &st,
+		IsExchangeEligible: &ex,
+		SortBy:             &sb,
+		SortOrder:          &so,
+		Attributes: []dto.AttributeFilter{
+			{Key: "color", Value: "Black"},
+			{Key: "size", Value: "10"},
+		},
+		Limit:  20,
+		Offset: 0,
+	}
+
+	products, total, err := repo.SearchProducts(context.Background(), req, nil)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if total != 1 || len(products) != 1 {
+		t.Fatalf("expected 1 product, got total=%d len=%d", total, len(products))
+	}
+
+	expectedClauses := []string{
+		"deleted_at IS NULL",
+		"status NOT IN ('UNPUBLISHED', 'SUSPENDED', 'DELETED', 'DRAFT', 'PENDING_REVIEW')",
+		"store_id = $1",
+		"category_id = $2",
+		"status = $3",
+		"LOWER(brand) = LOWER($4)",
+		"price >= $5",
+		"price <= $6",
+		"avg_rating >= $7",
+		"CASE WHEN mrp > 0 THEN ((mrp - price) / mrp) * 100.0 ELSE 0 END >= $8",
+		"COALESCE(is_exchange_eligible, FALSE) = $9",
+		"status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK')",
+		"pv.stock > 0",
+		"jsonb_each_text(pv.attributes)",
+	}
+	for _, clause := range expectedClauses {
+		if !strings.Contains(capturedCount.sql, clause) {
+			t.Errorf("countQuery missing expected clause %q:\n%s", clause, capturedCount.sql)
+		}
+		if !strings.Contains(capturedSearch.sql, clause) {
+			t.Errorf("searchQuery missing expected clause %q:\n%s", clause, capturedSearch.sql)
+		}
+	}
+	if !strings.Contains(capturedSearch.sql, "ORDER BY sales_count DESC, avg_rating DESC, created_at DESC") {
+		t.Errorf("expected bestselling ORDER BY clause, got:\n%s", capturedSearch.sql)
+	}
+
+	if len(capturedCount.args) != 14 {
+		t.Fatalf("expected 14 countQuery args, got %d", len(capturedCount.args))
+	}
+	if len(capturedSearch.args) != 16 {
+		t.Fatalf("expected 16 searchQuery args (count args + limit + offset), got %d", len(capturedSearch.args))
+	}
+}
+
+func TestSearchProductsWithFacets_ComputesFacetCounts(t *testing.T) {
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.queryRowFn = func(ctx context.Context, sql string, args ...any) pgx.Row {
+		if strings.Contains(sql, "rating_4_up") {
+			return &fakeRow{
+				scanFn: func(dest ...any) error {
+					*(dest[0].(*int32)) = 18
+					*(dest[1].(*int32)) = 25
+					*(dest[2].(*int32)) = 30
+					*(dest[3].(*int32)) = 32
+					*(dest[4].(*int32)) = 20
+					*(dest[5].(*int32)) = 12
+					*(dest[6].(*int32)) = 8
+					*(dest[7].(*int32)) = 3
+					*(dest[8].(*int32)) = 9
+					*(dest[9].(*float64)) = 49.99
+					*(dest[10].(*float64)) = 999.99
+					*(dest[11].(*int32)) = 28
+					*(dest[12].(*int32)) = 4
+					*(dest[13].(*int32)) = 6
+					return nil
+				},
+			}
+		}
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*int32)) = 1
+				return nil
+			},
+		}
+	}
+	repo.queryFn = func(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+		switch {
+		case strings.Contains(sql, "FROM product_images"), strings.Contains(sql, "SELECT id, product_id, sku"):
+			return &fakeRows{}, nil
+		case strings.Contains(sql, "GROUP BY category_id"):
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "cat-elec"
+						*(dest[1].(*int32)) = 42
+						return nil
+					},
+				},
+			}, nil
+		case strings.Contains(sql, "GROUP BY TRIM(brand)"):
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "Sony"
+						*(dest[1].(*int32)) = 15
+						return nil
+					},
+				},
+			}, nil
+		case strings.Contains(sql, "GROUP BY kv.key, kv.value"):
+			if !strings.Contains(sql, "pv_attr.product_id IN (SELECT id FROM products WHERE") {
+				t.Errorf("expected attrQuery to isolate products subquery to prevent ambiguous columns, got:\n%s", sql)
+			}
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "Color"
+						*(dest[1].(*string)) = "Black"
+						*(dest[2].(*int32)) = 11
+						return nil
+					},
+				},
+			}, nil
+		default:
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					scanMockProductRow("prod-1", "Sony Headphones"),
+				},
+			}, nil
+		}
+	}
+
+	res, err := repo.SearchProductsWithFacets(context.Background(), dto.SearchProductsRequest{Query: "headphones"}, nil)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Facets == nil {
+		t.Fatal("expected non-nil facets")
+	}
+	if len(res.Facets.Categories) != 1 || res.Facets.Categories[0].Count != 42 {
+		t.Errorf("unexpected category facets: %+v", res.Facets.Categories)
+	}
+	if len(res.Facets.Brands) != 1 || res.Facets.Brands[0].Brand != "Sony" || res.Facets.Brands[0].Count != 15 {
+		t.Errorf("unexpected brand facets: %+v", res.Facets.Brands)
+	}
+	if res.Facets.Ratings[0].Label != "4★ & Up" || res.Facets.Ratings[0].Count != 18 {
+		t.Errorf("unexpected rating facets: %+v", res.Facets.Ratings)
+	}
+	if res.Facets.ExchangeEligibleCount != 9 || res.Facets.PriceRange.MaxPrice != 999.99 {
+		t.Errorf("unexpected exchange/price facets: %+v", res.Facets)
+	}
+	if len(res.Facets.Attributes) != 1 || res.Facets.Attributes[0].Key != "Color" || res.Facets.Attributes[0].Values[0].Count != 11 {
+		t.Errorf("unexpected attribute facets: %+v", res.Facets.Attributes)
+	}
+}
+
+func TestSearchProducts_ReturnsErrorOnRowsErr(t *testing.T) {
+	iterErr := errors.New("stream interrupted mid-fetch")
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.queryRowFn = func(ctx context.Context, sql string, args ...any) pgx.Row {
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*int32)) = 2
+				return nil
+			},
+		}
+	}
+	repo.queryFn = func(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+		return &fakeRows{
+			rows: []func(dest ...any) error{
+				scanMockProductRow("prod-1", "Phone"),
+			},
+			err: iterErr,
+		}, nil
+	}
+
+	products, total, err := repo.SearchProducts(context.Background(), dto.SearchProductsRequest{Query: "phone"}, nil)
+	if err == nil {
+		t.Fatal("expected error when rows.Err() is non-nil, got nil")
+	}
+	if !strings.Contains(err.Error(), "failed to iterate search product rows") {
+		t.Fatalf("expected iteration error message, got: %v", err)
+	}
+	if products != nil || total != 0 {
+		t.Fatalf("expected nil products and 0 total on error, got len=%d total=%d", len(products), total)
+	}
+}
