@@ -106,6 +106,9 @@ func (r *mutationResolver) CreateProduct(ctx context.Context, input model.Create
 	if input.MaxExchangeDiscount != nil {
 		req.MaxExchangeDiscount = *input.MaxExchangeDiscount
 	}
+	if input.Brand != nil {
+		req.Brand = input.Brand
+	}
 
 	resp, err := client.CreateProduct(ctx, req)
 	if err != nil {
@@ -181,6 +184,9 @@ func (r *mutationResolver) UpdateProduct(ctx context.Context, id string, input m
 	}
 	if input.MaxExchangeDiscount != nil {
 		req.MaxExchangeDiscount = input.MaxExchangeDiscount
+	}
+	if input.Brand != nil {
+		req.Brand = input.Brand
 	}
 
 	if len(input.Variants) > 0 {
@@ -345,10 +351,14 @@ func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product,
 }
 
 // Products is the resolver for the products field.
-func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus) (*model.ProductList, error) {
+func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string) (*model.ProductList, error) {
 	client, err := r.getProductClient()
 	if err != nil {
 		return nil, err
+	}
+
+	if search != nil && strings.TrimSpace(*search) != "" {
+		return r.SearchProducts(ctx, *search, limit, offset, categoryID, storeID)
 	}
 
 	var l int32 = 50
@@ -385,6 +395,55 @@ func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, c
 	}
 
 	resp, err := client.ListProducts(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return &model.ProductList{
+		Products: maps.MapProducts(resp.GetProducts()),
+		Total:    int(resp.GetTotal()),
+	}, nil
+}
+
+// SearchProducts is the resolver for the searchProducts field.
+func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit *int, offset *int, categoryID *string, storeID *string) (*model.ProductList, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	trimmed := strings.TrimSpace(query)
+	if trimmed == "" {
+		return nil, appErrors.BadRequest("search query cannot be empty")
+	}
+	if len(trimmed) > 255 {
+		return nil, appErrors.BadRequest("search query cannot exceed 255 characters")
+	}
+
+	var l int32 = 50
+	if limit != nil && *limit > 0 {
+		l = int32(*limit)
+	}
+
+	var o int32 = 0
+	if offset != nil && *offset >= 0 {
+		o = int32(*offset)
+	}
+
+	req := &productpb.SearchProductsRequest{
+		Query:  trimmed,
+		Limit:  l,
+		Offset: o,
+	}
+
+	if categoryID != nil && *categoryID != "" {
+		req.CategoryId = categoryID
+	}
+	if storeID != nil && *storeID != "" {
+		req.StoreId = storeID
+	}
+
+	resp, err := client.SearchProducts(ctx, req)
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
