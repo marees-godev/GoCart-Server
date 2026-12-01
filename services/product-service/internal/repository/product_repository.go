@@ -489,7 +489,9 @@ func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.Search
 			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
 			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
 		)
-		if err != nil {
+		if rows.Err() != nil {
+			return nil, 0, appErrors.Internal(rows.Err(), "failed to scan search product row")
+		} else if err != nil {
 			return nil, 0, appErrors.Internal(err, "failed to scan search product row")
 		}
 		products = append(products, &p)
