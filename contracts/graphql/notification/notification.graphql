@@ -106,6 +106,12 @@ input UpdateNotificationPreferenceInput {
   isEnabled: Boolean!
 }
 
+type NewsletterSubscriptionResponse {
+  success: Boolean!
+  message: String!
+  alreadySubscribed: Boolean!
+}
+
 extend type Query {
   notifications(userId: ID, filter: NotificationFilterInput, limit: Int, offset: Int): NotificationList! @auth
   unreadNotificationCount: Int! @auth
@@ -122,4 +128,5 @@ extend type Mutation {
   updatePushSubscription(input: UpdatePushSubscriptionInput!): PushSubscription! @auth
   deactivatePushSubscription(id: ID, endpoint: String): Boolean! @auth
   updateNotificationPreference(input: UpdateNotificationPreferenceInput!): NotificationPreference! @auth
+  subscribeNewsletter(email: String!): NewsletterSubscriptionResponse!
 }

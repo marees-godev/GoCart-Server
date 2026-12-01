@@ -31,6 +31,8 @@ const (
 	NotificationService_GetVAPIDPublicKey_FullMethodName          = "/gocart.notification.v1.NotificationService/GetVAPIDPublicKey"
 	NotificationService_GetUserPreferences_FullMethodName         = "/gocart.notification.v1.NotificationService/GetUserPreferences"
 	NotificationService_UpdateUserPreference_FullMethodName       = "/gocart.notification.v1.NotificationService/UpdateUserPreference"
+	NotificationService_SubscribeNewsletter_FullMethodName        = "/gocart.notification.v1.NotificationService/SubscribeNewsletter"
+	NotificationService_UnsubscribeNewsletter_FullMethodName      = "/gocart.notification.v1.NotificationService/UnsubscribeNewsletter"
 )
 
 // NotificationServiceClient is the client API for NotificationService service.
@@ -49,6 +51,8 @@ type NotificationServiceClient interface {
 	GetVAPIDPublicKey(ctx context.Context, in *GetVAPIDPublicKeyRequest, opts ...grpc.CallOption) (*GetVAPIDPublicKeyResponse, error)
 	GetUserPreferences(ctx context.Context, in *GetUserPreferencesRequest, opts ...grpc.CallOption) (*GetUserPreferencesResponse, error)
 	UpdateUserPreference(ctx context.Context, in *UpdateUserPreferenceRequest, opts ...grpc.CallOption) (*UpdateUserPreferenceResponse, error)
+	SubscribeNewsletter(ctx context.Context, in *SubscribeNewsletterRequest, opts ...grpc.CallOption) (*SubscriberNewsletterResponse, error)
+	UnsubscribeNewsletter(ctx context.Context, in *UnsubscribeNewsletterRequest, opts ...grpc.CallOption) (*UnsubscribeNewsletterResponse, error)
 }
 
 type notificationServiceClient struct {
@@ -179,6 +183,26 @@ func (c *notificationServiceClient) UpdateUserPreference(ctx context.Context, in
 	return out, nil
 }
 
+func (c *notificationServiceClient) SubscribeNewsletter(ctx context.Context, in *SubscribeNewsletterRequest, opts ...grpc.CallOption) (*SubscriberNewsletterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SubscriberNewsletterResponse)
+	err := c.cc.Invoke(ctx, NotificationService_SubscribeNewsletter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notificationServiceClient) UnsubscribeNewsletter(ctx context.Context, in *UnsubscribeNewsletterRequest, opts ...grpc.CallOption) (*UnsubscribeNewsletterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnsubscribeNewsletterResponse)
+	err := c.cc.Invoke(ctx, NotificationService_UnsubscribeNewsletter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NotificationServiceServer is the server API for NotificationService service.
 // All implementations must embed UnimplementedNotificationServiceServer
 // for forward compatibility.
@@ -195,6 +219,8 @@ type NotificationServiceServer interface {
 	GetVAPIDPublicKey(context.Context, *GetVAPIDPublicKeyRequest) (*GetVAPIDPublicKeyResponse, error)
 	GetUserPreferences(context.Context, *GetUserPreferencesRequest) (*GetUserPreferencesResponse, error)
 	UpdateUserPreference(context.Context, *UpdateUserPreferenceRequest) (*UpdateUserPreferenceResponse, error)
+	SubscribeNewsletter(context.Context, *SubscribeNewsletterRequest) (*SubscriberNewsletterResponse, error)
+	UnsubscribeNewsletter(context.Context, *UnsubscribeNewsletterRequest) (*UnsubscribeNewsletterResponse, error)
 	mustEmbedUnimplementedNotificationServiceServer()
 }
 
@@ -240,6 +266,12 @@ func (UnimplementedNotificationServiceServer) GetUserPreferences(context.Context
 }
 func (UnimplementedNotificationServiceServer) UpdateUserPreference(context.Context, *UpdateUserPreferenceRequest) (*UpdateUserPreferenceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateUserPreference not implemented")
+}
+func (UnimplementedNotificationServiceServer) SubscribeNewsletter(context.Context, *SubscribeNewsletterRequest) (*SubscriberNewsletterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SubscribeNewsletter not implemented")
+}
+func (UnimplementedNotificationServiceServer) UnsubscribeNewsletter(context.Context, *UnsubscribeNewsletterRequest) (*UnsubscribeNewsletterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnsubscribeNewsletter not implemented")
 }
 func (UnimplementedNotificationServiceServer) mustEmbedUnimplementedNotificationServiceServer() {}
 func (UnimplementedNotificationServiceServer) testEmbeddedByValue()                             {}
@@ -478,6 +510,42 @@ func _NotificationService_UpdateUserPreference_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NotificationService_SubscribeNewsletter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SubscribeNewsletterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).SubscribeNewsletter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_SubscribeNewsletter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).SubscribeNewsletter(ctx, req.(*SubscribeNewsletterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotificationService_UnsubscribeNewsletter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnsubscribeNewsletterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).UnsubscribeNewsletter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_UnsubscribeNewsletter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).UnsubscribeNewsletter(ctx, req.(*UnsubscribeNewsletterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NotificationService_ServiceDesc is the grpc.ServiceDesc for NotificationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -532,6 +600,14 @@ var NotificationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateUserPreference",
 			Handler:    _NotificationService_UpdateUserPreference_Handler,
+		},
+		{
+			MethodName: "SubscribeNewsletter",
+			Handler:    _NotificationService_SubscribeNewsletter_Handler,
+		},
+		{
+			MethodName: "UnsubscribeNewsletter",
+			Handler:    _NotificationService_UnsubscribeNewsletter_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

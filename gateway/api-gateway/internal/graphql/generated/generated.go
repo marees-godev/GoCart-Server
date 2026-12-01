@@ -513,6 +513,7 @@ type ComplexityRoot struct {
 		SetDefaultUserAddress          func(childComplexity int, id string) int
 		SubmitKyc                      func(childComplexity int, input model.SubmitKYCInput) int
 		SubmitStore                    func(childComplexity int, id string) int
+		SubscribeNewsletter            func(childComplexity int, email string) int
 		SuspendStore                   func(childComplexity int, id string, reason string) int
 		UnpublishStore                 func(childComplexity int, id string) int
 		UnsuspendStore                 func(childComplexity int, id string, reason *string) int
@@ -537,6 +538,12 @@ type ComplexityRoot struct {
 		VerifyEmail                    func(childComplexity int, email string, otp string, role model.AuthRole) int
 		VerifyExchangeProduct          func(childComplexity int, input model.VerifyExchangeProductInput) int
 		VerifyProduct                  func(childComplexity int, input model.VerifyProductInput) int
+	}
+
+	NewsletterSubscriptionResponse struct {
+		AlreadySubscribed func(childComplexity int) int
+		Message           func(childComplexity int) int
+		Success           func(childComplexity int) int
 	}
 
 	Notification struct {
@@ -1058,6 +1065,7 @@ type MutationResolver interface {
 	UpdatePushSubscription(ctx context.Context, input model.UpdatePushSubscriptionInput) (*model.PushSubscription, error)
 	DeactivatePushSubscription(ctx context.Context, id *string, endpoint *string) (bool, error)
 	UpdateNotificationPreference(ctx context.Context, input model.UpdateNotificationPreferenceInput) (*model.NotificationPreference, error)
+	SubscribeNewsletter(ctx context.Context, email string) (*model.NewsletterSubscriptionResponse, error)
 	CreateOrder(ctx context.Context, input model.CreateOrderInput) (*model.Order, error)
 	Checkout(ctx context.Context, input model.CreateOrderInput) (*model.Order, error)
 	CancelOrder(ctx context.Context, id string, reason *string) (*model.Order, error)
@@ -3890,6 +3898,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Mutation.SubmitStore(childComplexity, args["id"].(string)), true
 
+	case "Mutation.subscribeNewsletter":
+		if e.complexity.Mutation.SubscribeNewsletter == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_subscribeNewsletter_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.SubscribeNewsletter(childComplexity, args["email"].(string)), true
+
 	case "Mutation.suspendStore":
 		if e.complexity.Mutation.SuspendStore == nil {
 			break
@@ -4177,6 +4197,27 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Mutation.VerifyProduct(childComplexity, args["input"].(model.VerifyProductInput)), true
+
+	case "NewsletterSubscriptionResponse.alreadySubscribed":
+		if e.complexity.NewsletterSubscriptionResponse.AlreadySubscribed == nil {
+			break
+		}
+
+		return e.complexity.NewsletterSubscriptionResponse.AlreadySubscribed(childComplexity), true
+
+	case "NewsletterSubscriptionResponse.message":
+		if e.complexity.NewsletterSubscriptionResponse.Message == nil {
+			break
+		}
+
+		return e.complexity.NewsletterSubscriptionResponse.Message(childComplexity), true
+
+	case "NewsletterSubscriptionResponse.success":
+		if e.complexity.NewsletterSubscriptionResponse.Success == nil {
+			break
+		}
+
+		return e.complexity.NewsletterSubscriptionResponse.Success(childComplexity), true
 
 	case "Notification.channel":
 		if e.complexity.Notification.Channel == nil {
@@ -7610,6 +7651,12 @@ input UpdateNotificationPreferenceInput {
   isEnabled: Boolean!
 }
 
+type NewsletterSubscriptionResponse {
+  success: Boolean!
+  message: String!
+  alreadySubscribed: Boolean!
+}
+
 extend type Query {
   notifications(userId: ID, filter: NotificationFilterInput, limit: Int, offset: Int): NotificationList! @auth
   unreadNotificationCount: Int! @auth
@@ -7626,6 +7673,7 @@ extend type Mutation {
   updatePushSubscription(input: UpdatePushSubscriptionInput!): PushSubscription! @auth
   deactivatePushSubscription(id: ID, endpoint: String): Boolean! @auth
   updateNotificationPreference(input: UpdateNotificationPreferenceInput!): NotificationPreference! @auth
+  subscribeNewsletter(email: String!): NewsletterSubscriptionResponse!
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/order/order.graphql", Input: `type OrderItem {
@@ -9983,6 +10031,21 @@ func (ec *executionContext) field_Mutation_submitStore_args(ctx context.Context,
 		}
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_subscribeNewsletter_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["email"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("email"))
+		arg0, err = ec.unmarshalNString2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["email"] = arg0
 	return args, nil
 }
 
@@ -27037,6 +27100,69 @@ func (ec *executionContext) fieldContext_Mutation_updateNotificationPreference(c
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_subscribeNewsletter(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_subscribeNewsletter(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().SubscribeNewsletter(rctx, fc.Args["email"].(string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.NewsletterSubscriptionResponse)
+	fc.Result = res
+	return ec.marshalNNewsletterSubscriptionResponse2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐNewsletterSubscriptionResponse(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_subscribeNewsletter(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "success":
+				return ec.fieldContext_NewsletterSubscriptionResponse_success(ctx, field)
+			case "message":
+				return ec.fieldContext_NewsletterSubscriptionResponse_message(ctx, field)
+			case "alreadySubscribed":
+				return ec.fieldContext_NewsletterSubscriptionResponse_alreadySubscribed(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type NewsletterSubscriptionResponse", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_subscribeNewsletter_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createOrder(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Mutation_createOrder(ctx, field)
 	if err != nil {
@@ -32511,6 +32637,138 @@ func (ec *executionContext) fieldContext_Mutation_setDefaultUserAddress(ctx cont
 	if fc.Args, err = ec.field_Mutation_setDefaultUserAddress_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NewsletterSubscriptionResponse_success(ctx context.Context, field graphql.CollectedField, obj *model.NewsletterSubscriptionResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_NewsletterSubscriptionResponse_success(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Success, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_NewsletterSubscriptionResponse_success(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NewsletterSubscriptionResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NewsletterSubscriptionResponse_message(ctx context.Context, field graphql.CollectedField, obj *model.NewsletterSubscriptionResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_NewsletterSubscriptionResponse_message(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Message, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_NewsletterSubscriptionResponse_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NewsletterSubscriptionResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NewsletterSubscriptionResponse_alreadySubscribed(ctx context.Context, field graphql.CollectedField, obj *model.NewsletterSubscriptionResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_NewsletterSubscriptionResponse_alreadySubscribed(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.AlreadySubscribed, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_NewsletterSubscriptionResponse_alreadySubscribed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NewsletterSubscriptionResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
 	}
 	return fc, nil
 }
@@ -58206,6 +58464,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "subscribeNewsletter":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_subscribeNewsletter(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createOrder":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createOrder(ctx, field)
@@ -58499,6 +58764,55 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setDefaultUserAddress(ctx, field)
 			})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var newsletterSubscriptionResponseImplementors = []string{"NewsletterSubscriptionResponse"}
+
+func (ec *executionContext) _NewsletterSubscriptionResponse(ctx context.Context, sel ast.SelectionSet, obj *model.NewsletterSubscriptionResponse) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, newsletterSubscriptionResponseImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("NewsletterSubscriptionResponse")
+		case "success":
+			out.Values[i] = ec._NewsletterSubscriptionResponse_success(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._NewsletterSubscriptionResponse_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "alreadySubscribed":
+			out.Values[i] = ec._NewsletterSubscriptionResponse_alreadySubscribed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -63707,6 +64021,20 @@ func (ec *executionContext) marshalNModerateRatingResponse2ᚖgithubᚗcomᚋmar
 		return graphql.Null
 	}
 	return ec._ModerateRatingResponse(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNNewsletterSubscriptionResponse2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐNewsletterSubscriptionResponse(ctx context.Context, sel ast.SelectionSet, v model.NewsletterSubscriptionResponse) graphql.Marshaler {
+	return ec._NewsletterSubscriptionResponse(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNNewsletterSubscriptionResponse2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐNewsletterSubscriptionResponse(ctx context.Context, sel ast.SelectionSet, v *model.NewsletterSubscriptionResponse) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._NewsletterSubscriptionResponse(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNNotification2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐNotification(ctx context.Context, sel ast.SelectionSet, v model.Notification) graphql.Marshaler {
