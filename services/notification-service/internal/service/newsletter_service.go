@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/marees-godev/GoCart-Server/services/notification-service/internal/model"
@@ -189,8 +190,11 @@ func (s *newsletterService) SendDailyNewsletter(ctx context.Context) error {
 			}
 		}
 
+		dateStr := time.Now().Format("2006-01-02")
+		jobEventID := fmt.Sprintf("daily-newsletter-%s-%s", sub.Email, dateStr)
+
 		job := &model.NotificationJob{
-			EventID:     uuid.NewString(),
+			EventID:     jobEventID,
 			ChannelID:   channelID,
 			ChannelCode: model.ChannelEmail,
 			TemplateID:  templateID,
@@ -203,6 +207,10 @@ func (s *newsletterService) SendDailyNewsletter(ctx context.Context) error {
 		}
 
 		if err := s.repo.CreateJob(ctx, job); err != nil {
+			if strings.Contains(err.Error(), "already exists") {
+				s.logger.InfoContext(ctx, "daily newsletter already queued today for subscriber, skipping", "email", sub.Email, "event_id", jobEventID)
+				continue
+			}
 			s.logger.ErrorContext(ctx, "failed queueing daily newsletter job", "email", sub.Email, "error", err)
 		}
 	}
