@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/adaptor"
@@ -223,20 +224,35 @@ func main() {
 		}()
 	}
 
-	// 7. Start Daily Newsletter Cron Worker (Runs every 24 hours)
+	// 7. Start Daily Newsletter Scheduler (Runs daily at 10:00 AM)
 	go func() {
-		log.Info("Starting Daily Newsletter Cron Scheduler...")
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
+		loc, err := time.LoadLocation(cfg.NewsletterCron.Timezone)
+		if err != nil {
+			loc = time.Local
+		}
+
+		targetHour := cfg.NewsletterCron.Hour
+		targetMinute := cfg.NewsletterCron.Minute
 
 		for {
+			now := time.Now().In(loc)
+			next := time.Date(now.Year(), now.Month(), now.Day(), targetHour, targetMinute, 0, 0, loc)
+			if !now.Before(next) {
+				next = next.AddDate(0, 0, 1)
+			}
+
+			log.Info("Daily newsletter blast scheduled", "target_time", fmt.Sprintf("%02d:%02d", targetHour, targetMinute), "next_run", next.Format("2006-01-02 15:04:05 MST"))
+
+			timer := time.NewTimer(time.Until(next))
 			select {
-			case <-ticker.C:
+			case <-timer.C:
 				log.Info("Daily newsletter cron triggered, sending blast to active subscribers...")
 				if err := newsletterSvc.SendDailyNewsletter(ctx); err != nil {
 					log.Error("Daily newsletter blast failed", "error", err)
 				}
+				time.Sleep(2 * time.Second)
 			case <-ctx.Done():
+				timer.Stop()
 				return
 			}
 		}
