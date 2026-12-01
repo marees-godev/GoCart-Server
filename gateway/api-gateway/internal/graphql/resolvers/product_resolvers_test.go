@@ -43,6 +43,7 @@ type mockProductClient struct {
 	listRepErr           error
 	searchResp           *productpb.SearchProductsResponse
 	searchErr            error
+	lastSearchReq        *productpb.SearchProductsRequest
 }
 
 func (m *mockProductClient) CreateProduct(ctx context.Context, in *productpb.CreateProductRequest, opts ...grpcPkg.CallOption) (*productpb.CreateProductResponse, error) {
@@ -67,6 +68,7 @@ func (m *mockProductClient) ListProducts(ctx context.Context, in *productpb.List
 }
 
 func (m *mockProductClient) SearchProducts(ctx context.Context, in *productpb.SearchProductsRequest, opts ...grpcPkg.CallOption) (*productpb.SearchProductsResponse, error) {
+	m.lastSearchReq = in
 	if m.searchErr != nil {
 		return nil, m.searchErr
 	}
@@ -221,7 +223,7 @@ func TestProductResolvers_ListProducts_Success(t *testing.T) {
 
 	limit := 10
 	offset := 0
-	res, err := r.Products(context.Background(), &limit, &offset, nil, nil, nil, nil)
+	res, err := r.Products(context.Background(), &limit, &offset, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -607,7 +609,7 @@ func TestProductResolvers_SearchProducts_Success(t *testing.T) {
 	limit := 10
 	offset := 0
 	catID := "cat-audio"
-	res, err := r.SearchProducts(context.Background(), "wireless", &limit, &offset, &catID, nil)
+	res, err := r.SearchProducts(context.Background(), "wireless", &limit, &offset, &catID, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -627,7 +629,7 @@ func TestProductResolvers_SearchProducts_EmptyQueryValidation(t *testing.T) {
 	clients := &grpc.Clients{ProductClient: mockClient}
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 
-	_, err := r.SearchProducts(context.Background(), "   ", nil, nil, nil, nil)
+	_, err := r.SearchProducts(context.Background(), "   ", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err == nil {
 		t.Fatalf("expected error for empty search query, got nil")
 	}
@@ -643,9 +645,158 @@ func TestProductResolvers_SearchProducts_ExceedsMaxLength(t *testing.T) {
 		longQuery += "a"
 	}
 
-	_, err := r.SearchProducts(context.Background(), longQuery, nil, nil, nil, nil)
+	_, err := r.SearchProducts(context.Background(), longQuery, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err == nil {
 		t.Fatalf("expected error for overly long query, got nil")
+	}
+}
+
+func TestProductResolvers_SearchProducts_WithAllFilters(t *testing.T) {
+	mockClient := &mockProductClient{
+		searchResp: &productpb.SearchProductsResponse{
+			Products: []*productpb.Product{
+				{
+					Id:                 "prod-filtered-1",
+					Name:               "Nike Air Zoom",
+					Brand:              "Nike",
+					Price:              120.0,
+					AvgRating:          4.6,
+					Status:             "IN_STOCK",
+					IsExchangeEligible: true,
+				},
+			},
+			Total: 1,
+			Facets: &productpb.ProductSearchFacets{
+				Categories: []*productpb.CategoryFacetCount{{CategoryId: "33333333-3333-3333-3333-333333333333", Count: 1}},
+				Brands:     []*productpb.BrandFacetCount{{Brand: "Nike", Count: 1}},
+				Ratings:    []*productpb.RatingFacetCount{{MinRating: 4, Label: "4★ & Up", Count: 1}},
+				Discounts:  []*productpb.DiscountFacetCount{{MinDiscount: 20, Label: "20% & Up", Count: 1}},
+				Availability: &productpb.AvailabilityFacetCounts{
+					InStock: 1,
+				},
+				ExchangeEligibleCount: 1,
+				PriceRange:            &productpb.PriceRangeFacet{MinPrice: 120.0, MaxPrice: 120.0},
+				Attributes: []*productpb.AttributeFacet{
+					{Key: "color", Values: []*productpb.AttributeValueFacetCount{{Value: "Black", Count: 1}}},
+				},
+			},
+		},
+	}
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	catID := "33333333-3333-3333-3333-333333333333"
+	brand := " Nike "
+	minPrice := 50.0
+	maxPrice := 200.0
+	minRating := 4.0
+	minDiscount := 20.0
+	avail := model.ProductAvailabilityFilterInStock
+	st := model.ProductStatusInStock
+	exchange := true
+	sortBy := model.ProductSortByPriceAsc
+	sortOrder := model.SortOrderAsc
+	attrs := []*model.ProductAttributeFilterInput{
+		{Key: "color", Value: "Black"},
+		{Key: "size", Value: "10"},
+	}
+
+	res, err := r.SearchProducts(context.Background(), "shoes", nil, nil, &catID, nil, &brand, &minPrice, &maxPrice, &minRating, &minDiscount, &avail, &st, &exchange, attrs, &sortBy, &sortOrder)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Total != 1 || len(res.Products) != 1 {
+		t.Fatalf("expected 1 product, got total %d", res.Total)
+	}
+	if res.Facets == nil || len(res.Facets.Categories) != 1 || res.Facets.ExchangeEligibleCount != 1 {
+		t.Fatalf("expected facets to be mapped, got %+v", res.Facets)
+	}
+	req := mockClient.lastSearchReq
+	if req == nil {
+		t.Fatal("expected SearchProducts gRPC request to be captured")
+	}
+	if req.GetCategoryId() != catID {
+		t.Errorf("expected category_id %s, got %s", catID, req.GetCategoryId())
+	}
+	if req.GetBrand() != "Nike" {
+		t.Errorf("expected trimmed brand Nike, got %q", req.GetBrand())
+	}
+	if req.GetMinPrice() != 50.0 || req.GetMaxPrice() != 200.0 {
+		t.Errorf("expected price range 50..200, got %v..%v", req.GetMinPrice(), req.GetMaxPrice())
+	}
+	if req.GetMinRating() != 4.0 || req.GetMinDiscount() != 20.0 {
+		t.Errorf("expected minRating 4.0 and minDiscount 20.0, got %v, %v", req.GetMinRating(), req.GetMinDiscount())
+	}
+	if req.GetAvailability() != "IN_STOCK" || req.GetStatus() != "IN_STOCK" || !req.GetIsExchangeEligible() {
+		t.Errorf("unexpected availability/status/exchange filters: %q, %q, %v", req.GetAvailability(), req.GetStatus(), req.GetIsExchangeEligible())
+	}
+	if req.GetSortBy() != "PRICE_ASC" || req.GetSortOrder() != "ASC" {
+		t.Errorf("expected PRICE_ASC/ASC sort, got %q/%q", req.GetSortBy(), req.GetSortOrder())
+	}
+	if len(req.Attributes) != 2 || req.Attributes[0].Key != "color" || req.Attributes[0].Value != "Black" {
+		t.Errorf("unexpected attributes forwarded: %+v", req.Attributes)
+	}
+}
+
+func TestProductResolvers_SearchProducts_InvalidFilters(t *testing.T) {
+	mockClient := &mockProductClient{}
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	emptyBrand := "   "
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, &emptyBrand, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for whitespace-only brand")
+	}
+
+	negPrice := -5.0
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, &negPrice, nil, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for negative minPrice")
+	}
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, &negPrice, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for negative maxPrice")
+	}
+
+	minP, maxP := 200.0, 100.0
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, &minP, &maxP, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error when minPrice > maxPrice")
+	}
+
+	badRating := 6.0
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, &badRating, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for minRating > 5")
+	}
+
+	badDiscount := 110.0
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, &badDiscount, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for minDiscount > 100")
+	}
+
+	invalidAvail := model.ProductAvailabilityFilter("UNKNOWN")
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, &invalidAvail, nil, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for invalid availability enum")
+	}
+
+	draftStatus := model.ProductStatusDraft
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &draftStatus, nil, nil, nil, nil); err == nil {
+		t.Error("expected error for non-public status in searchProducts")
+	}
+
+	badSort := model.ProductSortBy("INVALID")
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &badSort, nil); err == nil {
+		t.Error("expected error for invalid sortBy")
+	}
+
+	emptyAttr := []*model.ProductAttributeFilterInput{{Key: "", Value: "red"}}
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, emptyAttr, nil, nil); err == nil {
+		t.Error("expected error for empty attribute key")
+	}
+
+	dupAttr := []*model.ProductAttributeFilterInput{
+		{Key: "color", Value: "red"},
+		{Key: "Color", Value: "blue"},
+	}
+	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, dupAttr, nil, nil); err == nil {
+		t.Error("expected error for duplicate attribute key")
 	}
 }
 
@@ -669,7 +820,8 @@ func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 
 	searchQuery := "shoes"
-	res, err := r.Products(context.Background(), nil, nil, nil, nil, nil, &searchQuery)
+	sortBy := model.ProductSortByBestselling
+	res, err := r.Products(context.Background(), nil, nil, nil, nil, nil, &searchQuery, nil, nil, nil, nil, nil, nil, nil, nil, &sortBy, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -678,5 +830,8 @@ func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
 	}
 	if res.Products[0].Name != "Running Shoes" {
 		t.Errorf("expected Running Shoes, got %s", res.Products[0].Name)
+	}
+	if mockClient.lastSearchReq == nil || mockClient.lastSearchReq.GetSortBy() != "BESTSELLING" {
+		t.Errorf("expected sortBy BESTSELLING forwarded via Products search delegation")
 	}
 }
