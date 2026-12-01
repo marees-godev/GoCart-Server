@@ -1757,6 +1757,214 @@ func (x *UpdateUserPreferenceResponse) GetPreference() *PreferenceItem {
 	return nil
 }
 
+type SubscribeNewsletterRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	UserId        *string                `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3,oneof" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubscribeNewsletterRequest) Reset() {
+	*x = SubscribeNewsletterRequest{}
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscribeNewsletterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscribeNewsletterRequest) ProtoMessage() {}
+
+func (x *SubscribeNewsletterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscribeNewsletterRequest.ProtoReflect.Descriptor instead.
+func (*SubscribeNewsletterRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_notification_notification_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *SubscribeNewsletterRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *SubscribeNewsletterRequest) GetUserId() string {
+	if x != nil && x.UserId != nil {
+		return *x.UserId
+	}
+	return ""
+}
+
+type SubscriberNewsletterResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Success           bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message           string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	AlreadySubscribed bool                   `protobuf:"varint,3,opt,name=already_subscribed,json=alreadySubscribed,proto3" json:"already_subscribed,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *SubscriberNewsletterResponse) Reset() {
+	*x = SubscriberNewsletterResponse{}
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscriberNewsletterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscriberNewsletterResponse) ProtoMessage() {}
+
+func (x *SubscriberNewsletterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscriberNewsletterResponse.ProtoReflect.Descriptor instead.
+func (*SubscriberNewsletterResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_notification_notification_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *SubscriberNewsletterResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *SubscriberNewsletterResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *SubscriberNewsletterResponse) GetAlreadySubscribed() bool {
+	if x != nil {
+		return x.AlreadySubscribed
+	}
+	return false
+}
+
+type UnsubscribeNewsletterRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnsubscribeNewsletterRequest) Reset() {
+	*x = UnsubscribeNewsletterRequest{}
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnsubscribeNewsletterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnsubscribeNewsletterRequest) ProtoMessage() {}
+
+func (x *UnsubscribeNewsletterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnsubscribeNewsletterRequest.ProtoReflect.Descriptor instead.
+func (*UnsubscribeNewsletterRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_notification_notification_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *UnsubscribeNewsletterRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type UnsubscribeNewsletterResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnsubscribeNewsletterResponse) Reset() {
+	*x = UnsubscribeNewsletterResponse{}
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnsubscribeNewsletterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnsubscribeNewsletterResponse) ProtoMessage() {}
+
+func (x *UnsubscribeNewsletterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_notification_notification_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnsubscribeNewsletterResponse.ProtoReflect.Descriptor instead.
+func (*UnsubscribeNewsletterResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_notification_notification_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *UnsubscribeNewsletterResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *UnsubscribeNewsletterResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 var File_contracts_protobuf_notification_notification_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_notification_notification_proto_rawDesc = "" +
@@ -1920,7 +2128,21 @@ const file_contracts_protobuf_notification_notification_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12F\n" +
 	"\n" +
 	"preference\x18\x02 \x01(\v2&.gocart.notification.v1.PreferenceItemR\n" +
-	"preference2\xb5\f\n" +
+	"preference\"\\\n" +
+	"\x1aSubscribeNewsletterRequest\x12\x14\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1c\n" +
+	"\auser_id\x18\x02 \x01(\tH\x00R\x06userId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_user_id\"\x81\x01\n" +
+	"\x1cSubscriberNewsletterResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12-\n" +
+	"\x12already_subscribed\x18\x03 \x01(\bR\x11alreadySubscribed\"4\n" +
+	"\x1cUnsubscribeNewsletterRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"S\n" +
+	"\x1dUnsubscribeNewsletterResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage2\xbd\x0e\n" +
 	"\x13NotificationService\x12u\n" +
 	"\x10SendNotification\x12/.gocart.notification.v1.SendNotificationRequest\x1a0.gocart.notification.v1.SendNotificationResponse\x12u\n" +
 	"\x10GetNotifications\x12/.gocart.notification.v1.GetNotificationsRequest\x1a0.gocart.notification.v1.GetNotificationsResponse\x12\x87\x01\n" +
@@ -1933,7 +2155,9 @@ const file_contracts_protobuf_notification_notification_proto_rawDesc = "" +
 	"\x1aDeactivatePushSubscription\x129.gocart.notification.v1.DeactivatePushSubscriptionRequest\x1a:.gocart.notification.v1.DeactivatePushSubscriptionResponse\x12x\n" +
 	"\x11GetVAPIDPublicKey\x120.gocart.notification.v1.GetVAPIDPublicKeyRequest\x1a1.gocart.notification.v1.GetVAPIDPublicKeyResponse\x12{\n" +
 	"\x12GetUserPreferences\x121.gocart.notification.v1.GetUserPreferencesRequest\x1a2.gocart.notification.v1.GetUserPreferencesResponse\x12\x81\x01\n" +
-	"\x14UpdateUserPreference\x123.gocart.notification.v1.UpdateUserPreferenceRequest\x1a4.gocart.notification.v1.UpdateUserPreferenceResponseBTZRgithub.com/marees-godev/GoCart-Server/contracts/protobuf/notification;notificationb\x06proto3"
+	"\x14UpdateUserPreference\x123.gocart.notification.v1.UpdateUserPreferenceRequest\x1a4.gocart.notification.v1.UpdateUserPreferenceResponse\x12\x7f\n" +
+	"\x13SubscribeNewsletter\x122.gocart.notification.v1.SubscribeNewsletterRequest\x1a4.gocart.notification.v1.SubscriberNewsletterResponse\x12\x84\x01\n" +
+	"\x15UnsubscribeNewsletter\x124.gocart.notification.v1.UnsubscribeNewsletterRequest\x1a5.gocart.notification.v1.UnsubscribeNewsletterResponseBTZRgithub.com/marees-godev/GoCart-Server/contracts/protobuf/notification;notificationb\x06proto3"
 
 var (
 	file_contracts_protobuf_notification_notification_proto_rawDescOnce sync.Once
@@ -1947,7 +2171,7 @@ func file_contracts_protobuf_notification_notification_proto_rawDescGZIP() []byt
 	return file_contracts_protobuf_notification_notification_proto_rawDescData
 }
 
-var file_contracts_protobuf_notification_notification_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_contracts_protobuf_notification_notification_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_contracts_protobuf_notification_notification_proto_goTypes = []any{
 	(*Notification)(nil),                       // 0: gocart.notification.v1.Notification
 	(*SendNotificationRequest)(nil),            // 1: gocart.notification.v1.SendNotificationRequest
@@ -1975,10 +2199,14 @@ var file_contracts_protobuf_notification_notification_proto_goTypes = []any{
 	(*GetUserPreferencesResponse)(nil),         // 23: gocart.notification.v1.GetUserPreferencesResponse
 	(*UpdateUserPreferenceRequest)(nil),        // 24: gocart.notification.v1.UpdateUserPreferenceRequest
 	(*UpdateUserPreferenceResponse)(nil),       // 25: gocart.notification.v1.UpdateUserPreferenceResponse
-	nil,                                        // 26: gocart.notification.v1.SendNotificationRequest.TemplateDataEntry
+	(*SubscribeNewsletterRequest)(nil),         // 26: gocart.notification.v1.SubscribeNewsletterRequest
+	(*SubscriberNewsletterResponse)(nil),       // 27: gocart.notification.v1.SubscriberNewsletterResponse
+	(*UnsubscribeNewsletterRequest)(nil),       // 28: gocart.notification.v1.UnsubscribeNewsletterRequest
+	(*UnsubscribeNewsletterResponse)(nil),      // 29: gocart.notification.v1.UnsubscribeNewsletterResponse
+	nil,                                        // 30: gocart.notification.v1.SendNotificationRequest.TemplateDataEntry
 }
 var file_contracts_protobuf_notification_notification_proto_depIdxs = []int32{
-	26, // 0: gocart.notification.v1.SendNotificationRequest.template_data:type_name -> gocart.notification.v1.SendNotificationRequest.TemplateDataEntry
+	30, // 0: gocart.notification.v1.SendNotificationRequest.template_data:type_name -> gocart.notification.v1.SendNotificationRequest.TemplateDataEntry
 	0,  // 1: gocart.notification.v1.GetNotificationsResponse.notifications:type_name -> gocart.notification.v1.Notification
 	0,  // 2: gocart.notification.v1.MarkNotificationAsReadResponse.notification:type_name -> gocart.notification.v1.Notification
 	11, // 3: gocart.notification.v1.PushSubscriptionResponse.subscription:type_name -> gocart.notification.v1.PushSubscription
@@ -1997,20 +2225,24 @@ var file_contracts_protobuf_notification_notification_proto_depIdxs = []int32{
 	19, // 16: gocart.notification.v1.NotificationService.GetVAPIDPublicKey:input_type -> gocart.notification.v1.GetVAPIDPublicKeyRequest
 	22, // 17: gocart.notification.v1.NotificationService.GetUserPreferences:input_type -> gocart.notification.v1.GetUserPreferencesRequest
 	24, // 18: gocart.notification.v1.NotificationService.UpdateUserPreference:input_type -> gocart.notification.v1.UpdateUserPreferenceRequest
-	2,  // 19: gocart.notification.v1.NotificationService.SendNotification:output_type -> gocart.notification.v1.SendNotificationResponse
-	4,  // 20: gocart.notification.v1.NotificationService.GetNotifications:output_type -> gocart.notification.v1.GetNotificationsResponse
-	6,  // 21: gocart.notification.v1.NotificationService.MarkNotificationAsRead:output_type -> gocart.notification.v1.MarkNotificationAsReadResponse
-	8,  // 22: gocart.notification.v1.NotificationService.MarkAllNotificationsAsRead:output_type -> gocart.notification.v1.MarkAllNotificationsAsReadResponse
-	10, // 23: gocart.notification.v1.NotificationService.GetUnreadCount:output_type -> gocart.notification.v1.GetUnreadCountResponse
-	13, // 24: gocart.notification.v1.NotificationService.RegisterPushSubscription:output_type -> gocart.notification.v1.PushSubscriptionResponse
-	15, // 25: gocart.notification.v1.NotificationService.GetPushSubscriptions:output_type -> gocart.notification.v1.GetPushSubscriptionsResponse
-	13, // 26: gocart.notification.v1.NotificationService.UpdatePushSubscription:output_type -> gocart.notification.v1.PushSubscriptionResponse
-	18, // 27: gocart.notification.v1.NotificationService.DeactivatePushSubscription:output_type -> gocart.notification.v1.DeactivatePushSubscriptionResponse
-	20, // 28: gocart.notification.v1.NotificationService.GetVAPIDPublicKey:output_type -> gocart.notification.v1.GetVAPIDPublicKeyResponse
-	23, // 29: gocart.notification.v1.NotificationService.GetUserPreferences:output_type -> gocart.notification.v1.GetUserPreferencesResponse
-	25, // 30: gocart.notification.v1.NotificationService.UpdateUserPreference:output_type -> gocart.notification.v1.UpdateUserPreferenceResponse
-	19, // [19:31] is the sub-list for method output_type
-	7,  // [7:19] is the sub-list for method input_type
+	26, // 19: gocart.notification.v1.NotificationService.SubscribeNewsletter:input_type -> gocart.notification.v1.SubscribeNewsletterRequest
+	28, // 20: gocart.notification.v1.NotificationService.UnsubscribeNewsletter:input_type -> gocart.notification.v1.UnsubscribeNewsletterRequest
+	2,  // 21: gocart.notification.v1.NotificationService.SendNotification:output_type -> gocart.notification.v1.SendNotificationResponse
+	4,  // 22: gocart.notification.v1.NotificationService.GetNotifications:output_type -> gocart.notification.v1.GetNotificationsResponse
+	6,  // 23: gocart.notification.v1.NotificationService.MarkNotificationAsRead:output_type -> gocart.notification.v1.MarkNotificationAsReadResponse
+	8,  // 24: gocart.notification.v1.NotificationService.MarkAllNotificationsAsRead:output_type -> gocart.notification.v1.MarkAllNotificationsAsReadResponse
+	10, // 25: gocart.notification.v1.NotificationService.GetUnreadCount:output_type -> gocart.notification.v1.GetUnreadCountResponse
+	13, // 26: gocart.notification.v1.NotificationService.RegisterPushSubscription:output_type -> gocart.notification.v1.PushSubscriptionResponse
+	15, // 27: gocart.notification.v1.NotificationService.GetPushSubscriptions:output_type -> gocart.notification.v1.GetPushSubscriptionsResponse
+	13, // 28: gocart.notification.v1.NotificationService.UpdatePushSubscription:output_type -> gocart.notification.v1.PushSubscriptionResponse
+	18, // 29: gocart.notification.v1.NotificationService.DeactivatePushSubscription:output_type -> gocart.notification.v1.DeactivatePushSubscriptionResponse
+	20, // 30: gocart.notification.v1.NotificationService.GetVAPIDPublicKey:output_type -> gocart.notification.v1.GetVAPIDPublicKeyResponse
+	23, // 31: gocart.notification.v1.NotificationService.GetUserPreferences:output_type -> gocart.notification.v1.GetUserPreferencesResponse
+	25, // 32: gocart.notification.v1.NotificationService.UpdateUserPreference:output_type -> gocart.notification.v1.UpdateUserPreferenceResponse
+	27, // 33: gocart.notification.v1.NotificationService.SubscribeNewsletter:output_type -> gocart.notification.v1.SubscriberNewsletterResponse
+	29, // 34: gocart.notification.v1.NotificationService.UnsubscribeNewsletter:output_type -> gocart.notification.v1.UnsubscribeNewsletterResponse
+	21, // [21:35] is the sub-list for method output_type
+	7,  // [7:21] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -2024,13 +2256,14 @@ func file_contracts_protobuf_notification_notification_proto_init() {
 	file_contracts_protobuf_notification_notification_proto_msgTypes[3].OneofWrappers = []any{}
 	file_contracts_protobuf_notification_notification_proto_msgTypes[5].OneofWrappers = []any{}
 	file_contracts_protobuf_notification_notification_proto_msgTypes[16].OneofWrappers = []any{}
+	file_contracts_protobuf_notification_notification_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_notification_notification_proto_rawDesc), len(file_contracts_protobuf_notification_notification_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
