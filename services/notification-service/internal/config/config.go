@@ -22,6 +22,7 @@ type Config struct {
 	Providers provider.ProviderConfig
 	VAPID    VAPIDConfig
 	Push     PushConfig
+	NewsletterCron NewsletterCronConfig
 }
 
 type AppConfig struct {
@@ -87,6 +88,12 @@ type PushConfig struct {
 	RetryInterval  time.Duration
 	TTLSeconds     int
 	LocalNotify    bool
+}
+
+type NewsletterCronConfig struct {
+	Hour     int
+	Minute   int
+	Timezone string
 }
 
 func LoadEnv() *Config {
@@ -165,6 +172,11 @@ func LoadEnv() *Config {
 			RetryInterval:  GetEnvAsDuration("PUSH_RETRY_INTERVAL", 500*time.Millisecond),
 			TTLSeconds:     GetEnvAsInt("PUSH_TTL_SECONDS", 86400),
 			LocalNotify:    GetEnvAsBool("PUSH_LOCAL_NOTIFICATIONS_ENABLED", true),
+		},
+		NewsletterCron: NewsletterCronConfig{
+			Hour:     GetEnvAsInt("NEWSLETTER_CRON_HOUR", 10),
+			Minute:   GetEnvAsInt("NEWSLETTER_CRON_MINUTE", 0),
+			Timezone: GetEnv("NEWSLETTER_CRON_TIMEZONE", GetEnv("TIMEZONE", "Asia/Kolkata")),
 		},
 		Email: emailCfg,
 		Providers: provider.ProviderConfig{

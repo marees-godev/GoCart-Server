@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -12,10 +13,12 @@ import (
 )
 
 type JobWorker struct {
-	jobRepo  repository.JobRepository
-	registry provider.Registry
-	logger   *slog.Logger
-	interval time.Duration
+	jobRepo        repository.JobRepository
+	newsletterRepo repository.NewsletterRepository
+	baseURL        string
+	registry       provider.Registry
+	logger         *slog.Logger
+	interval       time.Duration
 }
 
 func NewJobWorker(jobRepo repository.JobRepository, registry provider.Registry, logger *slog.Logger, interval time.Duration) *JobWorker {
@@ -25,12 +28,21 @@ func NewJobWorker(jobRepo repository.JobRepository, registry provider.Registry, 
 	if registry == nil {
 		registry = provider.NewDefaultRegistry()
 	}
-	return &JobWorker{
-		jobRepo:  jobRepo,
-		registry: registry,
-		logger:   logger,
-		interval: interval,
+	var nRepo repository.NewsletterRepository
+	if nr, ok := jobRepo.(repository.NewsletterRepository); ok {
+		nRepo = nr
 	}
+	return &JobWorker{
+		jobRepo:        jobRepo,
+		newsletterRepo: nRepo,
+		registry:       registry,
+		logger:         logger,
+		interval:       interval,
+	}
+}
+
+func (w *JobWorker) SetBaseURL(baseURL string) {
+	w.baseURL = baseURL
 }
 
 func (w *JobWorker) Start(ctx context.Context) {
@@ -85,6 +97,21 @@ func (w *JobWorker) processSingleJob(ctx context.Context, job *model.Notificatio
 		userID = *job.UserID
 	}
 
+	var metadata map[string]string
+	if (job.EventType == "NewsletterSubscribed" || job.EventType == "DailyNewsletter") && w.newsletterRepo != nil {
+		if sub, err := w.newsletterRepo.GetNewsletterSubscriberByEmail(ctx, job.Recipient); err == nil && sub != nil && sub.UnsubscribeToken != "" {
+			baseURL := w.baseURL
+			if baseURL == "" {
+				baseURL = "http://localhost:8080"
+			}
+			unsubURL := fmt.Sprintf("%s/unsubscribe?token=%s", strings.TrimRight(baseURL, "/"), sub.UnsubscribeToken)
+			metadata = map[string]string{
+				"List-Unsubscribe":      fmt.Sprintf("<%s>", unsubURL),
+				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+			}
+		}
+	}
+
 	notif := provider.Notification{
 		ID:        job.ID,
 		EventID:   job.EventID,
@@ -93,6 +120,7 @@ func (w *JobWorker) processSingleJob(ctx context.Context, job *model.Notificatio
 		Recipient: job.Recipient,
 		Subject:   job.Subject,
 		Content:   job.Content,
+		Metadata:  metadata,
 	}
 
 	w.logger.InfoContext(ctx, "Delivering notification job via provider",

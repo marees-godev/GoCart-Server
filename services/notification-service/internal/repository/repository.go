@@ -60,6 +60,14 @@ type NotificationHistoryRepository interface {
 	GetUnreadCount(ctx context.Context, userID string) (int, error)
 }
 
+type NewsletterRepository interface {
+	GetNewsletterSubscriberByEmail(ctx context.Context, email string) (*model.NewsletterSubscriber, error)
+	CreateNewsletterSubscriber(ctx context.Context, sub *model.NewsletterSubscriber) (*model.NewsletterSubscriber, error)
+	UpdateNewsletterSubscriberStatus(ctx context.Context, id string, status model.NewsletterStatus, token string) (*model.NewsletterSubscriber, error)
+	GetActiveSubscribers(ctx context.Context) ([]*model.NewsletterSubscriber, error)
+	UnsubscribeByToken(ctx context.Context, token string) (bool, error)
+}
+
 type NotificationRepository interface {
 	ChannelRepository
 	TemplateRepository
@@ -68,4 +76,5 @@ type NotificationRepository interface {
 	IdempotencyRepository
 	PushSubscriptionRepository
 	NotificationHistoryRepository
+	NewsletterRepository
 }

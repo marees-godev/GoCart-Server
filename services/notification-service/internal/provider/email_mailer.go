@@ -131,7 +131,7 @@ func (p *EmailProvider) Send(ctx context.Context, notification Notification) err
 	// 1. Try Resend API (Primary)
 	var resendErr error
 	if p.cfg.ResendAPIKey != "" {
-		resendErr = p.sendViaResend(ctx, recipient, notification.Subject, notification.Content, from)
+		resendErr = p.sendViaResend(ctx, recipient, notification.Subject, notification.Content, from, notification.Metadata)
 		if resendErr == nil {
 			if p.logger != nil {
 				p.logger.InfoContext(ctx, "Email sent successfully via Resend", "to", recipient, "subject", notification.Subject)
@@ -146,7 +146,7 @@ func (p *EmailProvider) Send(ctx context.Context, notification Notification) err
 	// 2. Try Brevo API (Secondary fallback)
 	var brevoErr error
 	if p.cfg.BrevoAPIKey != "" {
-		brevoErr = p.sendViaBrevo(ctx, recipient, notification.Subject, notification.Content, from)
+		brevoErr = p.sendViaBrevo(ctx, recipient, notification.Subject, notification.Content, from, notification.Metadata)
 		if brevoErr == nil {
 			if p.logger != nil {
 				p.logger.InfoContext(ctx, "Email sent successfully via Brevo", "to", recipient, "subject", notification.Subject)
@@ -171,7 +171,24 @@ func (p *EmailProvider) Send(ctx context.Context, notification Notification) err
 	return fmt.Errorf("%w: brevo failed: %v", ErrDeliveryFailed, p.sanitizeErr(brevoErr))
 }
 
-func (p *EmailProvider) sendViaResend(ctx context.Context, to, subject, content, from string) error {
+func extractEmailHeaders(metadata map[string]string) map[string]string {
+	if len(metadata) == 0 {
+		return nil
+	}
+	headers := make(map[string]string)
+	for k, v := range metadata {
+		lk := strings.ToLower(k)
+		if lk == "list-unsubscribe" || lk == "list-unsubscribe-post" {
+			headers[k] = v
+		}
+	}
+	if len(headers) == 0 {
+		return nil
+	}
+	return headers
+}
+
+func (p *EmailProvider) sendViaResend(ctx context.Context, to, subject, content, from string, metadata map[string]string) error {
 	fromEmail := from
 	if p.cfg.ResendFromEmail != "" {
 		fromEmail = p.cfg.ResendFromEmail
@@ -183,6 +200,9 @@ func (p *EmailProvider) sendViaResend(ctx context.Context, to, subject, content,
 		"subject": subject,
 		"html":    content,
 		"text":    content,
+	}
+	if headers := extractEmailHeaders(metadata); len(headers) > 0 {
+		reqBody["headers"] = headers
 	}
 
 	jsonData, err := json.Marshal(reqBody)
@@ -215,7 +235,7 @@ func (p *EmailProvider) sendViaResend(ctx context.Context, to, subject, content,
 	return nil
 }
 
-func (p *EmailProvider) sendViaBrevo(ctx context.Context, to, subject, content, from string) error {
+func (p *EmailProvider) sendViaBrevo(ctx context.Context, to, subject, content, from string, metadata map[string]string) error {
 	fromEmail := from
 	if p.cfg.BrevoFromEmail != "" {
 		fromEmail = p.cfg.BrevoFromEmail
@@ -232,6 +252,9 @@ func (p *EmailProvider) sendViaBrevo(ctx context.Context, to, subject, content, 
 		"subject":     subject,
 		"htmlContent": content,
 		"textContent": content,
+	}
+	if headers := extractEmailHeaders(metadata); len(headers) > 0 {
+		reqBody["headers"] = headers
 	}
 
 	jsonData, err := json.Marshal(reqBody)

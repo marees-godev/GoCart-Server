@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to GoCart VIP Club</title>
+</head>
+<body style="margin: 0; padding: 32px 16px; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F1F5F9;">
+    <tr>
+      <td align="center">
+        <!-- Main Email Container -->
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #E2E8F0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+          
+          <!-- Green Accent Top Bar -->
+          <tr>
+            <td style="height: 4px; background-color: #00A651; line-height: 4px; font-size: 1px;">&nbsp;</td>
+          </tr>
+
+          <!-- Clean White Header with Green Accent -->
+          <tr>
+            <td style="background-color: #FFFFFF; padding: 24px 32px; border-bottom: 1px solid #F1F5F9;">
+              <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <table border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="width: 40px; height: 40px; background: #E8F8F0; border: 1.5px solid #00A651; border-radius: 12px; text-align: center; vertical-align: middle;">
+                          <span style="font-size: 20px;">🎁</span>
+                        </td>
+                        <td style="padding-left: 12px; vertical-align: middle;">
+                          <div style="font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px;">
+                            <span style="color: #00A651;">go</span><span style="color: #1E293B;">cart</span><span style="color: #00A651;">.</span>
+                          </div>
+                          <div style="font-size: 12px; color: #64748B; font-weight: 500; margin-top: 2px;">VIP Club Newsletter</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 5px 14px; background-color: #E8F8F0; border: 1px solid #A7F3D0; border-radius: 9999px; font-size: 11px; font-weight: 700; color: #00A651; text-transform: uppercase; letter-spacing: 0.05em;">
+                      ● VIP INSIDER
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content Area -->
+          <tr>
+            <td style="padding: 32px 32px 28px 32px;">
+              <!-- Welcome Hero -->
+              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="text-align: center; border-bottom: 1px solid #F1F5F9; padding-bottom: 24px;">
+                <tr>
+                  <td align="center">
+                    <div style="width: 58px; height: 58px; line-height: 58px; background-color: #E8F8F0; border: 2px solid #00A651; border-radius: 29px; text-align: center; margin: 0 auto 12px auto; font-size: 26px;">
+                      🎉
+                    </div>
+                    <h2 style="font-size: 22px; font-weight: 700; color: #1E293B; margin: 0 0 8px 0; letter-spacing: -0.5px;">
+                      {{if .Headline}}{{.Headline}}{{else}}You're in the GoCart VIP Club!{{end}}
+                    </h2>
+                    <p style="font-size: 14px; color: #475569; margin: 0; line-height: 1.6;">
+                      {{if .Message}}{{.Message}}{{else}}Welcome aboard! As a VIP member, here is your exclusive 10% discount to use on your next order.{{end}}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Voucher Summary Card with Green Left Accent -->
+              <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #00A651; border-radius: 12px; padding: 20px; margin-top: 24px;">
+                <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #00A651; margin-bottom: 14px;">
+                  Your Exclusive Discount Code
+                </div>
+
+                <!-- Dashed Coupon Box -->
+                <div style="background: #FFFFFF; border: 2px dashed #00A651; border-radius: 10px; padding: 16px; text-align: center; margin-bottom: 18px;">
+                  <div style="font-size: 11px; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px;">
+                    Coupon Code
+                  </div>
+                  <div style="font-size: 26px; font-weight: 800; color: #00A651; letter-spacing: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">
+                    {{if .DiscountCode}}{{.DiscountCode}}{{else}}VIPWELCOME10{{end}}
+                  </div>
+                  <div style="font-size: 11px; color: #94A3B8; margin-top: 4px;">
+                    10% Off On Your Entire Cart • Valid For All Items
+                  </div>
+                </div>
+                
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="font-size: 13px;">
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Offer</td>
+                    <td align="right" style="padding: 8px 0; font-weight: 600; color: #0F172A; border-bottom: 1px solid #E2E8F0;">10% Instant Discount</td>
+                  </tr>
+                  {{if .Email}}
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Subscriber Email</td>
+                    <td align="right" style="padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; color: #0F172A; border-bottom: 1px solid #E2E8F0;">{{.Email}}</td>
+                  </tr>
+                  {{end}}
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Minimum Spend</td>
+                    <td align="right" style="padding: 8px 0; font-weight: 600; color: #00A651; border-bottom: 1px solid #E2E8F0;">No Minimum Order</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 10px 0 2px 0; color: #64748B;">Membership Status</td>
+                    <td align="right" style="padding: 10px 0 2px 0; font-size: 12px; font-weight: 700; color: #00A651;">
+                      <span style="background-color: #00A651; color: #FFFFFF; padding: 3px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">
+                        ACTIVE VIP
+                      </span>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- CTA Button -->
+              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 24px; text-align: center;">
+                <tr>
+                  <td align="center">
+                    <a href="https://gocart.com" style="display: inline-block; padding: 12px 32px; background-color: #00A651; color: #FFFFFF; font-size: 14px; font-weight: 700; text-decoration: none; border-radius: 8px; box-shadow: 0 4px 10px rgba(0, 166, 81, 0.2);">
+                      Start Shopping with 10% OFF &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- VIP Member Perks Box -->
+              <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px 20px; margin-top: 24px;">
+                <div style="font-size: 12px; font-weight: 700; color: #1E293B; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">
+                  What you get as a GoCart VIP:
+                </div>
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="font-size: 12px; line-height: 1.6; color: #475569;">
+                  <tr>
+                    <td style="padding: 4px 0;"><strong style="color: #00A651;">⚡ Early Access:</strong> Be the first to shop limited flash sales &amp; product drops.</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 4px 0;"><strong style="color: #00A651;">🏷️ Weekly Vouchers:</strong> Exclusive member-only discount codes straight to your inbox.</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 4px 0;"><strong style="color: #00A651;">🛡️ 7-Day Easy Returns:</strong> Buyer security and 24/7 priority customer support.</td>
+                  </tr>
+                </table>
+              </div>
+
+            </td>
+          </tr>
+
+          <!-- Clean Soft Footer Matching Order & Payment Templates -->
+          <tr>
+            <td style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 20px 32px; text-align: center; font-size: 12px; color: #94A3B8; line-height: 1.6;">
+              &copy; 2026 <span style="color: #00A651; font-weight: 700;">go</span><span style="color: #1E293B; font-weight: 700;">cart</span><span style="color: #00A651; font-weight: 700;">.</span> Inc. All rights reserved.<br>
+              {{if .Email}}You received this email because you subscribed to the GoCart VIP Club with <span style="color: #475569;">{{.Email}}</span>.{{else}}You received this email because you subscribed to the GoCart VIP Club.{{end}}<br>
+              <span style="font-size: 11px; margin-top: 4px; display: inline-block;">
+                Zero spam policy • 
+                <a href="{{if .UnsubscribeURL}}{{.UnsubscribeURL}}{{else}}https://gocart.com/unsubscribe{{end}}" style="color: #64748B; text-decoration: underline;">
+                  Unsubscribe with 1-click
+                </a>
+              </span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
