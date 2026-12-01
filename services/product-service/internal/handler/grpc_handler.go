@@ -60,7 +60,8 @@ func (h *ProductGRPCHandler) CreateProduct(ctx context.Context, req *productpb.C
 		Price:               req.Price,
 		MRP:                 req.Mrp,
 		Tax:                 req.Tax,
-		Weight:      req.GetWeight(),
+		Weight:              req.GetWeight(),
+		Brand:               req.GetBrand(),
 		Status:              req.Status,
 		ImageURL:            req.ImageUrl,
 		IsExchangeEligible:  req.IsExchangeEligible,
@@ -131,6 +132,33 @@ func (h *ProductGRPCHandler) ListProducts(ctx context.Context, req *productpb.Li
 	}, nil
 }
 
+func (h *ProductGRPCHandler) SearchProducts(ctx context.Context, req *productpb.SearchProductsRequest) (*productpb.SearchProductsResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	searchReq := dto.SearchProductsRequest{
+		Query:      req.GetQuery(),
+		Limit:      req.GetLimit(),
+		Offset:     req.GetOffset(),
+		CategoryID: req.GetCategoryId(),
+		StoreID:    req.GetStoreId(),
+	}
+
+	products, total, err := h.productService.SearchProducts(ctx, searchReq)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Error("SearchProducts failed", "error", err, "query", req.GetQuery())
+		}
+		return nil, grpcclient.ToGRPCError(err)
+	}
+
+	return &productpb.SearchProductsResponse{
+		Products: dto.ToProductListPB(products),
+		Total:    total,
+	}, nil
+}
+
 func (h *ProductGRPCHandler) UpdateProduct(ctx context.Context, req *productpb.UpdateProductRequest) (*productpb.UpdateProductResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "request is required")
@@ -162,6 +190,9 @@ func (h *ProductGRPCHandler) UpdateProduct(ctx context.Context, req *productpb.U
 	}
 	if req.Weight != nil {
 		updateReq.Weight = req.Weight
+	}
+	if req.Brand != nil {
+		updateReq.Brand = req.Brand
 	}
 	if req.Status != nil {
 		updateReq.Status = req.Status
