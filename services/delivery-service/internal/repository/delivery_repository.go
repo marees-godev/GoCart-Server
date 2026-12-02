@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -24,7 +25,7 @@ type DeliveryRepository interface {
 	GetByID(ctx context.Context, id string) (*model.Delivery, error)
 	GetByOrderID(ctx context.Context, orderID string) (*model.Delivery, error)
 	GetByTrackingNumber(ctx context.Context, trackingNumber string) (*model.Delivery, error)
-	List(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error)
+	List(ctx context.Context, limit, offset int, status string, deliveryPartners ...string) ([]*model.Delivery, int, error)
 	UpdateStatus(ctx context.Context, id string, status model.DeliveryStatus) (*model.Delivery, error)
 	UpdateStatusWithDetails(ctx context.Context, id string, status model.DeliveryStatus, estimatedDelivery, actualDelivery *time.Time, location, notes string) (*model.Delivery, error)
 
@@ -363,55 +364,63 @@ func (r *pgDeliveryRepository) GetByTrackingNumber(ctx context.Context, tracking
 	return delivery, nil
 }
 
-func (r *pgDeliveryRepository) List(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error) {
+func (r *pgDeliveryRepository) List(ctx context.Context, limit, offset int, status string, deliveryPartners ...string) ([]*model.Delivery, int, error) {
 	if limit <= 0 {
 		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
 	}
 	if offset < 0 {
 		offset = 0
 	}
 
-	var countQuery string
-	var listQuery string
-	var args []interface{}
-	var countArgs []interface{}
+	var partners []string
+	for _, p := range deliveryPartners {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			partners = append(partners, trimmed)
+		}
+	}
+
+	whereParts := []string{}
+	args := []interface{}{}
+	argIdx := 1
 
 	if status != "" {
-		countQuery = `SELECT COUNT(*) FROM deliveries WHERE status::text = $1`
-		countArgs = append(countArgs, status)
-		listQuery = `
-			SELECT id, order_id, delivery_partner, tracking_number, status,
-			       street, city, state, postal_code, country, contact_number, shipping_address,
-			       shipping_address_id,
-			       estimated_delivery, actual_delivery,
-			       created_at, updated_at
-			FROM deliveries
-			WHERE status::text = $1
-			ORDER BY created_at DESC
-			LIMIT $2 OFFSET $3
-		`
-		args = append(args, status, limit, offset)
-	} else {
-		countQuery = `SELECT COUNT(*) FROM deliveries`
-		listQuery = `
-			SELECT id, order_id, delivery_partner, tracking_number, status,
-			       street, city, state, postal_code, country, contact_number, shipping_address,
-			       shipping_address_id,
-			       estimated_delivery, actual_delivery,
-			       created_at, updated_at
-			FROM deliveries
-			ORDER BY created_at DESC
-			LIMIT $1 OFFSET $2
-		`
-		args = append(args, limit, offset)
+		whereParts = append(whereParts, fmt.Sprintf("status::text = $%d", argIdx))
+		args = append(args, strings.ToUpper(strings.TrimSpace(status)))
+		argIdx++
 	}
 
+	if len(partners) > 0 {
+		whereParts = append(whereParts, fmt.Sprintf("delivery_partner = ANY($%d)", argIdx))
+		args = append(args, partners)
+		argIdx++
+	}
+
+	whereSQL := ""
+	if len(whereParts) > 0 {
+		whereSQL = "WHERE " + strings.Join(whereParts, " AND ")
+	}
+
+	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM deliveries %s`, whereSQL)
 	var total int
-	err := r.db.Pool.QueryRow(ctx, countQuery, countArgs...).Scan(&total)
-	if err != nil {
-		r.logger.Error("Repository: failed to count deliveries", slog.Any("error", err))
+	if err := r.db.Pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+		r.logger.Error("Repository: failed to count delivieries", slog.Any("error",err))
 		return nil, 0, appErrors.Internal(err, "failed to count deliveries")
 	}
+
+	listQuery := fmt.Sprintf(`
+		SELECT id, order_id, delivery_partner, tracking_number, status,
+		       street, city, state, postal_code, country, contact_number, shipping_address,
+		       shipping_address_id, estimated_delivery, actual_delivery, created_at, updated_at
+		FROM deliveries
+		%s
+		ORDER BY created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, whereSQL, argIdx, argIdx+1)
+
+	args =  append(args, limit, offset)
 
 	rows, err := r.db.Pool.Query(ctx, listQuery, args...)
 	if err != nil {

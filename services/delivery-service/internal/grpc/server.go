@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
 	gstinClientPkg "github.com/marees-godev/GoCart-Server/services/delivery-service/internal/client/gstin"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
@@ -139,6 +140,44 @@ func (s *DeliveryGRPCServer) GetDeliveryByOrder(ctx context.Context, req *delive
 
 	return &deliverypb.GetDeliveryResponse{
 		Delivery: toProtoDelivery(delivery),
+	}, nil
+}
+
+func (s *DeliveryGRPCServer) ListDeliveries(ctx context.Context, req *deliverypb.ListDeliveriesRequest) (*deliverypb.ListDeliveriesResponse, error) {
+	if req == nil {
+		req = &deliverypb.ListDeliveriesRequest{}
+	}
+
+	callerID := strings.TrimSpace(grpcclient.GetUserID(ctx))
+	callerRole := strings.ToUpper(strings.TrimSpace(grpcclient.GetUserRole(ctx)))
+	requestedPartner := strings.TrimSpace(req.GetDeliveryPartner())
+
+	partnerFilter := requestedPartner
+	if callerRole == "DELIVERY_PARTNER" {
+		if callerID == "" {
+			return nil, appErrors.Unauthorized("authenication required").ToGRPC()
+		}
+		if requestedPartner != "" && requestedPartner != callerID {
+			return nil, appErrors.Forbidden("access denied: cannot view another delivery partner's deliveries").ToGRPC()
+		}
+		partnerFilter = callerID
+	} else if callerRole != "ADMIN" && callerID != "" {
+		return nil, appErrors.Forbidden("access denied: delivery partner or admin role required").ToGRPC()
+	}
+
+	deliveries, total, err := s.deliveryService.ListDeliveries(ctx, int(req.GetLimit()), int(req.GetOffset()), req.Status, partnerFilter)
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+
+	pbDeliveries := make([]*deliverypb.Delivery, 0 ,len(deliveries))
+	for _, d := range deliveries {
+		pbDeliveries = append(pbDeliveries, toProtoDelivery(d))
+	}
+
+	return &deliverypb.ListDeliveriesResponse{
+		Deliveries: pbDeliveries,
+		Total: int32(total),
 	}, nil
 }
 
