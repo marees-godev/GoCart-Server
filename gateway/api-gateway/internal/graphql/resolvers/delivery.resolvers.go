@@ -1000,19 +1000,59 @@ func (r *queryResolver) AppealDeliveryPartners(ctx context.Context) ([]*model.De
 	return result, nil
 }
 
-// !!! WARNING !!!
-// The code below was going to be deleted when updating resolvers. It has been copied here so you have
-// one last chance to move it out of harms way if you want. There are two reasons this happens:
-//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
-//     it when you're done.
-//   - You have helper methods in this file. Move them out to keep these resolver files clean.
-func getAuthUser(ctx context.Context) *auth.UserContext {
-	userCtx, ok := auth.UserFromContext(ctx)
-	if !ok || userCtx == nil {
-		if u, ok2 := auth.FromContext(ctx); ok2 && u != nil {
-			return u
-		}
-		return nil
+// Deliveries is the resolver for the deliveries field.
+func (r *queryResolver) Deliveries(ctx context.Context, status *model.DeliveryStatus, limit *int, offset *int, deliveryPartnerID *string) (*model.DeliveryList, error) {
+	if r.Clients == nil || r.Clients.DeliveryClient == nil {
+		return nil, appErrors.Internal(nil, "delivery service client unavailable")
 	}
-	return userCtx
+
+	authID := getAuthUserIDFromCtx(ctx)
+	userCtx := getAuthUser(ctx)
+	callerRole := ""
+	if userCtx != nil {
+		callerRole = strings.ToUpper(strings.TrimSpace(userCtx.Role))
+	}
+
+	partnerFilter := ""
+	if deliveryPartnerID != nil {
+		partnerFilter = strings.TrimSpace(*deliveryPartnerID)
+	}
+	if callerRole == auth.RoleDeliveryPartner || callerRole == "DELIVERY_PARTNER" {
+		if partnerFilter != "" && partnerFilter != authID {
+			return nil, appErrors.Forbidden("access denied: cannot view another partner's deliveries")
+		}
+		partnerFilter = authID
+	}
+
+	var statusStr string
+	if status != nil {
+		statusStr = string(*status)
+	}
+	var lim, off int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+	if offset != nil {
+		off = int32(*offset)
+	}
+
+	res, err := r.Clients.DeliveryClient.ListDeliveries(ctx, &deliverypb.ListDeliveriesRequest{
+		DeliveryPartner: partnerFilter,
+		Status:          statusStr,
+		Limit:           lim,
+		Offset:          off,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	items := make([]*model.Delivery, 0, len(res.GetDeliveries()))
+	for _, d := range res.GetDeliveries() {
+		items = append(items, toModelDelivery(d))
+	}
+
+	return &model.DeliveryList{
+		Deliveries: items,
+		Total:      int(res.GetTotal()),
+	}, nil
 }

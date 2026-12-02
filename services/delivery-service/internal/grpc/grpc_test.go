@@ -89,7 +89,7 @@ func (m *mockDeliveryService) GetDeliveryByID(ctx context.Context, id string) (*
 	return d, nil
 }
 
-func (m *mockDeliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error) {
+func (m *mockDeliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error) {
 	var list []*model.Delivery
 	for _, d := range m.deliveries {
 		if status == "" || string(d.Status) == status {

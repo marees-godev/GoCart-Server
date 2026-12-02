@@ -28,7 +28,7 @@ func (m *mockDeliveryServiceForWorker) GetDeliveryByTrackingNumber(ctx context.C
 func (m *mockDeliveryServiceForWorker) GetDeliveryByID(ctx context.Context, id string) (*model.Delivery, error) {
 	return nil, nil
 }
-func (m *mockDeliveryServiceForWorker) ListDeliveries(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error) {
+func (m *mockDeliveryServiceForWorker) ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error) {
 	return nil, 0, nil
 }
 func (m *mockDeliveryServiceForWorker) UpdateStatus(ctx context.Context, id string, targetStatus model.DeliveryStatus) (*model.Delivery, error) {
