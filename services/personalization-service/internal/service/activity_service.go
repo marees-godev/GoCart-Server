@@ -20,6 +20,8 @@ type PersonalizationService interface {
 	GetCustomerActivities(ctx context.Context, userID, sessionID string, limit, offset int) ([]*model.CustomerActivity, int, error)
 	GetRecentlyViewedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.RecentlyViewedProduct, int, error)
 	GetCategoryPreference(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.CustomerPreference, error)
+	GetPurchasedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.PurchasedProduct, int, error)
+	GetPopularProducts(ctx context.Context, limit, offset int) ([]*dto.PopularProduct, int, error)
 }
 
 type personalizationService struct {
@@ -204,6 +206,38 @@ func (s *personalizationService) GetCategoryPreference(ctx context.Context, user
 	}
 
 	return s.repo.GetCategoryPreference(ctx, userID, sessionID, limit, offset)
+}
+
+func (s *personalizationService) GetPurchasedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.PurchasedProduct, int, error) {
+	if userID == "" && sessionID == "" {
+		return nil, 0, fmt.Errorf("either user_id or session_id must be provided")
+	}
+
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	return s.repo.GetPurchasedProducts(ctx, userID, sessionID, limit, offset)
+}
+
+func (s *personalizationService) GetPopularProducts(ctx context.Context, limit, offset int) ([]*dto.PopularProduct, int, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	return s.repo.GetPopularProducts(ctx, limit, offset)
 }
 
 func mapEventToDBType(eventType string) string {

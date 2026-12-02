@@ -132,6 +132,57 @@ func (h *PersonalizationGRPCHandler) GetCategoryPreferences(ctx context.Context,
 	}, nil
 }
 
+func (h *PersonalizationGRPCHandler) GetPurchasedProducts(ctx context.Context, req *personalizationpb.GetPurchaseProductsRequest) (*personalizationpb.GetPurchasedProductsResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request cannot be nil")
+	}
+
+	items, total, err := h.svc.GetPurchasedProducts(ctx, req.GetUserId(), req.GetSessionId(), int(req.GetLimit()), int(req.GetOffset()))
+	if err != nil {
+		h.log.ErrorContext(ctx, "Failed to get purchased products", "error", err)
+		return nil, appErrors.ToGRPC(err)
+	}
+
+	respItems := make([]*personalizationpb.PurchasedProduct, len(items))
+	for i, item := range items {
+		respItems[i] = &personalizationpb.PurchasedProduct{
+			ProductId: item.ProductID,
+			LastPurchasedAt: item.LastPurchasedAt.Format("2006-01-02T15:04:05Z07:00"),
+			PurchaseCount: int32(item.PurchaseCount),
+		}
+	}
+
+	return &personalizationpb.GetPurchasedProductsResponse{
+		Products: respItems,
+		Total: int32(total),
+	}, nil
+}
+
+func (h *PersonalizationGRPCHandler) GetPopularProducts(ctx context.Context, req *personalizationpb.GetPopularProductsRequest) (*personalizationpb.GetPopularProductsResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request cannot be nil")
+	}
+
+	items, total, err := h.svc.GetPopularProducts(ctx, int(req.GetLimit()), int(req.GetOffset()))
+	if err != nil {
+		h.log.ErrorContext(ctx, "Failed to get popular products", "error", err)
+		return nil, appErrors.ToGRPC(err)
+	}
+
+	respItems := make([]*personalizationpb.PopularProduct, len(items))
+	for i, item := range items {
+		respItems[i] = &personalizationpb.PopularProduct{
+			ProductId: item.ProductID,
+			PopularityScore: item.PopularityScore,
+		}
+	}
+
+	return &personalizationpb.GetPopularProductsResponse{
+		Products: respItems,
+		Total: int32(total),
+	}, nil
+}
+
 func mapProtoToEventType(pbType personalizationpb.ActivityEventType) (string, error) {
 	switch pbType {
 	case personalizationpb.ActivityEventType_ACTIVITY_EVENT_TYPE_PRODUCT_VIEWED:
