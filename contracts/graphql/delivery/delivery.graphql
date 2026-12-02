@@ -110,6 +110,11 @@ type DeletePartnerResponse {
   status: String!
 }
 
+type DeliveryList {
+  deliveries: [Delivery!]!
+  total: Int!
+}
+
 extend type Query {
   delivery(id: ID!): Delivery @auth
   deliveryByTracking(trackingNumber: String!): Delivery @auth
@@ -117,6 +122,7 @@ extend type Query {
   calculateShippingFee(input: CalculateShippingFeeInput!): ShippingFeeCalculation! @auth
   deliveryPartnerProfile(partnerId: ID): DeliveryPartnerProfile @auth(requires: [DELIVERY_PARTNER, ADMIN])
   appealDeliveryPartners: [DeliveryPartnerProfile!]! @auth(requires: [ADMIN])
+  deliveries(status: DeliveryStatus, limit: Int, offset: Int, deliveryPartnerId: ID): DeliveryList! @auth(requires:[DELIVERY_PARTNER, ADMIN])
 }
 
 extend type Mutation {

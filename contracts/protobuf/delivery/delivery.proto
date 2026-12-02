@@ -9,6 +9,7 @@ service DeliveryService {
   rpc GetDelivery (GetDeliveryRequest) returns (GetDeliveryResponse);
   rpc GetDeliveryByTracking (GetDeliveryByTrackingRequest) returns (GetDeliveryResponse);
   rpc GetDeliveryByOrder (GetDeliveryByOrderRequest) returns (GetDeliveryResponse);
+  rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
   rpc UpdateDeliveryStatus (UpdateDeliveryStatusRequest) returns (UpdateDeliveryStatusResponse);
   rpc CancelDelivery (CancelDeliveryRequest) returns (CancelDeliveryResponse);
   rpc CalculateShippingFee (CalculateShippingFeeRequest) returns (CalculateShippingFeeResponse);
@@ -249,4 +250,16 @@ message ProcessExpiredDeactivationsRequest {
 message ProcessExpiredDeactivationsResponse {
   int32 processed_count = 1;
   string message = 2;
+}
+
+message ListDeliveriesRequest {
+  string delivery_partner = 1;
+  string status = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message ListDeliveriesResponse {
+  repeated Delivery deliveries = 1;
+  int32 total = 2;
 }

@@ -111,7 +111,7 @@ func (r *memoryDeliveryRepo) GetByTrackingNumber(ctx context.Context, trackingNu
 	return r.GetByID(ctx, id)
 }
 
-func (r *memoryDeliveryRepo) List(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error) {
+func (r *memoryDeliveryRepo) List(ctx context.Context, limit, offset int, status string, deliveryPartners ...string) ([]*model.Delivery, int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
