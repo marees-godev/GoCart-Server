@@ -308,8 +308,8 @@ func (r *activityRepo) GetPopularProducts(ctx context.Context, limit, offset int
 		SELECT COUNT(DISTINCT product_id)
 		FROM customer_activities
 		WHERE product_id IS NOT NULL
-		AND event_type IN ('PRODUCT_PURCHASED', 
-		'PRODUCT_ADDED_TO_CART', 'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
+		  AND created_at >= NOW() - INTERVAL '30 days'
+		  AND event_type IN ('PRODUCT_PURCHASED', 'PRODUCT_ADDED_TO_CART', 'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
 	`
 
 	var total int
@@ -318,21 +318,29 @@ func (r *activityRepo) GetPopularProducts(ctx context.Context, limit, offset int
 	}
 
 	selectQuery := `
-		SELECT product_id::text,
-		SUM(
-			CASE event_type
-				WHEN 'PRODUCT_PURCHASED' THEN 5.0
-				WHEN 'PRODUCT_ADDED_TO_CART' THEN 3.0
-				WHEN 'PRODUCT_WISHLISTED' THEN 2.0
-				WHEN 'PRODUCT_VIEWED' THEN 1.0
-				WHEN 'PRODUCT_SEARCHED' THEN 1.0
-				ELSE 0.0
-			END
-		) AS popularity_score
-		FROM customer_activities
-		WHERE product_id IS NOT NULL
-		AND event_type IN ('PRODUCT_PURCHASED', 'PRODUCT_ADDED_TO_CART',
-		'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
+		WITH recent_activities AS (
+			SELECT
+				product_id,
+				CASE
+					WHEN user_id IS NOT NULL THEN 'user:' || user_id::TEXT
+					WHEN session_id IS NOT NULL THEN 'session:' || session_id
+				END AS actor_id,
+				event_type
+			FROM customer_activities
+			WHERE product_id IS NOT NULL
+			  AND created_at >= NOW() - INTERVAL '30 days'
+			  AND event_type IN ('PRODUCT_PURCHASED', 'PRODUCT_ADDED_TO_CART', 'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
+		)
+		SELECT
+			product_id::text,
+			(
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_PURCHASED') * 5 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_ADDED_TO_CART') * 3 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_WISHLISTED') * 2 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_VIEWED') * 1 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_SEARCHED') * 1
+			)::float8 AS popularity_score
+		FROM recent_activities
 		GROUP BY product_id
 		ORDER BY popularity_score DESC, product_id ASC
 		LIMIT $1 OFFSET $2
