@@ -1,0 +1,221 @@
+package resolvers
+
+import (
+	"context"
+	"testing"
+
+	personalizationpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/personalization"
+	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/client"
+	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
+	grpcPkg "google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type mockPersonalizationClient struct {
+	personalizationpb.PersonalizationServiceClient
+
+	activitiesResp *personalizationpb.GetCustomerActivitiesResponse
+	activitiesErr  error
+	lastActReq     *personalizationpb.GetCustomerActivitiesRequest
+
+	viewedResp    *personalizationpb.GetRecentlyViewedProductsResponse
+	viewedErr     error
+	lastViewedReq *personalizationpb.GetRecentlyViewedProductsRequest
+
+	prefsResp    *personalizationpb.GetCategoryPreferenceResponse
+	prefsErr     error
+	lastPrefsReq *personalizationpb.GetCategoryPreferenceRequest
+
+	purchasedResp    *personalizationpb.GetPurchasedProductsResponse
+	purchasedErr     error
+	lastPurchasedReq *personalizationpb.GetPurchaseProductsRequest
+
+	popularResp    *personalizationpb.GetPopularProductsResponse
+	popularErr     error
+	lastPopularReq *personalizationpb.GetPopularProductsRequest
+}
+
+func (m *mockPersonalizationClient) GetCustomerActivities(ctx context.Context, in *personalizationpb.GetCustomerActivitiesRequest, opts ...grpcPkg.CallOption) (*personalizationpb.GetCustomerActivitiesResponse, error) {
+	m.lastActReq = in
+	if m.activitiesErr != nil {
+		return nil, m.activitiesErr
+	}
+	return m.activitiesResp, nil
+}
+
+func (m *mockPersonalizationClient) GetRecentlyViewedProducts(ctx context.Context, in *personalizationpb.GetRecentlyViewedProductsRequest, opts ...grpcPkg.CallOption) (*personalizationpb.GetRecentlyViewedProductsResponse, error) {
+	m.lastViewedReq = in
+	if m.viewedErr != nil {
+		return nil, m.viewedErr
+	}
+	return m.viewedResp, nil
+}
+
+func (m *mockPersonalizationClient) GetCategoryPreferences(ctx context.Context, in *personalizationpb.GetCategoryPreferenceRequest, opts ...grpcPkg.CallOption) (*personalizationpb.GetCategoryPreferenceResponse, error) {
+	m.lastPrefsReq = in
+	if m.prefsErr != nil {
+		return nil, m.prefsErr
+	}
+	return m.prefsResp, nil
+}
+
+func (m *mockPersonalizationClient) GetPurchasedProducts(ctx context.Context, in *personalizationpb.GetPurchaseProductsRequest, opts ...grpcPkg.CallOption) (*personalizationpb.GetPurchasedProductsResponse, error) {
+	m.lastPurchasedReq = in
+	if m.purchasedErr != nil {
+		return nil, m.purchasedErr
+	}
+	return m.purchasedResp, nil
+}
+
+func (m *mockPersonalizationClient) GetPopularProducts(ctx context.Context, in *personalizationpb.GetPopularProductsRequest, opts ...grpcPkg.CallOption) (*personalizationpb.GetPopularProductsResponse, error) {
+	m.lastPopularReq = in
+	if m.popularErr != nil {
+		return nil, m.popularErr
+	}
+	return m.popularResp, nil
+}
+
+func TestPersonalizationResolvers_CustomerActivities(t *testing.T) {
+	mockCli := &mockPersonalizationClient{
+		activitiesResp: &personalizationpb.GetCustomerActivitiesResponse{
+			Activities: []*personalizationpb.CustomerActivity{
+				{
+					Id:         "act-1",
+					UserId:     "user-1",
+					EventType:  personalizationpb.ActivityEventType_ACTIVITY_EVENT_TYPE_PRODUCT_VIEWED,
+					ProductId:  "prod-1",
+					CategoryId: "cat-1",
+					CreatedAt:  "2026-12-01T10:00:00Z",
+				},
+			},
+			Total: 1,
+		},
+	}
+
+	r := &queryResolver{Resolver: &Resolver{ClientMgr: &client.ClientManager{PersonalizationClient: mockCli}}}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "user-1", Role: auth.RoleCustomer})
+	lim, off := 15, 5
+
+	res, err := r.CustomerActivities(ctx, nil, &lim, &off)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(res) != 1 || res[0].ID != "act-1" || res[0].EventType != model.ActivityEventTypeProductViewed {
+		t.Fatalf("unexpected activities response: %+v", res)
+	}
+	if mockCli.lastActReq.GetUserId() != "user-1" || mockCli.lastActReq.GetLimit() != 15 || mockCli.lastActReq.GetOffset() != 5 {
+		t.Fatalf("unexpected gRPC request: %+v", mockCli.lastActReq)
+	}
+}
+
+func TestPersonalizationResolvers_RecentlyViewedProducts(t *testing.T) {
+	mockCli := &mockPersonalizationClient{
+		viewedResp: &personalizationpb.GetRecentlyViewedProductsResponse{
+			Products: []*personalizationpb.RecentlyViewedProduct{
+				{ProductId: "prod-1", LastViewedAt: "2026-12-01T10:00:00Z"},
+			},
+			Total: 1,
+		},
+	}
+
+	r := &queryResolver{Resolver: &Resolver{ClientMgr: &client.ClientManager{PersonalizationClient: mockCli}}}
+	sess := "sess-123"
+	lim, off := 10, 0
+
+	res, err := r.RecentlyViewedProducts(context.Background(), &sess, &lim, &off)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Total != 1 || len(res.Products) != 1 || res.Products[0].ProductID != "prod-1" {
+		t.Fatalf("unexpected recently viewed response: %+v", res)
+	}
+	if mockCli.lastViewedReq.GetSessionId() != "sess-123" {
+		t.Fatalf("expected session_id sess-123, got %s", mockCli.lastViewedReq.GetSessionId())
+	}
+}
+
+func TestPersonalizationResolvers_CategoryPreferences(t *testing.T) {
+	mockCli := &mockPersonalizationClient{
+		prefsResp: &personalizationpb.GetCategoryPreferenceResponse{
+			Preferences: []*personalizationpb.CategoryPreference{
+				{CategoryId: "cat-1", Score: 12.5},
+			},
+		},
+	}
+
+	r := &queryResolver{Resolver: &Resolver{ClientMgr: &client.ClientManager{PersonalizationClient: mockCli}}}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "user-1", Role: auth.RoleCustomer})
+
+	res, err := r.CategoryPreferences(ctx, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(res) != 1 || res[0].CategoryID != "cat-1" || res[0].Score != 12.5 {
+		t.Fatalf("unexpected category preferences: %+v", res)
+	}
+}
+
+func TestPersonalizationResolvers_PurchasedProducts(t *testing.T) {
+	mockCli := &mockPersonalizationClient{
+		purchasedResp: &personalizationpb.GetPurchasedProductsResponse{
+			Products: []*personalizationpb.PurchasedProduct{
+				{ProductId: "prod-99", LastPurchasedAt: "2026-12-01T12:00:00Z", PurchaseCount: 3},
+			},
+			Total: 1,
+		},
+	}
+
+	r := &queryResolver{Resolver: &Resolver{ClientMgr: &client.ClientManager{PersonalizationClient: mockCli}}}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "user-1", Role: auth.RoleCustomer})
+	lim, off := 20, 2
+
+	res, err := r.PurchasedProducts(ctx, nil, &lim, &off)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Total != 1 || len(res.Products) != 1 || res.Products[0].ProductID != "prod-99" || res.Products[0].PurchaseCount != 3 {
+		t.Fatalf("unexpected purchased products: %+v", res)
+	}
+	if mockCli.lastPurchasedReq.GetUserId() != "user-1" || mockCli.lastPurchasedReq.GetLimit() != 20 || mockCli.lastPurchasedReq.GetOffset() != 2 {
+		t.Fatalf("unexpected gRPC request: %+v", mockCli.lastPurchasedReq)
+	}
+
+	// Client unavailable check
+	unavailR := &queryResolver{Resolver: &Resolver{}}
+	if _, err := unavailR.PurchasedProducts(ctx, nil, nil, nil); err == nil {
+		t.Fatal("expected error when personalization client is unavailable")
+	}
+}
+
+func TestPersonalizationResolvers_PopularProducts(t *testing.T) {
+	mockCli := &mockPersonalizationClient{
+		popularResp: &personalizationpb.GetPopularProductsResponse{
+			Products: []*personalizationpb.PopularProduct{
+				{ProductId: "prod-top", PopularityScore: 42.0},
+			},
+			Total: 1,
+		},
+	}
+
+	r := &queryResolver{Resolver: &Resolver{ClientMgr: &client.ClientManager{PersonalizationClient: mockCli}}}
+	lim, off := 10, 0
+
+	res, err := r.PopularProducts(context.Background(), &lim, &off)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Total != 1 || len(res.Products) != 1 || res.Products[0].ProductID != "prod-top" || res.Products[0].PopularityScore != 42.0 {
+		t.Fatalf("unexpected popular products: %+v", res)
+	}
+	if mockCli.lastPopularReq.GetLimit() != 10 || mockCli.lastPopularReq.GetOffset() != 0 {
+		t.Fatalf("unexpected gRPC request: %+v", mockCli.lastPopularReq)
+	}
+
+	// gRPC error propagation check
+	mockCli.popularErr = status.Error(codes.Unavailable, "service down")
+	if _, err := r.PopularProducts(context.Background(), &lim, &off); err == nil {
+		t.Fatal("expected error when gRPC returns Unavailable")
+	}
+}

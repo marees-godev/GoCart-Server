@@ -744,6 +744,16 @@ type Payment struct {
 	UpdatedAt            *string `json:"updatedAt,omitempty"`
 }
 
+type PopularProduct struct {
+	ProductID       string  `json:"productId"`
+	PopularityScore float64 `json:"popularityScore"`
+}
+
+type PopularProductList struct {
+	Products []*PopularProduct `json:"products"`
+	Total    int               `json:"total"`
+}
+
 type PostOffice struct {
 	Name           string  `json:"name"`
 	BranchType     *string `json:"branchType,omitempty"`
@@ -842,6 +852,17 @@ type ProductVerification struct {
 	VerifiedAt  string   `json:"verifiedAt"`
 	CreatedAt   *string  `json:"createdAt,omitempty"`
 	UpdatedAt   *string  `json:"updatedAt,omitempty"`
+}
+
+type PurchasedProduct struct {
+	ProductID       string `json:"productId"`
+	LastPurchasedAt string `json:"lastPurchasedAt"`
+	PurchaseCount   int    `json:"purchaseCount"`
+}
+
+type PurchasedProductList struct {
+	Products []*PurchasedProduct `json:"products"`
+	Total    int                 `json:"total"`
 }
 
 type PushSubscription struct {
