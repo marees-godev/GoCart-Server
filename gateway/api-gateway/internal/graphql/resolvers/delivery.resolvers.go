@@ -1055,5 +1055,4 @@ func (r *queryResolver) Deliveries(ctx context.Context, status *model.DeliverySt
 		Deliveries: items,
 		Total:      int(res.GetTotal()),
 	}, nil
-
 }
