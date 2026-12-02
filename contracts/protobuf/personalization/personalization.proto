@@ -9,6 +9,8 @@ service PersonalizationService {
     rpc GetCustomerActivities (GetCustomerActivitiesRequest) returns (GetCustomerActivitiesResponse);
     rpc GetRecentlyViewedProducts (GetRecentlyViewedProductsRequest) returns (GetRecentlyViewedProductsResponse);
     rpc GetCategoryPreferences (GetCategoryPreferenceRequest) returns (GetCategoryPreferenceResponse);
+    rpc GetPurchasedProducts (GetPurchaseProductsRequest) returns (GetPurchasedProductsResponse);
+    rpc GetPopularProducts (GetPopularProductsRequest) returns (GetPopularProductsResponse);
 }
 
 enum ActivityEventType {
@@ -88,4 +90,37 @@ message GetCategoryPreferenceRequest {
 
 message GetCategoryPreferenceResponse {
     repeated CategoryPreference preferences = 1;
+}
+
+message GetPurchaseProductsRequest {
+    string user_id = 1;
+    string session_id = 2;
+    int32 limit = 3;
+    int32 offset = 4;
+}
+
+message PurchasedProduct {
+    string product_id = 1;
+    string last_purchased_at = 2;
+    int32 purchase_count = 3;
+}
+
+message GetPurchasedProductsResponse {
+    repeated PurchasedProduct products = 1;
+    int32 total = 2;
+}
+
+message GetPopularProductsRequest {
+    int32 limit = 1;
+    int32 offset = 2;
+}
+
+message PopularProduct {
+    string product_id = 1;
+    double popularity_score = 2;
+}
+
+message GetPopularProductsResponse {
+    repeated PopularProduct products = 1;
+    int32 total = 2;
 }

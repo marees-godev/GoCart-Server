@@ -761,6 +761,342 @@ func (x *GetCategoryPreferenceResponse) GetPreferences() []*CategoryPreference {
 	return nil
 }
 
+type GetPurchaseProductsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPurchaseProductsRequest) Reset() {
+	*x = GetPurchaseProductsRequest{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPurchaseProductsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPurchaseProductsRequest) ProtoMessage() {}
+
+func (x *GetPurchaseProductsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPurchaseProductsRequest.ProtoReflect.Descriptor instead.
+func (*GetPurchaseProductsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetPurchaseProductsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetPurchaseProductsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *GetPurchaseProductsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *GetPurchaseProductsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type PurchasedProduct struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ProductId       string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	LastPurchasedAt string                 `protobuf:"bytes,2,opt,name=last_purchased_at,json=lastPurchasedAt,proto3" json:"last_purchased_at,omitempty"`
+	PurchaseCount   int32                  `protobuf:"varint,3,opt,name=purchase_count,json=purchaseCount,proto3" json:"purchase_count,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PurchasedProduct) Reset() {
+	*x = PurchasedProduct{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PurchasedProduct) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PurchasedProduct) ProtoMessage() {}
+
+func (x *PurchasedProduct) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PurchasedProduct.ProtoReflect.Descriptor instead.
+func (*PurchasedProduct) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PurchasedProduct) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *PurchasedProduct) GetLastPurchasedAt() string {
+	if x != nil {
+		return x.LastPurchasedAt
+	}
+	return ""
+}
+
+func (x *PurchasedProduct) GetPurchaseCount() int32 {
+	if x != nil {
+		return x.PurchaseCount
+	}
+	return 0
+}
+
+type GetPurchasedProductsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Products      []*PurchasedProduct    `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
+	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPurchasedProductsResponse) Reset() {
+	*x = GetPurchasedProductsResponse{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPurchasedProductsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPurchasedProductsResponse) ProtoMessage() {}
+
+func (x *GetPurchasedProductsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPurchasedProductsResponse.ProtoReflect.Descriptor instead.
+func (*GetPurchasedProductsResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetPurchasedProductsResponse) GetProducts() []*PurchasedProduct {
+	if x != nil {
+		return x.Products
+	}
+	return nil
+}
+
+func (x *GetPurchasedProductsResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+type GetPopularProductsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPopularProductsRequest) Reset() {
+	*x = GetPopularProductsRequest{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPopularProductsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPopularProductsRequest) ProtoMessage() {}
+
+func (x *GetPopularProductsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPopularProductsRequest.ProtoReflect.Descriptor instead.
+func (*GetPopularProductsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetPopularProductsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *GetPopularProductsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type PopularProduct struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ProductId       string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	PopularityScore float64                `protobuf:"fixed64,2,opt,name=popularity_score,json=popularityScore,proto3" json:"popularity_score,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PopularProduct) Reset() {
+	*x = PopularProduct{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PopularProduct) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PopularProduct) ProtoMessage() {}
+
+func (x *PopularProduct) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PopularProduct.ProtoReflect.Descriptor instead.
+func (*PopularProduct) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PopularProduct) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *PopularProduct) GetPopularityScore() float64 {
+	if x != nil {
+		return x.PopularityScore
+	}
+	return 0
+}
+
+type GetPopularProductsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Products      []*PopularProduct      `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
+	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPopularProductsResponse) Reset() {
+	*x = GetPopularProductsResponse{}
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPopularProductsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPopularProductsResponse) ProtoMessage() {}
+
+func (x *GetPopularProductsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_personalization_personalization_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPopularProductsResponse.ProtoReflect.Descriptor instead.
+func (*GetPopularProductsResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetPopularProductsResponse) GetProducts() []*PopularProduct {
+	if x != nil {
+		return x.Products
+	}
+	return nil
+}
+
+func (x *GetPopularProductsResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 var File_contracts_protobuf_personalization_personalization_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_personalization_personalization_proto_rawDesc = "" +
@@ -827,7 +1163,31 @@ const file_contracts_protobuf_personalization_personalization_proto_rawDesc = ""
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\x05R\x06offset\"f\n" +
 	"\x1dGetCategoryPreferenceResponse\x12E\n" +
-	"\vpreferences\x18\x01 \x03(\v2#.personalization.CategoryPreferenceR\vpreferences*\xec\x02\n" +
+	"\vpreferences\x18\x01 \x03(\v2#.personalization.CategoryPreferenceR\vpreferences\"\x82\x01\n" +
+	"\x1aGetPurchaseProductsRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\"\x84\x01\n" +
+	"\x10PurchasedProduct\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12*\n" +
+	"\x11last_purchased_at\x18\x02 \x01(\tR\x0flastPurchasedAt\x12%\n" +
+	"\x0epurchase_count\x18\x03 \x01(\x05R\rpurchaseCount\"s\n" +
+	"\x1cGetPurchasedProductsResponse\x12=\n" +
+	"\bproducts\x18\x01 \x03(\v2!.personalization.PurchasedProductR\bproducts\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"I\n" +
+	"\x19GetPopularProductsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x05R\x06offset\"Z\n" +
+	"\x0ePopularProduct\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12)\n" +
+	"\x10popularity_score\x18\x02 \x01(\x01R\x0fpopularityScore\"o\n" +
+	"\x1aGetPopularProductsResponse\x12;\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1f.personalization.PopularProductR\bproducts\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total*\xec\x02\n" +
 	"\x11ActivityEventType\x12#\n" +
 	"\x1fACTIVITY_EVENT_TYPE_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"ACTIVITY_EVENT_TYPE_PRODUCT_VIEWED\x10\x01\x12(\n" +
@@ -836,12 +1196,14 @@ const file_contracts_protobuf_personalization_personalization_proto_rawDesc = ""
 	")ACTIVITY_EVENT_TYPE_PRODUCT_ADDED_TO_CART\x10\x04\x121\n" +
 	"-ACTIVITY_EVENT_TYPE_PRODUCT_REMOVED_FROM_CART\x10\x05\x12*\n" +
 	"&ACTIVITY_EVENT_TYPE_PRODUCT_WISHLISTED\x10\x06\x12)\n" +
-	"%ACTIVITY_EVENT_TYPE_PRODUCT_PURCHASED\x10\a2\xee\x03\n" +
+	"%ACTIVITY_EVENT_TYPE_PRODUCT_PURCHASED\x10\a2\xd1\x05\n" +
 	"\x16PersonalizationService\x12^\n" +
 	"\rTrackActivity\x12%.personalization.TrackActivityRequest\x1a&.personalization.TrackActivityResponse\x12v\n" +
 	"\x15GetCustomerActivities\x12-.personalization.GetCustomerActivitiesRequest\x1a..personalization.GetCustomerActivitiesResponse\x12\x82\x01\n" +
 	"\x19GetRecentlyViewedProducts\x121.personalization.GetRecentlyViewedProductsRequest\x1a2.personalization.GetRecentlyViewedProductsResponse\x12w\n" +
-	"\x16GetCategoryPreferences\x12-.personalization.GetCategoryPreferenceRequest\x1a..personalization.GetCategoryPreferenceResponseBZZXgithub.com/marees-godev/GoCart-Server/contracts/protobuf/personalization;personalizationb\x06proto3"
+	"\x16GetCategoryPreferences\x12-.personalization.GetCategoryPreferenceRequest\x1a..personalization.GetCategoryPreferenceResponse\x12r\n" +
+	"\x14GetPurchasedProducts\x12+.personalization.GetPurchaseProductsRequest\x1a-.personalization.GetPurchasedProductsResponse\x12m\n" +
+	"\x12GetPopularProducts\x12*.personalization.GetPopularProductsRequest\x1a+.personalization.GetPopularProductsResponseBZZXgithub.com/marees-godev/GoCart-Server/contracts/protobuf/personalization;personalizationb\x06proto3"
 
 var (
 	file_contracts_protobuf_personalization_personalization_proto_rawDescOnce sync.Once
@@ -856,7 +1218,7 @@ func file_contracts_protobuf_personalization_personalization_proto_rawDescGZIP()
 }
 
 var file_contracts_protobuf_personalization_personalization_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_contracts_protobuf_personalization_personalization_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_contracts_protobuf_personalization_personalization_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_contracts_protobuf_personalization_personalization_proto_goTypes = []any{
 	(ActivityEventType)(0),                    // 0: personalization.ActivityEventType
 	(*TrackActivityRequest)(nil),              // 1: personalization.TrackActivityRequest
@@ -870,6 +1232,12 @@ var file_contracts_protobuf_personalization_personalization_proto_goTypes = []an
 	(*CategoryPreference)(nil),                // 9: personalization.CategoryPreference
 	(*GetCategoryPreferenceRequest)(nil),      // 10: personalization.GetCategoryPreferenceRequest
 	(*GetCategoryPreferenceResponse)(nil),     // 11: personalization.GetCategoryPreferenceResponse
+	(*GetPurchaseProductsRequest)(nil),        // 12: personalization.GetPurchaseProductsRequest
+	(*PurchasedProduct)(nil),                  // 13: personalization.PurchasedProduct
+	(*GetPurchasedProductsResponse)(nil),      // 14: personalization.GetPurchasedProductsResponse
+	(*GetPopularProductsRequest)(nil),         // 15: personalization.GetPopularProductsRequest
+	(*PopularProduct)(nil),                    // 16: personalization.PopularProduct
+	(*GetPopularProductsResponse)(nil),        // 17: personalization.GetPopularProductsResponse
 }
 var file_contracts_protobuf_personalization_personalization_proto_depIdxs = []int32{
 	0,  // 0: personalization.TrackActivityRequest.event_type:type_name -> personalization.ActivityEventType
@@ -877,19 +1245,25 @@ var file_contracts_protobuf_personalization_personalization_proto_depIdxs = []in
 	3,  // 2: personalization.GetCustomerActivitiesResponse.activities:type_name -> personalization.CustomerActivity
 	7,  // 3: personalization.GetRecentlyViewedProductsResponse.products:type_name -> personalization.RecentlyViewedProduct
 	9,  // 4: personalization.GetCategoryPreferenceResponse.preferences:type_name -> personalization.CategoryPreference
-	1,  // 5: personalization.PersonalizationService.TrackActivity:input_type -> personalization.TrackActivityRequest
-	4,  // 6: personalization.PersonalizationService.GetCustomerActivities:input_type -> personalization.GetCustomerActivitiesRequest
-	6,  // 7: personalization.PersonalizationService.GetRecentlyViewedProducts:input_type -> personalization.GetRecentlyViewedProductsRequest
-	10, // 8: personalization.PersonalizationService.GetCategoryPreferences:input_type -> personalization.GetCategoryPreferenceRequest
-	2,  // 9: personalization.PersonalizationService.TrackActivity:output_type -> personalization.TrackActivityResponse
-	5,  // 10: personalization.PersonalizationService.GetCustomerActivities:output_type -> personalization.GetCustomerActivitiesResponse
-	8,  // 11: personalization.PersonalizationService.GetRecentlyViewedProducts:output_type -> personalization.GetRecentlyViewedProductsResponse
-	11, // 12: personalization.PersonalizationService.GetCategoryPreferences:output_type -> personalization.GetCategoryPreferenceResponse
-	9,  // [9:13] is the sub-list for method output_type
-	5,  // [5:9] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	13, // 5: personalization.GetPurchasedProductsResponse.products:type_name -> personalization.PurchasedProduct
+	16, // 6: personalization.GetPopularProductsResponse.products:type_name -> personalization.PopularProduct
+	1,  // 7: personalization.PersonalizationService.TrackActivity:input_type -> personalization.TrackActivityRequest
+	4,  // 8: personalization.PersonalizationService.GetCustomerActivities:input_type -> personalization.GetCustomerActivitiesRequest
+	6,  // 9: personalization.PersonalizationService.GetRecentlyViewedProducts:input_type -> personalization.GetRecentlyViewedProductsRequest
+	10, // 10: personalization.PersonalizationService.GetCategoryPreferences:input_type -> personalization.GetCategoryPreferenceRequest
+	12, // 11: personalization.PersonalizationService.GetPurchasedProducts:input_type -> personalization.GetPurchaseProductsRequest
+	15, // 12: personalization.PersonalizationService.GetPopularProducts:input_type -> personalization.GetPopularProductsRequest
+	2,  // 13: personalization.PersonalizationService.TrackActivity:output_type -> personalization.TrackActivityResponse
+	5,  // 14: personalization.PersonalizationService.GetCustomerActivities:output_type -> personalization.GetCustomerActivitiesResponse
+	8,  // 15: personalization.PersonalizationService.GetRecentlyViewedProducts:output_type -> personalization.GetRecentlyViewedProductsResponse
+	11, // 16: personalization.PersonalizationService.GetCategoryPreferences:output_type -> personalization.GetCategoryPreferenceResponse
+	14, // 17: personalization.PersonalizationService.GetPurchasedProducts:output_type -> personalization.GetPurchasedProductsResponse
+	17, // 18: personalization.PersonalizationService.GetPopularProducts:output_type -> personalization.GetPopularProductsResponse
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_personalization_personalization_proto_init() }
@@ -903,7 +1277,7 @@ func file_contracts_protobuf_personalization_personalization_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_personalization_personalization_proto_rawDesc), len(file_contracts_protobuf_personalization_personalization_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
