@@ -14,6 +14,8 @@ type ActivityRepository interface {
 	GetCustomerActivities(ctx context.Context, userID, sessionID string, limit, offset int) ([]*model.CustomerActivity, int, error)
 	GetRecentlyViewedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.RecentlyViewedProduct, int, error)
 	GetCategoryPreference(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.CustomerPreference, error)
+	GetPurchasedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.PurchasedProduct, int, error)
+	GetPopularProducts(cts context.Context, limit, offset int) ([]*dto.PopularProduct, int, error)
 }
 
 type activityRepo struct {
@@ -233,4 +235,131 @@ func (r *activityRepo) GetCategoryPreference(ctx context.Context, userID, sessio
 	}
 
 	return preferences, rows.Err()
+}
+
+func (r *activityRepo) GetPurchasedProducts(ctx context.Context, userID, sessionID string, limit, offset int) ([]*dto.PurchasedProduct, int, error) {
+	var countQuery string
+	var selectQuery string
+	var filterArg string
+
+	if userID != "" {
+		filterArg = userID
+		countQuery = `
+			SELECT COUNT(DISTINCT product_id)
+			FROM customer_activities
+			WHERE user_id = $1 AND event_type = 'PRODUCT_PURCHASED' AND
+			product_id IS NOT NULL
+		`
+
+		selectQuery = `
+			SELECT product_id, MAX(created_at) AS last_purchased_at,
+			COUNT(*) AS purchase_count FROM customer_activities
+			WHERE user_id = $1 AND event_type = 'PRODUCT_PURCHASED' AND
+			product_id IS NOT NULL
+			GROUP BY product_id
+			ORDER BY last_purchased_at DESC, product_id ASC
+			LIMIT $2 OFFSET $3
+		`
+	} else {
+		filterArg = sessionID
+		countQuery = `
+			SELECT COUNT(DISTINCT product_id)
+			FROM customer_activities
+			WHERE session_id = $1 AND event_type = 'PRODUCT_PURCHASED' AND
+			product_id IS NOT NULL
+		`
+
+		selectQuery = `
+			SELECT product_id, MAX(created_at) AS last_purchased_at,
+			COUNT(*) AS purchase_count FROM customer_activities
+			WHERE session_id = $1 AND event_type = 'PRODUCT_PURCHASED' AND
+			product_id IS NOT NULL
+			GROUP BY product_id
+			ORDER BY last_purchased_at DESC, product_id ASC
+			LIMIT $2 OFFSET $3
+		`
+	}
+
+	var total int
+	if err := r.pool.QueryRow(ctx, countQuery, filterArg).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := r.pool.Query(ctx, selectQuery, filterArg, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var products []*dto.PurchasedProduct
+	for rows.Next() {
+		var item dto.PurchasedProduct
+		if err := rows.Scan(&item.ProductID, &item.LastPurchasedAt, &item.PurchaseCount); err != nil {
+			return nil, 0, err
+		}
+		products = append(products, &item)
+	}
+
+	return products, total, rows.Err()
+}
+
+func (r *activityRepo) GetPopularProducts(ctx context.Context, limit, offset int) ([]*dto.PopularProduct, int, error) {
+	countQuery := `
+		SELECT COUNT(DISTINCT product_id)
+		FROM customer_activities
+		WHERE product_id IS NOT NULL
+		  AND created_at >= NOW() - INTERVAL '30 days'
+		  AND event_type IN ('PRODUCT_PURCHASED', 'PRODUCT_ADDED_TO_CART', 'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
+	`
+
+	var total int
+	if err := r.pool.QueryRow(ctx, countQuery).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	selectQuery := `
+		WITH recent_activities AS (
+			SELECT
+				product_id,
+				CASE
+					WHEN user_id IS NOT NULL THEN 'user:' || user_id::TEXT
+					WHEN session_id IS NOT NULL THEN 'session:' || session_id
+				END AS actor_id,
+				event_type
+			FROM customer_activities
+			WHERE product_id IS NOT NULL
+			  AND created_at >= NOW() - INTERVAL '30 days'
+			  AND event_type IN ('PRODUCT_PURCHASED', 'PRODUCT_ADDED_TO_CART', 'PRODUCT_WISHLISTED', 'PRODUCT_VIEWED', 'PRODUCT_SEARCHED')
+		)
+		SELECT
+			product_id::text,
+			(
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_PURCHASED') * 5 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_ADDED_TO_CART') * 3 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_WISHLISTED') * 2 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_VIEWED') * 1 +
+				COUNT(DISTINCT actor_id) FILTER (WHERE event_type = 'PRODUCT_SEARCHED') * 1
+			)::float8 AS popularity_score
+		FROM recent_activities
+		GROUP BY product_id
+		ORDER BY popularity_score DESC, product_id ASC
+		LIMIT $1 OFFSET $2
+	`
+
+	rows, err := r.pool.Query(ctx, selectQuery, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var products []*dto.PopularProduct
+	for rows.Next() {
+		var item dto.PopularProduct
+		if err := rows.Scan(&item.ProductID, &item.PopularityScore); err != nil {
+			return nil, 0, err
+		}
+		products = append(products, &item)
+	}
+
+	return products, total, rows.Err()
 }

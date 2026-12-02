@@ -34,8 +34,31 @@ type CategoryPreference {
     score: Float!
 }
 
+type PurchasedProduct {
+    productId: ID!
+    lastPurchasedAt: String!
+    purchaseCount: Int!
+}
+
+type PurchasedProductList {
+    products: [PurchasedProduct!]!
+    total: Int!
+}
+
+type PopularProduct {
+    productId: ID!
+    popularityScore: Float!
+}
+
+type PopularProductList {
+    products: [PopularProduct!]!
+    total: Int!
+}
+
 extend type Query {
     customerActivities(sessionId: String, limit: Int, offset: Int): [CustomerActivity!]!
     recentlyViewedProducts(sessionId: String, limit: Int, offset: Int): RecentlyViewedProductList!
     categoryPreferences(sessionId: String, limit: Int, offset: Int): [CategoryPreference!]!
+    purchasedProducts(sessionId: String, limit: Int, offset: Int): PurchasedProductList!
+    popularProducts(limit: Int, offset: Int): PopularProductList!
 }
