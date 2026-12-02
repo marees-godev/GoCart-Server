@@ -28,7 +28,7 @@ type DeliveryService interface {
 	GetDeliveryByOrderID(ctx context.Context, orderID string) (*model.Delivery, error)
 	GetDeliveryByTrackingNumber(ctx context.Context, trackingNumber string) (*model.Delivery, error)
 	GetDeliveryByID(ctx context.Context, id string) (*model.Delivery, error)
-	ListDeliveries(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error)
+	ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error)
 	UpdateStatus(ctx context.Context, id string, targetStatus model.DeliveryStatus) (*model.Delivery, error)
 	ProcessStatusUpdate(ctx context.Context, req *dto.DeliveryStatusUpdateRequest) (*model.Delivery, error)
 	CancelDelivery(ctx context.Context, deliveryID, orderID, reason string) (*model.Delivery, error)
@@ -371,9 +371,23 @@ func (s *deliveryService) GetDeliveryByID(ctx context.Context, id string) (*mode
 	return delivery, err
 }
 
-func (s *deliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string) ([]*model.Delivery, int, error) {
+func (s *deliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error) {
+	var partners []string
+	if len(deliveryPartner) > 0 && strings.TrimSpace(deliveryPartner[0]) != "" {
+		pid := strings.TrimSpace(deliveryPartner[0])
+		partners = append(partners, pid)
+
+		if parsedID, parseErr := uuid.Parse(pid); parseErr == nil {
+			if profile, err := s.repo.GetPartnerProfile(ctx, parsedID); err == nil && profile != nil {
+				if name := strings.TrimSpace(profile.CompanyName); name != "" && name != pid {
+					partners = append(partners, name)
+				}
+			}
+		}
+	}
+	
 	s.logger.Info("Listing deliveries", slog.Int("limit", limit), slog.Int("offset", offset), slog.String("status", status))
-	return s.repo.List(ctx, limit, offset, status)
+	return s.repo.List(ctx, limit, offset, status, partners...)
 }
 
 func (s *deliveryService) UpdateStatus(ctx context.Context, id string, targetStatus model.DeliveryStatus) (*model.Delivery, error) {

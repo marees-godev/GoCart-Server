@@ -332,6 +332,11 @@ type Delivery struct {
 	UpdatedAt           *string        `json:"updatedAt,omitempty"`
 }
 
+type DeliveryList struct {
+	Deliveries []*Delivery `json:"deliveries"`
+	Total      int         `json:"total"`
+}
+
 type DeliveryPartnerActionResponse struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
