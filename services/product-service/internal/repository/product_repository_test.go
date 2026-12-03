@@ -573,3 +573,131 @@ func TestSearchProducts_ReturnsErrorOnRowsErr(t *testing.T) {
 		t.Fatalf("expected nil products and 0 total on error, got len=%d total=%d", len(products), total)
 	}
 }
+
+func TestSearchProductsWithFacets_BindArgs_And_BatchDetailLoading(t *testing.T) {
+	var imageQueries, variantQueries int
+	var capturedWhereArgs []int
+
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.queryRowFn = func(ctx context.Context, sql string, args ...any) pgx.Row {
+		if strings.Contains(sql, "SELECT COUNT(*)") || strings.Contains(sql, "rating_4_up") {
+			capturedWhereArgs = append(capturedWhereArgs, len(args))
+			for i := 1; i <= len(args)+1; i++ {
+				placeholder := "$" + string(rune('0'+i))
+				if i < 10 && strings.Contains(sql, placeholder) && i > len(args) {
+					t.Fatalf("missing bind arg for %s in query: %s", placeholder, sql)
+				}
+			}
+		}
+		if strings.Contains(sql, "SELECT COUNT(*)") {
+			if !strings.Contains(sql, "EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND pv.stock > 0") ||
+				!strings.Contains(sql, "jsonb_each_text(pv.attributes)") {
+				t.Fatalf("expected availability and attribute conditions in same variant EXISTS, got: %s", sql)
+			}
+			return &fakeRow{
+				scanFn: func(dest ...any) error {
+					*(dest[0].(*int32)) = 3
+					return nil
+				},
+			}
+		}
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				return nil
+			},
+		}
+	}
+
+	repo.queryFn = func(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+		switch {
+		case strings.Contains(sql, "SELECT id, store_id, category_id"):
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					scanMockProductRow("prod-1", "Phone 1"),
+					scanMockProductRow("prod-2", "Phone 2"),
+					scanMockProductRow("prod-3", "Phone 3"),
+				},
+			}, nil
+		case strings.Contains(sql, "SELECT id, product_id, url"):
+			imageQueries++
+			if !strings.Contains(sql, "WHERE product_id = ANY($1)") {
+				t.Fatalf("expected batch image query with ANY($1), got: %s", sql)
+			}
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "img-1"
+						*(dest[1].(*string)) = "prod-1"
+						*(dest[2].(*string)) = "https://example.com/1.png"
+						*(dest[3].(*string)) = "alt-1"
+						*(dest[4].(*bool)) = true
+						*(dest[5].(*int)) = 1
+						*(dest[6].(*time.Time)) = time.Now()
+						return nil
+					},
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "img-3"
+						*(dest[1].(*string)) = "prod-3"
+						*(dest[2].(*string)) = "https://example.com/3.png"
+						*(dest[3].(*string)) = "alt-3"
+						*(dest[4].(*bool)) = true
+						*(dest[5].(*int)) = 1
+						*(dest[6].(*time.Time)) = time.Now()
+						return nil
+					},
+				},
+			}, nil
+		case strings.Contains(sql, "SELECT id, product_id, sku"):
+			variantQueries++
+			if !strings.Contains(sql, "WHERE product_id = ANY($1)") {
+				t.Fatalf("expected batch variant query with ANY($1), got: %s", sql)
+			}
+			return &fakeRows{
+				rows: []func(dest ...any) error{
+					func(dest ...any) error {
+						*(dest[0].(*string)) = "var-2"
+						*(dest[1].(*string)) = "prod-2"
+						*(dest[2].(*string)) = "SKU-2"
+						*(dest[3].(*string)) = "Blue"
+						*(dest[4].(*float64)) = 199.0
+						*(dest[5].(*float64)) = 249.0
+						*(dest[6].(*int)) = 10
+						*(dest[7].(*[]byte)) = []byte(`{"Color":"Blue"}`)
+						*(dest[8].(*model.ProductStatus)) = model.ProductStatus("IN_STOCK")
+						*(dest[9].(*time.Time)) = time.Now()
+						*(dest[10].(*time.Time)) = time.Now()
+						*(dest[11].(**time.Time)) = nil
+						return nil
+					},
+				},
+			}, nil
+		default:
+			capturedWhereArgs = append(capturedWhereArgs, len(args))
+			return &fakeRows{}, nil
+		}
+	}
+
+	avail := dto.AvailabilityInStock
+	res, err := repo.SearchProductsWithFacets(context.Background(), dto.SearchProductsRequest{
+		Query:        "phone",
+		Availability: &avail,
+		Attributes: []dto.AttributeFilter{
+			{Key: "Color", Value: "Blue"},
+		},
+	}, []string{"cat-1"})
+	if err != nil {
+		t.Fatalf("SearchProductsWithFacets failed: %v", err)
+	}
+	if len(res.Products) != 3 {
+		t.Fatalf("expected 3 products, got %d", len(res.Products))
+	}
+	if imageQueries != 1 || variantQueries != 1 {
+		t.Fatalf("expected 1 batch image query and 1 batch variant query, got images=%d variants=%d", imageQueries, variantQueries)
+	}
+	if len(res.Products[0].Images) != 1 || len(res.Products[2].Images) != 1 || len(res.Products[1].Variants) != 1 {
+		t.Fatalf("unexpected grouped images/variants: p0=%+v p1=%+v p2=%+v", res.Products[0].Images, res.Products[1].Variants, res.Products[2].Images)
+	}
+	if len(capturedWhereArgs) < 2 || capturedWhereArgs[0] != 4 || capturedWhereArgs[1] != 4 {
+		t.Fatalf("expected identical 4 filterArgs (2 attr + 1 query + 1 catIDs) across count and facets, got %v", capturedWhereArgs)
+	}
+}

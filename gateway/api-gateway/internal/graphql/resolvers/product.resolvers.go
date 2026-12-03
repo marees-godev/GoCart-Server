@@ -351,44 +351,59 @@ func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product,
 }
 
 // Products is the resolver for the products field.
-func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string, brand *string, minPrice *float64, maxPrice *float64, minRating *float64, minDiscount *float64, availability *model.ProductAvailabilityFilter, isExchangeEligible *bool, attributes []*model.ProductAttributeFilterInput, sortBy *model.ProductSortBy, sortOrder *model.SortOrder) (*model.ProductList, error) {
+func (r *queryResolver) Products(ctx context.Context, filter *model.ProductFilterInput) (*model.ProductList, error) {
 	client, err := r.getProductClient()
 	if err != nil {
 		return nil, err
 	}
 
-	if search != nil && strings.TrimSpace(*search) != "" {
-		return r.SearchProducts(ctx, *search, limit, offset, categoryID, storeID, brand, minPrice, maxPrice, minRating, minDiscount, availability, status, isExchangeEligible, attributes, sortBy, sortOrder)
+	if filter == nil {
+		filter = &model.ProductFilterInput{}
 	}
 
-	filters, err := validateProductFilterInputs(brand, minPrice, maxPrice, minRating, minDiscount, availability, isExchangeEligible, attributes, sortBy, sortOrder)
+	if filter.Search != nil && strings.TrimSpace(*filter.Search) != "" {
+		return r.SearchProducts(ctx, *filter.Search, filter)
+	}
+
+	filters, err := validateProductFilterInputs(
+		filter.Brand,
+		filter.MinPrice,
+		filter.MaxPrice,
+		filter.MinRating,
+		filter.MinDiscount,
+		filter.Availability,
+		filter.IsExchangeEligible,
+		filter.Attributes,
+		filter.SortBy,
+		filter.SortOrder,
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	var l int32 = 50
-	if limit != nil && *limit > 0 {
-		l = int32(*limit)
+	if filter.Limit != nil && *filter.Limit > 0 {
+		l = int32(*filter.Limit)
 	}
 
 	var o int32 = 0
-	if offset != nil && *offset >= 0 {
-		o = int32(*offset)
+	if filter.Offset != nil && *filter.Offset >= 0 {
+		o = int32(*filter.Offset)
 	}
 
 	catID := ""
-	if categoryID != nil {
-		catID = *categoryID
+	if filter.CategoryID != nil {
+		catID = *filter.CategoryID
 	}
 
 	sID := ""
-	if storeID != nil {
-		sID = *storeID
+	if filter.StoreID != nil {
+		sID = *filter.StoreID
 	}
 
 	stStr := ""
-	if status != nil {
-		stStr = string(*status)
+	if filter.Status != nil {
+		stStr = string(*filter.Status)
 	}
 
 	req := &productpb.ListProductsRequest{
@@ -422,10 +437,14 @@ func (r *queryResolver) Products(ctx context.Context, limit *int, offset *int, c
 }
 
 // SearchProducts is the resolver for the searchProducts field.
-func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit *int, offset *int, categoryID *string, storeID *string, brand *string, minPrice *float64, maxPrice *float64, minRating *float64, minDiscount *float64, availability *model.ProductAvailabilityFilter, status *model.ProductStatus, isExchangeEligible *bool, attributes []*model.ProductAttributeFilterInput, sortBy *model.ProductSortBy, sortOrder *model.SortOrder) (*model.ProductList, error) {
+func (r *queryResolver) SearchProducts(ctx context.Context, query string, filter *model.ProductFilterInput) (*model.ProductList, error) {
 	client, err := r.getProductClient()
 	if err != nil {
 		return nil, err
+	}
+
+	if filter == nil {
+		filter = &model.ProductFilterInput{}
 	}
 
 	trimmed := strings.TrimSpace(query)
@@ -436,19 +455,30 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 		return nil, appErrors.BadRequest("search query cannot exceed 255 characters")
 	}
 
-	filters, err := validateProductFilterInputs(brand, minPrice, maxPrice, minRating, minDiscount, availability, isExchangeEligible, attributes, sortBy, sortOrder)
+	filters, err := validateProductFilterInputs(
+		filter.Brand,
+		filter.MinPrice,
+		filter.MaxPrice,
+		filter.MinRating,
+		filter.MinDiscount,
+		filter.Availability,
+		filter.IsExchangeEligible,
+		filter.Attributes,
+		filter.SortBy,
+		filter.SortOrder,
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	var l int32 = 50
-	if limit != nil && *limit > 0 {
-		l = int32(*limit)
+	if filter.Limit != nil && *filter.Limit > 0 {
+		l = int32(*filter.Limit)
 	}
 
 	var o int32 = 0
-	if offset != nil && *offset >= 0 {
-		o = int32(*offset)
+	if filter.Offset != nil && *filter.Offset >= 0 {
+		o = int32(*filter.Offset)
 	}
 
 	req := &productpb.SearchProductsRequest{
@@ -467,21 +497,21 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, limit 
 		SortOrder:          filters.sortOrder,
 	}
 
-	if categoryID != nil && *categoryID != "" {
-		req.CategoryId = categoryID
+	if filter.CategoryID != nil && *filter.CategoryID != "" {
+		req.CategoryId = filter.CategoryID
 	}
-	if storeID != nil && *storeID != "" {
-		req.StoreId = storeID
+	if filter.StoreID != nil && *filter.StoreID != "" {
+		req.StoreId = filter.StoreID
 	}
-	if status != nil {
-		if !status.IsValid() {
+	if filter.Status != nil {
+		if !filter.Status.IsValid() {
 			return nil, appErrors.BadRequest("invalid product status")
 		}
-		switch *status {
+		switch *filter.Status {
 		case model.ProductStatusDraft, model.ProductStatusPendingReview, model.ProductStatusUnpublished, model.ProductStatusSuspended, model.ProductStatusDeleted:
 			return nil, appErrors.BadRequest("search status filter cannot include non-public status")
 		}
-		st := string(*status)
+		st := string(*filter.Status)
 		req.Status = &st
 	}
 

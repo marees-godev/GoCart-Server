@@ -363,31 +363,42 @@ func (s *productService) resolveSearchCategoryIDs(ctx context.Context, query str
 		return matchingCategoryIDs
 	}
 
-	catResp, err := s.categoryClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{
-		Limit: 100,
-	})
-	if err != nil || catResp == nil {
-		return matchingCategoryIDs
-	}
-
+	const pageSize int32 = 100
+	var offset int32
 	queryLower := strings.ToLower(query)
 	words := strings.Fields(queryLower)
-	for _, cat := range catResp.Categories {
-		if cat == nil || !cat.IsActive {
-			continue
+
+	for {
+		catResp, err := s.categoryClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{
+			Limit:  pageSize,
+			Offset: offset,
+		})
+		if err != nil || catResp == nil || len(catResp.Categories) == 0 {
+			break
 		}
-		catNameLower := strings.ToLower(cat.Name)
-		matched := strings.Contains(catNameLower, queryLower) || strings.Contains(queryLower, catNameLower)
-		if !matched {
-			for _, w := range words {
-				if len(w) >= 3 && strings.Contains(catNameLower, w) {
-					matched = true
-					break
+
+		for _, cat := range catResp.Categories {
+			if cat == nil || !cat.IsActive {
+				continue
+			}
+			catNameLower := strings.ToLower(cat.Name)
+			matched := strings.Contains(catNameLower, queryLower) || strings.Contains(queryLower, catNameLower)
+			if !matched {
+				for _, w := range words {
+					if len(w) >= 3 && strings.Contains(catNameLower, w) {
+						matched = true
+						break
+					}
 				}
 			}
+			if matched && cat.Id != "" {
+				matchingCategoryIDs = append(matchingCategoryIDs, cat.Id)
+			}
 		}
-		if matched && cat.Id != "" {
-			matchingCategoryIDs = append(matchingCategoryIDs, cat.Id)
+
+		offset += int32(len(catResp.Categories))
+		if int32(len(catResp.Categories)) < pageSize || (catResp.Total > 0 && offset >= catResp.Total) {
+			break
 		}
 	}
 	return matchingCategoryIDs
