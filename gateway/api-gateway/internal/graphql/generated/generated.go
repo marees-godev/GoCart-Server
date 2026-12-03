@@ -866,7 +866,7 @@ type ComplexityRoot struct {
 		Product                       func(childComplexity int, id string) int
 		ProductRatings                func(childComplexity int, productID string, limit *int, offset *int) int
 		ProductReports                func(childComplexity int, productID *string, limit *int, offset *int, status *model.ProductReportStatus) int
-		Products                      func(childComplexity int, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string) int
+		Products                      func(childComplexity int, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string, brand *string, minPrice *float64, maxPrice *float64, minRating *float64, minDiscount *float64, availability *model.ProductAvailabilityFilter, isExchangeEligible *bool, attributes []*model.ProductAttributeFilterInput, sortBy *model.ProductSortBy, sortOrder *model.SortOrder) int
 		PurchasedProducts             func(childComplexity int, sessionID *string, limit *int, offset *int) int
 		PushSubscriptions             func(childComplexity int, activeOnly *bool) int
 		RecentlyViewedProducts        func(childComplexity int, sessionID *string, limit *int, offset *int) int
@@ -6097,7 +6097,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Query.Products(childComplexity, args["limit"].(*int), args["offset"].(*int), args["categoryId"].(*string), args["storeId"].(*string), args["status"].(*model.ProductStatus), args["search"].(*string)), true
+		return e.complexity.Query.Products(childComplexity, args["limit"].(*int), args["offset"].(*int), args["categoryId"].(*string), args["storeId"].(*string), args["status"].(*model.ProductStatus), args["search"].(*string), args["brand"].(*string), args["minPrice"].(*float64), args["maxPrice"].(*float64), args["minRating"].(*float64), args["minDiscount"].(*float64), args["availability"].(*model.ProductAvailabilityFilter), args["isExchangeEligible"].(*bool), args["attributes"].([]*model.ProductAttributeFilterInput), args["sortBy"].(*model.ProductSortBy), args["sortOrder"].(*model.SortOrder)), true
 
 	case "Query.purchasedProducts":
 		if e.complexity.Query.PurchasedProducts == nil {
@@ -12069,6 +12069,96 @@ func (ec *executionContext) field_Query_products_args(ctx context.Context, rawAr
 		}
 	}
 	args["search"] = arg5
+	var arg6 *string
+	if tmp, ok := rawArgs["brand"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("brand"))
+		arg6, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["brand"] = arg6
+	var arg7 *float64
+	if tmp, ok := rawArgs["minPrice"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("minPrice"))
+		arg7, err = ec.unmarshalOFloat2ᚖfloat64(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["minPrice"] = arg7
+	var arg8 *float64
+	if tmp, ok := rawArgs["maxPrice"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxPrice"))
+		arg8, err = ec.unmarshalOFloat2ᚖfloat64(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["maxPrice"] = arg8
+	var arg9 *float64
+	if tmp, ok := rawArgs["minRating"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("minRating"))
+		arg9, err = ec.unmarshalOFloat2ᚖfloat64(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["minRating"] = arg9
+	var arg10 *float64
+	if tmp, ok := rawArgs["minDiscount"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("minDiscount"))
+		arg10, err = ec.unmarshalOFloat2ᚖfloat64(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["minDiscount"] = arg10
+	var arg11 *model.ProductAvailabilityFilter
+	if tmp, ok := rawArgs["availability"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("availability"))
+		arg11, err = ec.unmarshalOProductAvailabilityFilter2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐProductAvailabilityFilter(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["availability"] = arg11
+	var arg12 *bool
+	if tmp, ok := rawArgs["isExchangeEligible"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isExchangeEligible"))
+		arg12, err = ec.unmarshalOBoolean2ᚖbool(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["isExchangeEligible"] = arg12
+	var arg13 []*model.ProductAttributeFilterInput
+	if tmp, ok := rawArgs["attributes"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("attributes"))
+		arg13, err = ec.unmarshalOProductAttributeFilterInput2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐProductAttributeFilterInputᚄ(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["attributes"] = arg13
+	var arg14 *model.ProductSortBy
+	if tmp, ok := rawArgs["sortBy"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sortBy"))
+		arg14, err = ec.unmarshalOProductSortBy2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐProductSortBy(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["sortBy"] = arg14
+	var arg15 *model.SortOrder
+	if tmp, ok := rawArgs["sortOrder"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sortOrder"))
+		arg15, err = ec.unmarshalOSortOrder2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSortOrder(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["sortOrder"] = arg15
 	return args, nil
 }
 
