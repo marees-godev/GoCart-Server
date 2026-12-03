@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,8 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/service"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type mockNotificationClient struct {
@@ -88,36 +91,326 @@ func (m *mockRepo) GetProductBySKU(ctx context.Context, storeID, sku string) (*m
 	return p, nil
 }
 
+type mockCommonFilterParams struct {
+	StoreID            string
+	CategoryID         string
+	Status             string
+	Brand              *string
+	MinPrice           *float64
+	MaxPrice           *float64
+	MinRating          *float64
+	MinDiscount        *float64
+	Availability       *string
+	IsExchangeEligible *bool
+	Attributes         []dto.AttributeFilter
+}
+
+func mockDiscountPercentage(p *model.Product) float64 {
+	if p.MRP <= 0 {
+		return 0
+	}
+	return ((p.MRP - p.Price) / p.MRP) * 100.0
+}
+
+func mockMatchesCommonFilters(p *model.Product, f mockCommonFilterParams) bool {
+	if f.StoreID != "" && p.StoreID != f.StoreID {
+		return false
+	}
+	if f.CategoryID != "" && p.CategoryID != f.CategoryID {
+		return false
+	}
+	if f.Status != "" && string(p.Status) != f.Status {
+		return false
+	}
+	if f.Brand != nil && strings.TrimSpace(*f.Brand) != "" {
+		if !strings.EqualFold(p.Brand, strings.TrimSpace(*f.Brand)) {
+			return false
+		}
+	}
+	if f.MinPrice != nil && p.Price < *f.MinPrice {
+		return false
+	}
+	if f.MaxPrice != nil && p.Price > *f.MaxPrice {
+		return false
+	}
+	if f.MinRating != nil && p.AvgRating < *f.MinRating {
+		return false
+	}
+	if f.MinDiscount != nil && mockDiscountPercentage(p) < *f.MinDiscount {
+		return false
+	}
+	if f.IsExchangeEligible != nil && p.IsExchangeEligible != *f.IsExchangeEligible {
+		return false
+	}
+	if !mockMatchesAvailability(p, f.Availability) {
+		return false
+	}
+	if !mockMatchesAttributes(p, f.Attributes, f.Availability) {
+		return false
+	}
+	return true
+}
+
+func mockComputeFacets(matched []*model.Product) *model.ProductSearchFacets {
+	facets := &model.ProductSearchFacets{
+		Categories: []model.CategoryFacetCount{},
+		Brands:     []model.BrandFacetCount{},
+		Attributes: []model.AttributeFacet{},
+	}
+	catCounts := map[string]int32{}
+	brandCounts := map[string]int32{}
+	attrCounts := map[string]map[string]int32{}
+	var r4, r3, r2, r1, d10, d20, d30, d50 int32
+
+	inStockStr := dto.AvailabilityInStock
+	oosStr := dto.AvailabilityOutOfStock
+	lowStr := dto.AvailabilityLowStock
+
+	for i, p := range matched {
+		catCounts[p.CategoryID]++
+		if b := strings.TrimSpace(p.Brand); b != "" {
+			brandCounts[b]++
+		}
+		if p.AvgRating >= 4.0 {
+			r4++
+		}
+		if p.AvgRating >= 3.0 {
+			r3++
+		}
+		if p.AvgRating >= 2.0 {
+			r2++
+		}
+		if p.AvgRating >= 1.0 {
+			r1++
+		}
+		disc := mockDiscountPercentage(p)
+		if disc >= 10.0 {
+			d10++
+		}
+		if disc >= 20.0 {
+			d20++
+		}
+		if disc >= 30.0 {
+			d30++
+		}
+		if disc >= 50.0 {
+			d50++
+		}
+		if p.IsExchangeEligible {
+			facets.ExchangeEligibleCount++
+		}
+		if i == 0 || p.Price < facets.PriceRange.MinPrice {
+			facets.PriceRange.MinPrice = p.Price
+		}
+		if i == 0 || p.Price > facets.PriceRange.MaxPrice {
+			facets.PriceRange.MaxPrice = p.Price
+		}
+		if mockMatchesAvailability(p, &inStockStr) {
+			facets.Availability.InStock++
+		}
+		if mockMatchesAvailability(p, &oosStr) {
+			facets.Availability.OutOfStock++
+		}
+		if mockMatchesAvailability(p, &lowStr) {
+			facets.Availability.LowStock++
+		}
+
+		seenForProduct := map[string]map[string]bool{}
+		for _, v := range p.Variants {
+			if v.DeletedAt != nil || v.AttributesJSON == "" {
+				continue
+			}
+			var parsed map[string]any
+			if err := json.Unmarshal([]byte(v.AttributesJSON), &parsed); err != nil {
+				continue
+			}
+			for k, val := range parsed {
+				valStr := fmt.Sprint(val)
+				if seenForProduct[k] == nil {
+					seenForProduct[k] = map[string]bool{}
+				}
+				if seenForProduct[k][valStr] {
+					continue
+				}
+				seenForProduct[k][valStr] = true
+				if attrCounts[k] == nil {
+					attrCounts[k] = map[string]int32{}
+				}
+				attrCounts[k][valStr]++
+			}
+		}
+	}
+
+	for cid, cnt := range catCounts {
+		facets.Categories = append(facets.Categories, model.CategoryFacetCount{CategoryID: cid, Count: cnt})
+	}
+	for b, cnt := range brandCounts {
+		facets.Brands = append(facets.Brands, model.BrandFacetCount{Brand: b, Count: cnt})
+	}
+	facets.Ratings = []model.RatingFacetCount{
+		{MinRating: 4, Label: "4★ & Up", Count: r4},
+		{MinRating: 3, Label: "3★ & Up", Count: r3},
+		{MinRating: 2, Label: "2★ & Up", Count: r2},
+		{MinRating: 1, Label: "1★ & Up", Count: r1},
+	}
+	facets.Discounts = []model.DiscountFacetCount{
+		{MinDiscount: 10, Label: "10% & Up", Count: d10},
+		{MinDiscount: 20, Label: "20% & Up", Count: d20},
+		{MinDiscount: 30, Label: "30% & Up", Count: d30},
+		{MinDiscount: 50, Label: "50% & Up", Count: d50},
+	}
+	for k, vals := range attrCounts {
+		af := model.AttributeFacet{Key: k}
+		for v, cnt := range vals {
+			af.Values = append(af.Values, model.AttributeValueFacetCount{Value: v, Count: cnt})
+		}
+		facets.Attributes = append(facets.Attributes, af)
+	}
+	return facets
+}
+
+type mockScoredProduct struct {
+	product *model.Product
+	score   float64
+}
+
+func mockSortProducts(scored []*mockScoredProduct, sortBy, sortOrder *string, defaultRelevance bool) {
+	dir := func(def string) string {
+		if sortOrder != nil && *sortOrder != "" {
+			return strings.ToUpper(*sortOrder)
+		}
+		return def
+	}
+	sb := ""
+	if sortBy != nil {
+		sb = strings.ToUpper(*sortBy)
+	}
+
+	sort.Slice(scored, func(i, j int) bool {
+		a, b := scored[i].product, scored[j].product
+		switch sb {
+		case dto.SortByPriceAsc:
+			if a.Price != b.Price {
+				return a.Price < b.Price
+			}
+		case dto.SortByPriceDesc:
+			if a.Price != b.Price {
+				return a.Price > b.Price
+			}
+		case dto.SortByPrice:
+			if a.Price != b.Price {
+				if dir(dto.SortOrderAsc) == dto.SortOrderAsc {
+					return a.Price < b.Price
+				}
+				return a.Price > b.Price
+			}
+		case dto.SortByRatingDesc:
+			if a.AvgRating != b.AvgRating {
+				return a.AvgRating > b.AvgRating
+			}
+		case dto.SortByRating:
+			if a.AvgRating != b.AvgRating {
+				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
+					return a.AvgRating > b.AvgRating
+				}
+				return a.AvgRating < b.AvgRating
+			}
+		case dto.SortByNewest:
+			if !a.CreatedAt.Equal(b.CreatedAt) {
+				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
+					return a.CreatedAt.After(b.CreatedAt)
+				}
+				return a.CreatedAt.Before(b.CreatedAt)
+			}
+		case dto.SortByBestselling:
+			if a.SalesCount != b.SalesCount {
+				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
+					return a.SalesCount > b.SalesCount
+				}
+				return a.SalesCount < b.SalesCount
+			}
+			if a.AvgRating != b.AvgRating {
+				return a.AvgRating > b.AvgRating
+			}
+		default:
+			if defaultRelevance && scored[i].score != scored[j].score {
+				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
+					return scored[i].score > scored[j].score
+				}
+				return scored[i].score < scored[j].score
+			}
+		}
+		return a.CreatedAt.After(b.CreatedAt)
+	})
+}
+
 func (m *mockRepo) ListProducts(ctx context.Context, filter dto.ListProductsRequest) ([]*model.Product, int32, error) {
-	res := []*model.Product{}
+	res, err := m.ListProductsWithFacets(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Products, res.Total, nil
+}
+
+func (m *mockRepo) ListProductsWithFacets(ctx context.Context, filter dto.ListProductsRequest) (*model.ProductListResult, error) {
+	var scored []*mockScoredProduct
+	var allMatched []*model.Product
 	for _, p := range m.products {
 		if p.Status == model.StatusDiscontinued || p.DeletedAt != nil {
 			continue
 		}
-		if filter.StoreID != "" && p.StoreID != filter.StoreID {
+		if !mockMatchesCommonFilters(p, mockCommonFilterParams{
+			StoreID:            filter.StoreID,
+			CategoryID:         filter.CategoryID,
+			Status:             filter.Status,
+			Brand:              filter.Brand,
+			MinPrice:           filter.MinPrice,
+			MaxPrice:           filter.MaxPrice,
+			MinRating:          filter.MinRating,
+			MinDiscount:        filter.MinDiscount,
+			Availability:       filter.Availability,
+			IsExchangeEligible: filter.IsExchangeEligible,
+			Attributes:         filter.Attributes,
+		}) {
 			continue
 		}
-		if filter.CategoryID != "" && p.CategoryID != filter.CategoryID {
-			continue
-		}
-		res = append(res, p)
+		allMatched = append(allMatched, p)
+		scored = append(scored, &mockScoredProduct{product: p})
 	}
-	return res, int32(len(res)), nil
+	mockSortProducts(scored, filter.SortBy, filter.SortOrder, false)
+	out := make([]*model.Product, 0, len(scored))
+	for _, s := range scored {
+		out = append(out, s.product)
+	}
+	return &model.ProductListResult{
+		Products: out,
+		Total:    int32(len(out)),
+		Facets:   mockComputeFacets(allMatched),
+	}, nil
 }
 
 func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error) {
-	type scoredProduct struct {
-		product *model.Product
-		score   float64
+	res, err := m.SearchProductsWithFacets(ctx, req, matchingCategoryIDs)
+	if err != nil {
+		return nil, 0, err
 	}
+	return res.Products, res.Total, nil
+}
 
+func (m *mockRepo) SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) (*model.ProductListResult, error) {
 	queryLower := strings.ToLower(strings.TrimSpace(req.Query))
 	catIDMap := make(map[string]bool)
 	for _, cid := range matchingCategoryIDs {
 		catIDMap[cid] = true
 	}
 
-	var scored []*scoredProduct
+	statusFilter := ""
+	if req.Status != nil {
+		statusFilter = *req.Status
+	}
+
+	var scored []*mockScoredProduct
+	var allMatched []*model.Product
 
 	for _, p := range m.products {
 		if p.DeletedAt != nil {
@@ -130,10 +423,19 @@ func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsReq
 			p.Status == model.StatusPendingReview {
 			continue
 		}
-		if req.StoreID != "" && p.StoreID != req.StoreID {
-			continue
-		}
-		if req.CategoryID != "" && p.CategoryID != req.CategoryID {
+		if !mockMatchesCommonFilters(p, mockCommonFilterParams{
+			StoreID:            req.StoreID,
+			CategoryID:         req.CategoryID,
+			Status:             statusFilter,
+			Brand:              req.Brand,
+			MinPrice:           req.MinPrice,
+			MaxPrice:           req.MaxPrice,
+			MinRating:          req.MinRating,
+			MinDiscount:        req.MinDiscount,
+			Availability:       req.Availability,
+			IsExchangeEligible: req.IsExchangeEligible,
+			Attributes:         req.Attributes,
+		}) {
 			continue
 		}
 
@@ -187,18 +489,15 @@ func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsReq
 
 		if matched {
 			score += p.AvgRating * 0.1
-			scored = append(scored, &scoredProduct{product: p, score: score})
+			allMatched = append(allMatched, p)
+			scored = append(scored, &mockScoredProduct{product: p, score: score})
 		}
 	}
 
-	sort.Slice(scored, func(i, j int) bool {
-		if scored[i].score != scored[j].score {
-			return scored[i].score > scored[j].score
-		}
-		return scored[i].product.CreatedAt.After(scored[j].product.CreatedAt)
-	})
+	mockSortProducts(scored, req.SortBy, req.SortOrder, true)
 
 	total := int32(len(scored))
+	facets := mockComputeFacets(allMatched)
 	limit := int(req.Limit)
 	if limit <= 0 {
 		limit = 50
@@ -208,7 +507,7 @@ func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsReq
 		offset = 0
 	}
 	if offset >= len(scored) {
-		return []*model.Product{}, total, nil
+		return &model.ProductListResult{Products: []*model.Product{}, Total: total, Facets: facets}, nil
 	}
 	end := offset + limit
 	if end > len(scored) {
@@ -220,7 +519,119 @@ func (m *mockRepo) SearchProducts(ctx context.Context, req dto.SearchProductsReq
 		res = append(res, sp.product)
 	}
 
-	return res, total, nil
+	return &model.ProductListResult{Products: res, Total: total, Facets: facets}, nil
+}
+
+func mockVariantIsAvailable(v model.ProductVariant, availability string) bool {
+	if v.DeletedAt != nil ||
+		v.Status == model.StatusOutOfStock ||
+		v.Status == model.StatusDiscontinued ||
+		v.Status == model.StatusUnpublished ||
+		v.Status == model.StatusSuspended ||
+		v.Status == model.StatusDeleted {
+		return false
+	}
+	switch availability {
+	case dto.AvailabilityInStock:
+		return v.Stock > 0
+	case dto.AvailabilityLowStock:
+		return v.Status == model.StatusLowStock || (v.Stock > 0 && v.Stock <= 5)
+	default:
+		return true
+	}
+}
+
+func mockMatchesAvailability(p *model.Product, availability *string) bool {
+	if availability == nil {
+		return true
+	}
+	var activeVariants []model.ProductVariant
+	for _, v := range p.Variants {
+		if v.DeletedAt == nil {
+			activeVariants = append(activeVariants, v)
+		}
+	}
+	switch *availability {
+	case dto.AvailabilityInStock:
+		if p.Status != model.StatusPublished && p.Status != model.StatusInStock && p.Status != model.StatusLowStock {
+			return false
+		}
+		if len(activeVariants) == 0 {
+			return true
+		}
+		for _, v := range activeVariants {
+			if mockVariantIsAvailable(v, dto.AvailabilityInStock) {
+				return true
+			}
+		}
+		return false
+	case dto.AvailabilityOutOfStock:
+		if p.Status == model.StatusOutOfStock || p.Status == model.StatusDiscontinued {
+			return true
+		}
+		if len(activeVariants) == 0 {
+			return false
+		}
+		for _, v := range activeVariants {
+			if mockVariantIsAvailable(v, dto.AvailabilityInStock) {
+				return false
+			}
+		}
+		return true
+	case dto.AvailabilityLowStock:
+		if p.Status != model.StatusPublished && p.Status != model.StatusInStock && p.Status != model.StatusLowStock {
+			return false
+		}
+		if p.Status == model.StatusLowStock {
+			return true
+		}
+		for _, v := range activeVariants {
+			if mockVariantIsAvailable(v, dto.AvailabilityLowStock) {
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
+}
+
+func mockMatchesAttributes(p *model.Product, attrs []dto.AttributeFilter, availability *string) bool {
+	if len(attrs) == 0 {
+		return true
+	}
+	for _, v := range p.Variants {
+		if v.DeletedAt != nil || v.AttributesJSON == "" {
+			continue
+		}
+		if availability != nil && (*availability == dto.AvailabilityInStock || *availability == dto.AvailabilityLowStock) {
+			if !mockVariantIsAvailable(v, *availability) {
+				continue
+			}
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(v.AttributesJSON), &parsed); err != nil {
+			continue
+		}
+		allMatched := true
+		for _, filter := range attrs {
+			matchedAttr := false
+			for k, val := range parsed {
+				if strings.EqualFold(k, filter.Key) && strings.EqualFold(fmt.Sprint(val), filter.Value) {
+					matchedAttr = true
+					break
+				}
+			}
+			if !matchedAttr {
+				allMatched = false
+				break
+			}
+		}
+		if allMatched {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *mockRepo) UpdateProduct(ctx context.Context, p *model.Product) error {
@@ -1780,4 +2191,617 @@ func TestProductService_SearchProducts(t *testing.T) {
 			t.Errorf("expected 0 products, got %d", total)
 		}
 	})
+}
+
+func TestProductService_SearchProducts_Filters(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepo()
+	storeID := "11111111-1111-1111-1111-111111111111"
+	catShoesID := "33333333-3333-3333-3333-333333333333"
+	catApparelID := "44444444-4444-4444-4444-444444444444"
+
+	catClient := &mockCategoryClient{
+		categories: map[string]*categorypb.Category{
+			catShoesID:   {Id: catShoesID, Name: "Running Shoes", IsActive: true},
+			catApparelID: {Id: catApparelID, Name: "Running Apparel", IsActive: true},
+		},
+	}
+	svc := service.NewProductService(repo, nil, catClient, nil)
+	now := time.Now()
+
+	pNikeInStock := &model.Product{
+		ID:          "p-nike-in",
+		StoreID:     storeID,
+		CategoryID:  catShoesID,
+		SKU:         "NIKE-RUN-01",
+		Name:        "Nike Running Shoes Pro",
+		Brand:       "Nike",
+		Description: "Lightweight running shoes",
+		Price:       150.00,
+		Status:      model.StatusPublished,
+		AvgRating:   4.8,
+		CreatedAt:   now.Add(-10 * time.Minute),
+		Variants: []model.ProductVariant{
+			{ID: "v-1", Stock: 12, Status: model.StatusInStock, AttributesJSON: `{"color":"Black","size":"10"}`},
+			{ID: "v-2", Stock: 0, Status: model.StatusOutOfStock, AttributesJSON: `{"color":"White","size":"10"}`},
+		},
+	}
+	pNikeLowStock := &model.Product{
+		ID:          "p-nike-low",
+		StoreID:     storeID,
+		CategoryID:  catShoesID,
+		SKU:         "NIKE-RUN-02",
+		Name:        "Nike Running Shoes Lite",
+		Brand:       "Nike",
+		Description: "Breathable running shoes",
+		Price:       90.00,
+		Status:      model.StatusPublished,
+		AvgRating:   4.4,
+		CreatedAt:   now.Add(-9 * time.Minute),
+		Variants: []model.ProductVariant{
+			{ID: "v-3", Stock: 3, Status: model.StatusLowStock, AttributesJSON: `{"color":"Blue","size":"9"}`},
+		},
+	}
+	pAdidasOOS := &model.Product{
+		ID:          "p-adidas-oos",
+		StoreID:     storeID,
+		CategoryID:  catShoesID,
+		SKU:         "ADIDAS-RUN-01",
+		Name:        "Adidas Running Shoes Boost",
+		Brand:       "Adidas",
+		Description: "Cushioned running shoes",
+		Price:       180.00,
+		Status:      model.StatusOutOfStock,
+		AvgRating:   4.7,
+		CreatedAt:   now.Add(-8 * time.Minute),
+		Variants: []model.ProductVariant{
+			{ID: "v-4", Stock: 0, Status: model.StatusOutOfStock, AttributesJSON: `{"color":"Black","size":"10"}`},
+		},
+	}
+	pNikeJacket := &model.Product{
+		ID:          "p-nike-jacket",
+		StoreID:     storeID,
+		CategoryID:  catApparelID,
+		SKU:         "NIKE-JKT-01",
+		Name:        "Nike Running Jacket",
+		Brand:       "Nike",
+		Description: "Windproof running layer",
+		Price:       120.00,
+		Status:      model.StatusPublished,
+		AvgRating:   4.5,
+		CreatedAt:   now.Add(-7 * time.Minute),
+		Variants: []model.ProductVariant{
+			{ID: "v-5", Stock: 8, Status: model.StatusInStock, AttributesJSON: `{"color":"Black","size":"M"}`},
+		},
+	}
+	pUnpublished := &model.Product{
+		ID:          "p-unpub",
+		StoreID:     storeID,
+		CategoryID:  catShoesID,
+		SKU:         "NIKE-UNPUB",
+		Name:        "Nike Running Prototype",
+		Brand:       "Nike",
+		Description: "Unpublished running shoes",
+		Price:       150.00,
+		Status:      model.StatusUnpublished,
+		CreatedAt:   now.Add(-6 * time.Minute),
+		Variants: []model.ProductVariant{
+			{ID: "v-6", Stock: 20, Status: model.StatusInStock, AttributesJSON: `{"color":"Black","size":"10"}`},
+		},
+	}
+
+	for _, p := range []*model.Product{pNikeInStock, pNikeLowStock, pAdidasOOS, pNikeJacket, pUnpublished} {
+		repo.products[p.ID] = p
+	}
+
+	t.Run("Filter by Brand case-insensitively", func(t *testing.T) {
+		brand := "nike"
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query: "running",
+			Brand: &brand,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 3 {
+			t.Fatalf("expected 3 visible Nike products, got %d", total)
+		}
+		for _, p := range prods {
+			if p.Brand != "Nike" || p.Status == model.StatusUnpublished {
+				t.Errorf("unexpected product returned: %+v", p)
+			}
+		}
+	})
+
+	t.Run("Filter by Category", func(t *testing.T) {
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:      "running",
+			CategoryID: catApparelID,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 1 || prods[0].ID != pNikeJacket.ID {
+			t.Fatalf("expected only p-nike-jacket, got %+v", prods)
+		}
+	})
+
+	t.Run("Filter by Price Range (minPrice and maxPrice)", func(t *testing.T) {
+		minP, maxP := 100.0, 160.0
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:    "running",
+			MinPrice: &minP,
+			MaxPrice: &maxP,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 2 {
+			t.Fatalf("expected 2 products in [100,160], got %d", total)
+		}
+		for _, p := range prods {
+			if p.Price < 100.0 || p.Price > 160.0 {
+				t.Errorf("product price %.2f out of range", p.Price)
+			}
+		}
+	})
+
+	t.Run("Filter by Availability (IN_STOCK, OUT_OF_STOCK, LOW_STOCK)", func(t *testing.T) {
+		inStock := dto.AvailabilityInStock
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			Availability: &inStock,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 3 {
+			t.Fatalf("expected 3 in-stock products (excluding unpublished & OOS), got %d", total)
+		}
+		for _, p := range prods {
+			if p.ID == pAdidasOOS.ID || p.ID == pUnpublished.ID {
+				t.Errorf("unexpected non-available product: %s", p.ID)
+			}
+		}
+
+		oos := dto.AvailabilityOutOfStock
+		oosProds, oosTotal, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			Availability: &oos,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if oosTotal != 1 || oosProds[0].ID != pAdidasOOS.ID {
+			t.Fatalf("expected only p-adidas-oos for OUT_OF_STOCK, got %+v", oosProds)
+		}
+
+		low := dto.AvailabilityLowStock
+		lowProds, lowTotal, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			Availability: &low,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if lowTotal != 1 || lowProds[0].ID != pNikeLowStock.ID {
+			t.Fatalf("expected only p-nike-low for LOW_STOCK, got %+v", lowProds)
+		}
+	})
+
+	t.Run("Filter by Product Attributes", func(t *testing.T) {
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query: "running",
+			Attributes: []dto.AttributeFilter{
+				{Key: "color", Value: "black"},
+				{Key: "size", Value: "10"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// Matches pNikeInStock and pAdidasOOS; excludes pUnpublished (visibility rule) and pNikeJacket (size M)
+		if total != 2 {
+			t.Fatalf("expected 2 visible products matching black+size 10, got %d (%+v)", total, prods)
+		}
+	})
+
+	t.Run("Combine all filters simultaneously", func(t *testing.T) {
+		brand := "Nike"
+		minP := 100.0
+		maxP := 200.0
+		inStock := dto.AvailabilityInStock
+		prods, total, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			CategoryID:   catShoesID,
+			Brand:        &brand,
+			MinPrice:     &minP,
+			MaxPrice:     &maxP,
+			Availability: &inStock,
+			Attributes: []dto.AttributeFilter{
+				{Key: "color", Value: "Black"},
+				{Key: "size", Value: "10"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 1 || prods[0].ID != pNikeInStock.ID {
+			t.Fatalf("expected only p-nike-in when combining all filters, got %+v", prods)
+		}
+
+		// White size 10 on pNikeInStock has stock 0, so combining with IN_STOCK must exclude it
+		noneProds, noneTotal, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			CategoryID:   catShoesID,
+			Brand:        &brand,
+			Availability: &inStock,
+			Attributes: []dto.AttributeFilter{
+				{Key: "color", Value: "White"},
+				{Key: "size", Value: "10"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if noneTotal != 0 || len(noneProds) != 0 {
+			t.Fatalf("expected 0 results when matching variant is out of stock, got %d", noneTotal)
+		}
+	})
+
+	t.Run("Invalid filter values rejected at service layer", func(t *testing.T) {
+		minP, maxP := 300.0, 100.0
+		if _, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:    "running",
+			MinPrice: &minP,
+			MaxPrice: &maxP,
+		}); err == nil {
+			t.Fatal("expected validation error when minPrice > maxPrice")
+		}
+
+		badAvail := "INVALID_STATE"
+		if _, _, err := svc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:        "running",
+			Availability: &badAvail,
+		}); err == nil {
+			t.Fatal("expected validation error for invalid availability filter")
+		}
+	})
+
+	t.Run("Service visibility rules exclude inactive categories and unapproved stores", func(t *testing.T) {
+		inactiveCatID := "55555555-5555-5555-5555-555555555555"
+		unapprovedStoreID := "66666666-6666-6666-6666-666666666666"
+		missingCatID := "77777777-7777-7777-7777-777777777777"
+
+		repo.products["p-inactive-cat"] = &model.Product{
+			ID:         "p-inactive-cat",
+			StoreID:    storeID,
+			CategoryID: inactiveCatID,
+			Name:       "Nike Hidden Category Shoe",
+			Brand:      "Nike",
+			Price:      110,
+			Status:     model.StatusPublished,
+		}
+		repo.products["p-unapproved-store"] = &model.Product{
+			ID:         "p-unapproved-store",
+			StoreID:    unapprovedStoreID,
+			CategoryID: catShoesID,
+			Name:       "Nike Pending Store Shoe",
+			Brand:      "Nike",
+			Price:      110,
+			Status:     model.StatusPublished,
+		}
+
+		visCatClient := &mockCategoryClientWithStatus{
+			categories: map[string]*categorypb.Category{
+				catShoesID:    {Id: catShoesID, Name: "Running Shoes", IsActive: true},
+				inactiveCatID: {Id: inactiveCatID, Name: "Archived Shoes", IsActive: false},
+			},
+		}
+		visStoreClient := &mockStoreClient{
+			stores: map[string]*storepb.Store{
+				storeID:           {Id: storeID, Name: "Approved Store", ApprovalStatus: "APPROVED"},
+				unapprovedStoreID: {Id: unapprovedStoreID, Name: "Pending Store", ApprovalStatus: "PENDING_APPROVAL"},
+			},
+		}
+		visSvc := service.NewProductService(repo, visStoreClient, visCatClient, nil)
+
+		prods, total, err := visSvc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:      "Nike",
+			CategoryID: inactiveCatID,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error for inactive category: %v", err)
+		}
+		if total != 0 || len(prods) != 0 {
+			t.Fatalf("expected 0 results for inactive category, got %d", total)
+		}
+
+		prods, total, err = visSvc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:   "Nike",
+			StoreID: unapprovedStoreID,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error for unapproved store: %v", err)
+		}
+		if total != 0 || len(prods) != 0 {
+			t.Fatalf("expected 0 results for unapproved store, got %d", total)
+		}
+
+		if _, _, err := visSvc.SearchProducts(ctx, dto.SearchProductsRequest{
+			Query:      "Nike",
+			CategoryID: missingCatID,
+		}); err == nil {
+			t.Fatal("expected error for non-existent category_id")
+		}
+	})
+}
+
+type mockCategoryClientWithStatus struct {
+	categories map[string]*categorypb.Category
+}
+
+func (m *mockCategoryClientWithStatus) GetCategory(ctx context.Context, in *categorypb.GetCategoryRequest, opts ...grpc.CallOption) (*categorypb.GetCategoryResponse, error) {
+	cat, ok := m.categories[in.Id]
+	if !ok {
+		return nil, status.Error(codes.NotFound, "category not found")
+	}
+	return &categorypb.GetCategoryResponse{Category: cat}, nil
+}
+
+func (m *mockCategoryClientWithStatus) ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error) {
+	cats := make([]*categorypb.Category, 0, len(m.categories))
+	for _, c := range m.categories {
+		cats = append(cats, c)
+	}
+	return &categorypb.ListCategoriesResponse{Categories: cats, Total: int32(len(cats))}, nil
+}
+
+func TestProductService_SearchAndList_RatingDiscountExchangeSortAndFacets(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepo()
+	storeID := "11111111-1111-1111-1111-111111111111"
+	catElecID := "22222222-2222-2222-2222-222222222222"
+	catAccID := "33333333-3333-3333-3333-333333333333"
+
+	svc := service.NewProductService(repo, nil, nil, nil)
+	now := time.Now()
+
+	p1 := &model.Product{
+		ID:                 "p-1",
+		StoreID:            storeID,
+		CategoryID:         catElecID,
+		Name:               "Galaxy Ultra Phone",
+		Brand:              "Samsung",
+		Price:              800.0,
+		MRP:                1000.0, // 20% discount
+		AvgRating:          4.8,
+		SalesCount:         150,
+		Status:             model.StatusPublished,
+		IsExchangeEligible: true,
+		CreatedAt:          now.Add(-3 * time.Hour),
+		Variants: []model.ProductVariant{
+			{ID: "v-1", Stock: 10, Status: model.StatusInStock, AttributesJSON: `{"RAM":"12GB","Storage":"256GB"}`},
+		},
+	}
+	p2 := &model.Product{
+		ID:                 "p-2",
+		StoreID:            storeID,
+		CategoryID:         catElecID,
+		Name:               "Pixel Value Phone",
+		Brand:              "Google",
+		Price:              350.0,
+		MRP:                700.0, // 50% discount
+		AvgRating:          4.2,
+		SalesCount:         300,
+		Status:             model.StatusInStock,
+		IsExchangeEligible: false,
+		CreatedAt:          now.Add(-1 * time.Hour),
+		Variants: []model.ProductVariant{
+			{ID: "v-2", Stock: 4, Status: model.StatusLowStock, AttributesJSON: `{"RAM":"8GB","Storage":"128GB"}`},
+		},
+	}
+	p3 := &model.Product{
+		ID:                 "p-3",
+		StoreID:            storeID,
+		CategoryID:         catAccID,
+		Name:               "Budget Phone Case",
+		Brand:              "Generic",
+		Price:              95.0,
+		MRP:                100.0, // 5% discount
+		AvgRating:          3.2,
+		SalesCount:         50,
+		Status:             model.StatusOutOfStock,
+		IsExchangeEligible: false,
+		CreatedAt:          now.Add(-2 * time.Hour),
+		Variants: []model.ProductVariant{
+			{ID: "v-3", Stock: 0, Status: model.StatusOutOfStock, AttributesJSON: `{"Color":"Black"}`},
+		},
+	}
+	for _, p := range []*model.Product{p1, p2, p3} {
+		repo.products[p.ID] = p
+	}
+
+	t.Run("Filter by minRating", func(t *testing.T) {
+		minR := 4.0
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", MinRating: &minR})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Total != 2 {
+			t.Fatalf("expected 2 products with avgRating >= 4.0, got %d", res.Total)
+		}
+	})
+
+	t.Run("Filter by minDiscount", func(t *testing.T) {
+		minD := 30.0
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", MinDiscount: &minD})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Total != 1 || res.Products[0].ID != p2.ID {
+			t.Fatalf("expected only p-2 (50%% discount), got %+v", res.Products)
+		}
+	})
+
+	t.Run("Filter by isExchangeEligible", func(t *testing.T) {
+		ex := true
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", IsExchangeEligible: &ex})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Total != 1 || res.Products[0].ID != p1.ID {
+			t.Fatalf("expected only exchange-eligible p-1, got %+v", res.Products)
+		}
+	})
+
+	t.Run("Filter searchProducts by public Status", func(t *testing.T) {
+		st := "IN_STOCK"
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", Status: &st})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Total != 1 || res.Products[0].ID != p2.ID {
+			t.Fatalf("expected only IN_STOCK product p-2, got %+v", res.Products)
+		}
+	})
+
+	t.Run("Sorting modes on SearchProducts and ListProducts", func(t *testing.T) {
+		priceAsc := dto.SortByPriceAsc
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", SortBy: &priceAsc})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Products[0].ID != p3.ID || res.Products[2].ID != p1.ID {
+			t.Errorf("expected PRICE_ASC order p-3..p-1, got %s..%s", res.Products[0].ID, res.Products[2].ID)
+		}
+
+		priceDesc := dto.SortByPriceDesc
+		resDesc, err := svc.ListProductsWithFacets(ctx, dto.ListProductsRequest{SortBy: &priceDesc})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resDesc.Products[0].ID != p1.ID || resDesc.Products[2].ID != p3.ID {
+			t.Errorf("expected ListProducts PRICE_DESC order p-1..p-3, got %s..%s", resDesc.Products[0].ID, resDesc.Products[2].ID)
+		}
+
+		ratingDesc := dto.SortByRatingDesc
+		resRating, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", SortBy: &ratingDesc})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resRating.Products[0].ID != p1.ID {
+			t.Errorf("expected RATING_DESC top product p-1, got %s", resRating.Products[0].ID)
+		}
+
+		newest := dto.SortByNewest
+		resNewest, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", SortBy: &newest})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resNewest.Products[0].ID != p2.ID {
+			t.Errorf("expected NEWEST top product p-2, got %s", resNewest.Products[0].ID)
+		}
+
+		bestselling := dto.SortByBestselling
+		resBest, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", SortBy: &bestselling})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resBest.Products[0].ID != p2.ID {
+			t.Errorf("expected BESTSELLING top product p-2, got %s", resBest.Products[0].ID)
+		}
+	})
+
+	t.Run("Facet counts returned accurately", func(t *testing.T) {
+		res, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Facets == nil {
+			t.Fatal("expected facets to be populated")
+		}
+		if len(res.Facets.Categories) != 2 || len(res.Facets.Brands) != 3 {
+			t.Errorf("unexpected category/brand facets: cats=%d brands=%d", len(res.Facets.Categories), len(res.Facets.Brands))
+		}
+		if res.Facets.ExchangeEligibleCount != 1 {
+			t.Errorf("expected exchangeEligibleCount=1, got %d", res.Facets.ExchangeEligibleCount)
+		}
+		if res.Facets.PriceRange.MinPrice != 95.0 || res.Facets.PriceRange.MaxPrice != 800.0 {
+			t.Errorf("expected priceRange 95..800, got %+v", res.Facets.PriceRange)
+		}
+		if res.Facets.Availability.InStock != 2 || res.Facets.Availability.OutOfStock != 1 || res.Facets.Availability.LowStock != 1 {
+			t.Errorf("unexpected availability facet counts: %+v", res.Facets.Availability)
+		}
+		if len(res.Facets.Ratings) == 0 || res.Facets.Ratings[0].Label != "4★ & Up" || res.Facets.Ratings[0].Count != 2 {
+			t.Errorf("unexpected 4-star rating facet: %+v", res.Facets.Ratings)
+		}
+		if len(res.Facets.Discounts) < 2 || res.Facets.Discounts[1].MinDiscount != 20 || res.Facets.Discounts[1].Count != 2 {
+			t.Errorf("unexpected discount facets: %+v", res.Facets.Discounts)
+		}
+		if len(res.Facets.Attributes) < 2 {
+			t.Errorf("expected variant attribute facets, got %+v", res.Facets.Attributes)
+		}
+	})
+}
+
+type paginatedCategoryClient struct {
+	pages  [][]*categorypb.Category
+	total  int32
+	calls  int
+}
+
+func (p *paginatedCategoryClient) GetCategory(ctx context.Context, in *categorypb.GetCategoryRequest, opts ...grpc.CallOption) (*categorypb.GetCategoryResponse, error) {
+	return &categorypb.GetCategoryResponse{}, nil
+}
+
+func (p *paginatedCategoryClient) ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error) {
+	p.calls++
+	idx := int(in.Offset / 100)
+	if idx >= len(p.pages) {
+		return &categorypb.ListCategoriesResponse{Total: p.total}, nil
+	}
+	return &categorypb.ListCategoriesResponse{
+		Categories: p.pages[idx],
+		Total:      p.total,
+	}, nil
+}
+
+func TestProductService_SearchProducts_PaginatesCategoriesBeyond100(t *testing.T) {
+	page1 := make([]*categorypb.Category, 100)
+	for i := 0; i < 100; i++ {
+		page1[i] = &categorypb.Category{Id: fmt.Sprintf("cat-%d", i), Name: fmt.Sprintf("Other-%d", i), IsActive: true}
+	}
+	page2 := []*categorypb.Category{
+		{Id: "cat-101", Name: "Books", IsActive: true},
+		{Id: "cat-target", Name: "Smartphones", IsActive: true},
+	}
+
+	catClient := &paginatedCategoryClient{
+		pages: [][]*categorypb.Category{page1, page2},
+		total: 102,
+	}
+
+	repo := newMockRepo()
+	_ = repo.CreateProduct(context.Background(), &model.Product{
+		ID:         "prod-cat-target",
+		StoreID:    "11111111-1111-1111-1111-111111111111",
+		CategoryID: "cat-target",
+		Name:       "Alpha Device",
+		Status:     "PUBLISHED",
+		Price:      199.0,
+		MRP:        249.0,
+	})
+
+	svc := service.NewProductService(repo, nil, catClient, nil)
+	prods, _, err := svc.SearchProducts(context.Background(), dto.SearchProductsRequest{Query: "smartphones"})
+	if err != nil {
+		t.Fatalf("SearchProducts failed: %v", err)
+	}
+	if catClient.calls != 2 {
+		t.Fatalf("expected 2 paginated ListCategories calls, got %d", catClient.calls)
+	}
+	if len(prods) != 1 || prods[0].CategoryID != "cat-target" {
+		t.Fatalf("expected product with CategoryID cat-target matched via page 2 category, got %+v", prods)
+	}
 }

@@ -51,9 +51,64 @@ type Product {
   deletedAt: String
 }
 
+type CategoryFacetCount {
+  categoryId: String!
+  count: Int!
+}
+
+type BrandFacetCount {
+  brand: String!
+  count: Int!
+}
+
+type RatingFacetCount {
+  minRating: Int!
+  label: String!
+  count: Int!
+}
+
+type DiscountFacetCount {
+  minDiscount: Int!
+  label: String!
+  count: Int!
+}
+
+type AvailabilityFacetCounts {
+  inStock: Int!
+  outOfStock: Int!
+  lowStock: Int!
+}
+
+type PriceRangeFacet {
+  minPrice: Float!
+  maxPrice: Float!
+}
+
+type AttributeValueFacetCount {
+  value: String!
+  count: Int!
+}
+
+type AttributeFacet {
+  key: String!
+  values: [AttributeValueFacetCount!]!
+}
+
+type ProductSearchFacets {
+  categories: [CategoryFacetCount!]!
+  brands: [BrandFacetCount!]!
+  ratings: [RatingFacetCount!]!
+  discounts: [DiscountFacetCount!]!
+  availability: AvailabilityFacetCounts!
+  exchangeEligibleCount: Int!
+  priceRange: PriceRangeFacet!
+  attributes: [AttributeFacet!]!
+}
+
 type ProductList {
   products: [Product!]!
   total: Int!
+  facets: ProductSearchFacets
 }
 
 type DeleteProductResponse {
@@ -168,10 +223,56 @@ input ReportProductInput {
   description: String
 }
 
+enum ProductAvailabilityFilter {
+  IN_STOCK
+  OUT_OF_STOCK
+  LOW_STOCK
+}
+
+enum ProductSortBy {
+  RELEVANCE
+  PRICE
+  PRICE_ASC
+  PRICE_DESC
+  RATING
+  RATING_DESC
+  NEWEST
+  BESTSELLING
+}
+
+enum SortOrder {
+  ASC
+  DESC
+}
+
+input ProductAttributeFilterInput {
+  key: String!
+  value: String!
+}
+
+input ProductFilterInput {
+  limit: Int
+  offset: Int
+  categoryId: String
+  storeId: String
+  status: ProductStatus
+  search: String
+  brand: String
+  minPrice: Float
+  maxPrice: Float
+  minRating: Float
+  minDiscount: Float
+  availability: ProductAvailabilityFilter
+  isExchangeEligible: Boolean
+  attributes: [ProductAttributeFilterInput!]
+  sortBy: ProductSortBy
+  sortOrder: SortOrder
+}
+
 extend type Query {
   product(id: ID!): Product
-  products(limit: Int, offset: Int, categoryId: String, storeId: String, status: ProductStatus, search: String): ProductList!
-  searchProducts(query: String!, limit: Int, offset: Int, categoryId: String, storeId: String): ProductList!
+  products(filter: ProductFilterInput): ProductList!
+  searchProducts(query: String!, filter: ProductFilterInput): ProductList!
   productReports(productId: ID, limit: Int, offset: Int, status: ProductReportStatus): ProductReportList! @auth(requires: [ADMIN, MERCHANT])
 }
 

@@ -24,7 +24,9 @@ type ProductRepository interface {
 	GetProductByID(ctx context.Context, id string) (*model.Product, error)
 	GetProductBySKU(ctx context.Context, storeID, sku string) (*model.Product, error)
 	ListProducts(ctx context.Context, filter dto.ListProductsRequest) ([]*model.Product, int32, error)
+	ListProductsWithFacets(ctx context.Context, filter dto.ListProductsRequest) (*model.ProductListResult, error)
 	SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error)
+	SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) (*model.ProductListResult, error)
 	UpdateProduct(ctx context.Context, p *model.Product) error
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
@@ -40,6 +42,8 @@ type pgProductRepository struct {
 	outboxStore *outbox.Store
 	logger      *slog.Logger
 	beginTx     func(ctx context.Context) (pgx.Tx, error)
+	queryFn     func(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	queryRowFn  func(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 func NewProductRepository(pool *pgxpool.Pool, log ...*slog.Logger) ProductRepository {
@@ -66,6 +70,20 @@ func (r *pgProductRepository) startTx(ctx context.Context) (pgx.Tx, error) {
 		return r.beginTx(ctx)
 	}
 	return r.pool.Begin(ctx)
+}
+
+func (r *pgProductRepository) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if r.queryFn != nil {
+		return r.queryFn(ctx, sql, args...)
+	}
+	return r.pool.Query(ctx, sql, args...)
+}
+
+func (r *pgProductRepository) queryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if r.queryRowFn != nil {
+		return r.queryRowFn(ctx, sql, args...)
+	}
+	return r.pool.QueryRow(ctx, sql, args...)
 }
 
 func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Product) error {
@@ -262,36 +280,466 @@ func (r *pgProductRepository) GetProductBySKU(ctx context.Context, storeID, sku 
 	return &p, nil
 }
 
+type commonFilterArgs struct {
+	StoreID            string
+	CategoryID         string
+	Status             string
+	Brand              *string
+	MinPrice           *float64
+	MaxPrice           *float64
+	MinRating          *float64
+	MinDiscount        *float64
+	Availability       *string
+	IsExchangeEligible *bool
+	Attributes         []dto.AttributeFilter
+}
+
+func appendCommonProductFilters(whereClauses []string, args []any, argPos int, f commonFilterArgs) ([]string, []any, int) {
+	if f.StoreID != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("store_id = $%d", argPos))
+		args = append(args, f.StoreID)
+		argPos++
+	}
+
+	if f.CategoryID != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("category_id = $%d", argPos))
+		args = append(args, f.CategoryID)
+		argPos++
+	}
+
+	if f.Status != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("status = $%d", argPos))
+		args = append(args, f.Status)
+		argPos++
+	}
+
+	if f.Brand != nil && strings.TrimSpace(*f.Brand) != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("LOWER(brand) = LOWER($%d)", argPos))
+		args = append(args, strings.TrimSpace(*f.Brand))
+		argPos++
+	}
+
+	if f.MinPrice != nil {
+		whereClauses = append(whereClauses, fmt.Sprintf("price >= $%d", argPos))
+		args = append(args, *f.MinPrice)
+		argPos++
+	}
+
+	if f.MaxPrice != nil {
+		whereClauses = append(whereClauses, fmt.Sprintf("price <= $%d", argPos))
+		args = append(args, *f.MaxPrice)
+		argPos++
+	}
+
+	if f.MinRating != nil {
+		whereClauses = append(whereClauses, fmt.Sprintf("avg_rating >= $%d", argPos))
+		args = append(args, *f.MinRating)
+		argPos++
+	}
+
+	if f.MinDiscount != nil {
+		whereClauses = append(whereClauses, fmt.Sprintf("CASE WHEN mrp > 0 THEN ((mrp - price) / mrp) * 100.0 ELSE 0 END >= $%d", argPos))
+		args = append(args, *f.MinDiscount)
+		argPos++
+	}
+
+	if f.IsExchangeEligible != nil {
+		whereClauses = append(whereClauses, fmt.Sprintf("COALESCE(is_exchange_eligible, FALSE) = $%d", argPos))
+		args = append(args, *f.IsExchangeEligible)
+		argPos++
+	}
+
+	if f.Availability != nil {
+		switch *f.Availability {
+		case dto.AvailabilityInStock:
+			whereClauses = append(whereClauses, "status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK')")
+			whereClauses = append(whereClauses, `(
+				EXISTS (
+					SELECT 1 FROM product_variants pv
+					WHERE pv.product_id = products.id
+						AND pv.deleted_at IS NULL
+						AND pv.stock > 0
+						AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED')
+				)
+				OR NOT EXISTS (
+					SELECT 1 FROM product_variants pv
+					WHERE pv.product_id = products.id AND pv.deleted_at IS NULL
+				)
+			)`)
+		case dto.AvailabilityOutOfStock:
+			whereClauses = append(whereClauses, `(
+				status IN ('OUT_OF_STOCK', 'DISCONTINUED')
+				OR (
+					EXISTS (
+						SELECT 1 FROM product_variants pv
+						WHERE pv.product_id = products.id AND pv.deleted_at IS NULL
+					)
+					AND NOT EXISTS (
+						SELECT 1 FROM product_variants pv
+						WHERE pv.product_id = products.id
+							AND pv.deleted_at IS NULL
+							AND pv.stock > 0
+							AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED')
+					)
+				)
+			)`)
+		case dto.AvailabilityLowStock:
+			whereClauses = append(whereClauses, "status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK')")
+			whereClauses = append(whereClauses, `(
+				status = 'LOW_STOCK'
+				OR EXISTS (
+					SELECT 1 FROM product_variants pv
+					WHERE pv.product_id = products.id
+						AND pv.deleted_at IS NULL
+						AND (pv.status = 'LOW_STOCK' OR (pv.stock > 0 AND pv.stock <= 5))
+						AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED')
+				)
+			)`)
+		}
+	}
+
+	if len(f.Attributes) > 0 {
+		variantConds := []string{
+			"pv.product_id = products.id",
+			"pv.deleted_at IS NULL",
+		}
+		if f.Availability != nil {
+			switch *f.Availability {
+			case dto.AvailabilityInStock:
+				variantConds = append(variantConds, "pv.stock > 0", "pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED')")
+			case dto.AvailabilityLowStock:
+				variantConds = append(variantConds, "(pv.status = 'LOW_STOCK' OR (pv.stock > 0 AND pv.stock <= 5))", "pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED')")
+			}
+		}
+		for _, attr := range f.Attributes {
+			keyPos := argPos
+			valPos := argPos + 1
+			args = append(args, attr.Key, attr.Value)
+			argPos += 2
+			variantConds = append(variantConds, fmt.Sprintf(
+				"EXISTS (SELECT 1 FROM jsonb_each_text(pv.attributes) kv WHERE LOWER(kv.key) = LOWER($%d) AND LOWER(kv.value) = LOWER($%d))",
+				keyPos, valPos,
+			))
+		}
+		whereClauses = append(whereClauses, fmt.Sprintf("EXISTS (SELECT 1 FROM product_variants pv WHERE %s)", strings.Join(variantConds, " AND ")))
+	}
+
+	return whereClauses, args, argPos
+}
+
+func buildProductOrderByClause(sortBy, sortOrder *string, relevanceExpr string) string {
+	dirFor := func(defaultDir string) string {
+		if sortOrder != nil {
+			so := strings.ToUpper(strings.TrimSpace(*sortOrder))
+			if so == dto.SortOrderAsc || so == dto.SortOrderDesc {
+				return so
+			}
+		}
+		return defaultDir
+	}
+
+	sb := ""
+	if sortBy != nil {
+		sb = strings.ToUpper(strings.TrimSpace(*sortBy))
+	}
+
+	switch sb {
+	case dto.SortByPriceAsc:
+		return "price ASC, created_at DESC"
+	case dto.SortByPriceDesc:
+		return "price DESC, created_at DESC"
+	case dto.SortByPrice:
+		return fmt.Sprintf("price %s, created_at DESC", dirFor(dto.SortOrderAsc))
+	case dto.SortByRatingDesc:
+		return "avg_rating DESC, created_at DESC"
+	case dto.SortByRating:
+		return fmt.Sprintf("avg_rating %s, created_at DESC", dirFor(dto.SortOrderDesc))
+	case dto.SortByNewest:
+		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
+	case dto.SortByBestselling:
+		return fmt.Sprintf("sales_count %s, avg_rating DESC, created_at DESC", dirFor(dto.SortOrderDesc))
+	case dto.SortByRelevance, "":
+		if relevanceExpr != "" {
+			return fmt.Sprintf("(%s) %s, created_at DESC", relevanceExpr, dirFor(dto.SortOrderDesc))
+		}
+		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
+	default:
+		if relevanceExpr != "" {
+			return fmt.Sprintf("(%s) DESC, created_at DESC", relevanceExpr)
+		}
+		return "created_at DESC"
+	}
+}
+
+func (r *pgProductRepository) scanProductsWithDetails(ctx context.Context, rows pgx.Rows, scanErrMsg, iterErrMsg string) ([]*model.Product, error) {
+	products := []*model.Product{}
+	for rows.Next() {
+		var p model.Product
+		err := rows.Scan(
+			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
+			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
+		)
+		if err != nil {
+			return nil, appErrors.Internal(err, scanErrMsg)
+		}
+		products = append(products, &p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, appErrors.Internal(err, iterErrMsg)
+	}
+	if len(products) == 0 {
+		return products, nil
+	}
+
+	productIDs := make([]string, len(products))
+	productMap := make(map[string]*model.Product, len(products))
+	for i, p := range products {
+		productIDs[i] = p.ID
+		productMap[p.ID] = p
+	}
+
+	imgRows, err := r.query(ctx, `
+		SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
+		FROM product_images
+		WHERE product_id = ANY($1)
+		ORDER BY product_id ASC, display_order ASC
+	`, productIDs)
+	if err == nil {
+		for imgRows.Next() {
+			var img model.ProductImage
+			if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
+				if p, ok := productMap[img.ProductID]; ok {
+					p.Images = append(p.Images, img)
+				}
+			}
+		}
+		if err := imgRows.Err(); err != nil {
+			imgRows.Close()
+			return nil, appErrors.Internal(err, "failed to iterate product image rows")
+		}
+		imgRows.Close()
+	}
+
+	vRows, err := r.query(ctx, `
+		SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
+		FROM product_variants
+		WHERE product_id = ANY($1) AND deleted_at IS NULL
+		ORDER BY product_id ASC, created_at ASC
+	`, productIDs)
+	if err == nil {
+		for vRows.Next() {
+			var v model.ProductVariant
+			var attrBytes []byte
+			if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
+				v.AttributesJSON = string(attrBytes)
+				if p, ok := productMap[v.ProductID]; ok {
+					p.Variants = append(p.Variants, v)
+				}
+			}
+		}
+		if err := vRows.Err(); err != nil {
+			vRows.Close()
+			return nil, appErrors.Internal(err, "failed to iterate product variant rows")
+		}
+		vRows.Close()
+	}
+
+	return products, nil
+}
+
+func (r *pgProductRepository) computeProductFacets(ctx context.Context, whereStmt string, filterArgs []any) (*model.ProductSearchFacets, error) {
+	facets := &model.ProductSearchFacets{
+		Categories: []model.CategoryFacetCount{},
+		Brands:     []model.BrandFacetCount{},
+		Attributes: []model.AttributeFacet{},
+	}
+
+	var r4, r3, r2, r1 int32
+	var d10, d20, d30, d50 int32
+	summaryQuery := fmt.Sprintf(`
+		SELECT
+			COUNT(*) FILTER (WHERE avg_rating >= 4.0) AS rating_4_up,
+			COUNT(*) FILTER (WHERE avg_rating >= 3.0) AS rating_3_up,
+			COUNT(*) FILTER (WHERE avg_rating >= 2.0) AS rating_2_up,
+			COUNT(*) FILTER (WHERE avg_rating >= 1.0) AS rating_1_up,
+			COUNT(*) FILTER (WHERE mrp > 0 AND ((mrp - price) / mrp) * 100.0 >= 10.0) AS disc_10_up,
+			COUNT(*) FILTER (WHERE mrp > 0 AND ((mrp - price) / mrp) * 100.0 >= 20.0) AS disc_20_up,
+			COUNT(*) FILTER (WHERE mrp > 0 AND ((mrp - price) / mrp) * 100.0 >= 30.0) AS disc_30_up,
+			COUNT(*) FILTER (WHERE mrp > 0 AND ((mrp - price) / mrp) * 100.0 >= 50.0) AS disc_50_up,
+			COUNT(*) FILTER (WHERE COALESCE(is_exchange_eligible, FALSE) = TRUE) AS exchange_eligible_count,
+			COALESCE(MIN(price), 0.0) AS min_price,
+			COALESCE(MAX(price), 0.0) AS max_price,
+			COUNT(*) FILTER (WHERE status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK') AND (
+				EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND pv.stock > 0 AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED'))
+				OR NOT EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL)
+			)) AS in_stock_count,
+			COUNT(*) FILTER (WHERE status IN ('OUT_OF_STOCK', 'DISCONTINUED') OR (
+				EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL)
+				AND NOT EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND pv.stock > 0 AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED'))
+			)) AS out_of_stock_count,
+			COUNT(*) FILTER (WHERE status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK') AND (
+				status = 'LOW_STOCK'
+				OR EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND (pv.status = 'LOW_STOCK' OR (pv.stock > 0 AND pv.stock <= 5)) AND pv.status NOT IN ('OUT_OF_STOCK', 'DISCONTINUED', 'UNPUBLISHED', 'SUSPENDED', 'DELETED'))
+			)) AS low_stock_count
+		FROM products
+		WHERE %s
+	`, whereStmt)
+
+	if err := r.queryRow(ctx, summaryQuery, filterArgs...).Scan(
+		&r4, &r3, &r2, &r1,
+		&d10, &d20, &d30, &d50,
+		&facets.ExchangeEligibleCount,
+		&facets.PriceRange.MinPrice,
+		&facets.PriceRange.MaxPrice,
+		&facets.Availability.InStock,
+		&facets.Availability.OutOfStock,
+		&facets.Availability.LowStock,
+	); err != nil {
+		return nil, appErrors.Internal(err, "failed to compute summary facets")
+	}
+
+	facets.Ratings = []model.RatingFacetCount{
+		{MinRating: 4, Label: "4★ & Up", Count: r4},
+		{MinRating: 3, Label: "3★ & Up", Count: r3},
+		{MinRating: 2, Label: "2★ & Up", Count: r2},
+		{MinRating: 1, Label: "1★ & Up", Count: r1},
+	}
+	facets.Discounts = []model.DiscountFacetCount{
+		{MinDiscount: 10, Label: "10% & Up", Count: d10},
+		{MinDiscount: 20, Label: "20% & Up", Count: d20},
+		{MinDiscount: 30, Label: "30% & Up", Count: d30},
+		{MinDiscount: 50, Label: "50% & Up", Count: d50},
+	}
+
+	catQuery := fmt.Sprintf(`
+		SELECT category_id, COUNT(*)
+		FROM products
+		WHERE %s
+		GROUP BY category_id
+		ORDER BY COUNT(*) DESC, category_id ASC
+	`, whereStmt)
+	catRows, err := r.query(ctx, catQuery, filterArgs...)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to compute category facets")
+	}
+	defer catRows.Close()
+	for catRows.Next() {
+		var item model.CategoryFacetCount
+		if err := catRows.Scan(&item.CategoryID, &item.Count); err != nil {
+			return nil, appErrors.Internal(err, "failed to scan category facet row")
+		}
+		facets.Categories = append(facets.Categories, item)
+	}
+	if err := catRows.Err(); err != nil {
+		return nil, appErrors.Internal(err, "failed to iterate category facet rows")
+	}
+
+	brandQuery := fmt.Sprintf(`
+		SELECT TRIM(brand), COUNT(*)
+		FROM products
+		WHERE %s AND TRIM(COALESCE(brand, '')) <> ''
+		GROUP BY TRIM(brand)
+		ORDER BY COUNT(*) DESC, TRIM(brand) ASC
+	`, whereStmt)
+	brandRows, err := r.query(ctx, brandQuery, filterArgs...)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to compute brand facets")
+	}
+	defer brandRows.Close()
+	for brandRows.Next() {
+		var item model.BrandFacetCount
+		if err := brandRows.Scan(&item.Brand, &item.Count); err != nil {
+			return nil, appErrors.Internal(err, "failed to scan brand facet row")
+		}
+		facets.Brands = append(facets.Brands, item)
+	}
+	if err := brandRows.Err(); err != nil {
+		return nil, appErrors.Internal(err, "failed to iterate brand facet rows")
+	}
+
+	attrQuery := fmt.Sprintf(`
+		SELECT kv.key, kv.value, COUNT(DISTINCT pv_attr.product_id)
+		FROM product_variants pv_attr
+		CROSS JOIN LATERAL jsonb_each_text(pv_attr.attributes) kv
+		WHERE pv_attr.deleted_at IS NULL
+			AND pv_attr.product_id IN (SELECT id FROM products WHERE %s)
+			AND TRIM(kv.key) <> ''
+			AND TRIM(kv.value) <> ''
+		GROUP BY kv.key, kv.value
+		ORDER BY kv.key ASC, COUNT(DISTINCT pv_attr.product_id) DESC, kv.value ASC
+	`, whereStmt)
+	attrRows, err := r.query(ctx, attrQuery, filterArgs...)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to compute attribute facets")
+	}
+	defer attrRows.Close()
+
+	attrMap := make(map[string]*model.AttributeFacet)
+	var attrKeys []string
+	for attrRows.Next() {
+		var k, v string
+		var cnt int32
+		if err := attrRows.Scan(&k, &v, &cnt); err != nil {
+			return nil, appErrors.Internal(err, "failed to scan attribute facet row")
+		}
+		af, exists := attrMap[k]
+		if !exists {
+			af = &model.AttributeFacet{Key: k, Values: []model.AttributeValueFacetCount{}}
+			attrMap[k] = af
+			attrKeys = append(attrKeys, k)
+		}
+		af.Values = append(af.Values, model.AttributeValueFacetCount{Value: v, Count: cnt})
+	}
+	if err := attrRows.Err(); err != nil {
+		return nil, appErrors.Internal(err, "failed to iterate attribute facet rows")
+	}
+	for _, k := range attrKeys {
+		facets.Attributes = append(facets.Attributes, *attrMap[k])
+	}
+
+	return facets, nil
+}
+
 func (r *pgProductRepository) ListProducts(ctx context.Context, filter dto.ListProductsRequest) ([]*model.Product, int32, error) {
+	res, err := r.listProductsInternal(ctx, filter, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Products, res.Total, nil
+}
+
+func (r *pgProductRepository) ListProductsWithFacets(ctx context.Context, filter dto.ListProductsRequest) (*model.ProductListResult, error) {
+	return r.listProductsInternal(ctx, filter, true)
+}
+
+func (r *pgProductRepository) listProductsInternal(ctx context.Context, filter dto.ListProductsRequest, includeFacets bool) (*model.ProductListResult, error) {
 	whereClauses := []string{"deleted_at IS NULL"}
-	args := []interface{}{}
+	args := []any{}
 	argPos := 1
 
-	if filter.StoreID != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("store_id = $%d", argPos))
-		args = append(args, filter.StoreID)
-		argPos++
-	}
-
-	if filter.CategoryID != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("category_id = $%d", argPos))
-		args = append(args, filter.CategoryID)
-		argPos++
-	}
-
-	if filter.Status != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("status = $%d", argPos))
-		args = append(args, filter.Status)
-		argPos++
-	}
+	whereClauses, args, argPos = appendCommonProductFilters(whereClauses, args, argPos, commonFilterArgs{
+		StoreID:            filter.StoreID,
+		CategoryID:         filter.CategoryID,
+		Status:             filter.Status,
+		Brand:              filter.Brand,
+		MinPrice:           filter.MinPrice,
+		MaxPrice:           filter.MaxPrice,
+		MinRating:          filter.MinRating,
+		MinDiscount:        filter.MinDiscount,
+		Availability:       filter.Availability,
+		IsExchangeEligible: filter.IsExchangeEligible,
+		Attributes:         filter.Attributes,
+	})
 
 	whereStmt := strings.Join(whereClauses, " AND ")
+	filterArgs := append([]any(nil), args...)
 
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM products WHERE %s", whereStmt)
 	var total int32
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err := r.queryRow(ctx, countQuery, filterArgs...).Scan(&total)
 	if err != nil {
-		return nil, 0, appErrors.Internal(err, "failed to count products")
+		return nil, appErrors.Internal(err, "failed to count products")
 	}
 
 	limit := filter.Limit
@@ -303,94 +751,82 @@ func (r *pgProductRepository) ListProducts(ctx context.Context, filter dto.ListP
 		offset = 0
 	}
 
+	orderByClause := buildProductOrderByClause(filter.SortBy, filter.SortOrder, "")
+
 	listQuery := fmt.Sprintf(`
 		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
 		FROM products
 		WHERE %s
-		ORDER BY created_at DESC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereStmt, argPos, argPos+1)
+	`, whereStmt, orderByClause, argPos, argPos+1)
 
 	args = append(args, limit, offset)
 
-	rows, err := r.pool.Query(ctx, listQuery, args...)
+	rows, err := r.query(ctx, listQuery, args...)
 	if err != nil {
-		return nil, 0, appErrors.Internal(err, "failed to list products")
+		return nil, appErrors.Internal(err, "failed to list products")
 	}
 	defer rows.Close()
 
-	products := []*model.Product{}
-	for rows.Next() {
-		var p model.Product
-		err := rows.Scan(
-			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
-			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
-		)
+	products, err := r.scanProductsWithDetails(ctx, rows, "failed to scan product row", "failed to iterate product rows")
+	if err != nil {
+		return nil, err
+	}
+
+	var facets *model.ProductSearchFacets
+	if includeFacets {
+		facets, err = r.computeProductFacets(ctx, whereStmt, filterArgs)
 		if err != nil {
-			return nil, 0, appErrors.Internal(err, "failed to scan product row")
-		}
-		products = append(products, &p)
-	}
-
-	// Batch load images & variants for listed products
-	for _, p := range products {
-		imgRows, err := r.pool.Query(ctx, `
-			SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
-			FROM product_images
-			WHERE product_id = $1
-			ORDER BY display_order ASC
-		`, p.ID)
-		if err == nil {
-			for imgRows.Next() {
-				var img model.ProductImage
-				if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
-					p.Images = append(p.Images, img)
-				}
-			}
-			imgRows.Close()
-		}
-
-		vRows, err := r.pool.Query(ctx, `
-			SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
-			FROM product_variants
-			WHERE product_id = $1 AND deleted_at IS NULL
-		`, p.ID)
-		if err == nil {
-			for vRows.Next() {
-				var v model.ProductVariant
-				var attrBytes []byte
-				if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
-					v.AttributesJSON = string(attrBytes)
-					p.Variants = append(p.Variants, v)
-				}
-			}
-			vRows.Close()
+			return nil, err
 		}
 	}
 
-	return products, total, nil
+	return &model.ProductListResult{
+		Products: products,
+		Total:    total,
+		Facets:   facets,
+	}, nil
 }
 
 func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error) {
+	res, err := r.searchProductsInternal(ctx, req, matchingCategoryIDs, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Products, res.Total, nil
+}
+
+func (r *pgProductRepository) SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) (*model.ProductListResult, error) {
+	return r.searchProductsInternal(ctx, req, matchingCategoryIDs, true)
+}
+
+func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string, includeFacets bool) (*model.ProductListResult, error) {
 	whereClauses := []string{
 		"deleted_at IS NULL",
 		"status NOT IN ('UNPUBLISHED', 'SUSPENDED', 'DELETED', 'DRAFT', 'PENDING_REVIEW')",
 	}
-	args := []interface{}{}
+	args := []any{}
 	argPos := 1
 
-	if req.StoreID != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("store_id = $%d", argPos))
-		args = append(args, req.StoreID)
-		argPos++
+	statusFilter := ""
+	if req.Status != nil {
+		statusFilter = *req.Status
 	}
 
-	if req.CategoryID != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("category_id = $%d", argPos))
-		args = append(args, req.CategoryID)
-		argPos++
-	}
+	whereClauses, args, argPos = appendCommonProductFilters(whereClauses, args, argPos, commonFilterArgs{
+		StoreID:            req.StoreID,
+		CategoryID:         req.CategoryID,
+		Status:             statusFilter,
+		Brand:              req.Brand,
+		MinPrice:           req.MinPrice,
+		MaxPrice:           req.MaxPrice,
+		MinRating:          req.MinRating,
+		MinDiscount:        req.MinDiscount,
+		Availability:       req.Availability,
+		IsExchangeEligible: req.IsExchangeEligible,
+		Attributes:         req.Attributes,
+	})
 
 	trimmedQuery := strings.TrimSpace(req.Query)
 	queryArgPos := argPos
@@ -415,12 +851,13 @@ func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.Search
 
 	whereClauses = append(whereClauses, "("+strings.Join(searchConds, " OR ")+")")
 	whereStmt := strings.Join(whereClauses, " AND ")
+	filterArgs := append([]any(nil), args...)
 
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM products WHERE %s", whereStmt)
 	var total int32
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err := r.queryRow(ctx, countQuery, filterArgs...).Scan(&total)
 	if err != nil {
-		return nil, 0, appErrors.Internal(err, "failed to count search products")
+		return nil, appErrors.Internal(err, "failed to count search products")
 	}
 
 	limit := req.Limit
@@ -437,11 +874,7 @@ func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.Search
 		categoryBonusClause = fmt.Sprintf("CASE WHEN category_id = ANY($%d) THEN 15.0 ELSE 0.0 END", catArgPos)
 	}
 
-	searchQuery := fmt.Sprintf(`
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
-		FROM products
-		WHERE %s
-		ORDER BY (
+	relevanceExpr := fmt.Sprintf(`
 			CASE 
 				WHEN LOWER(name) = LOWER($%d) THEN 100.0
 				WHEN LOWER(name) LIKE LOWER($%d) || '%%' THEN 60.0
@@ -465,71 +898,44 @@ func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.Search
 			%s
 			+
 			coalesce(avg_rating, 0.0) * 0.1
-		) DESC, created_at DESC
+	`, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, categoryBonusClause)
+
+	orderByClause := buildProductOrderByClause(req.SortBy, req.SortOrder, relevanceExpr)
+
+	searchQuery := fmt.Sprintf(`
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		FROM products
+		WHERE %s
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereStmt, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, categoryBonusClause, argPos, argPos+1)
+	`, whereStmt, orderByClause, argPos, argPos+1)
 
 	args = append(args, limit, offset)
 
-	rows, err := r.pool.Query(ctx, searchQuery, args...)
+	rows, err := r.query(ctx, searchQuery, args...)
 	if err != nil {
-		return nil, 0, appErrors.Internal(err, "failed to search products")
+		return nil, appErrors.Internal(err, "failed to search products")
 	}
 	defer rows.Close()
 
-	products := []*model.Product{}
-	for rows.Next() {
-		var p model.Product
-		err := rows.Scan(
-			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
-			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
-		)
-		if rows.Err() != nil {
-			return nil, 0, appErrors.Internal(rows.Err(), "failed to scan search product row")
-		} else if err != nil {
-			return nil, 0, appErrors.Internal(err, "failed to scan search product row")
-		}
-		products = append(products, &p)
+	products, err := r.scanProductsWithDetails(ctx, rows, "failed to scan search product row", "failed to iterate search product rows")
+	if err != nil {
+		return nil, err
 	}
 
-	for _, p := range products {
-		imgRows, err := r.pool.Query(ctx, `
-			SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
-			FROM product_images
-			WHERE product_id = $1
-			ORDER BY display_order ASC
-		`, p.ID)
-		if err == nil {
-			for imgRows.Next() {
-				var img model.ProductImage
-				if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
-					p.Images = append(p.Images, img)
-				}
-			}
-			imgRows.Close()
-		}
-
-		vRows, err := r.pool.Query(ctx, `
-			SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
-			FROM product_variants
-			WHERE product_id = $1 AND deleted_at IS NULL
-			ORDER BY created_at ASC
-		`, p.ID)
-		if err == nil {
-			for vRows.Next() {
-				var v model.ProductVariant
-				var attrBytes []byte
-				if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
-					v.AttributesJSON = string(attrBytes)
-					p.Variants = append(p.Variants, v)
-				}
-			}
-			vRows.Close()
+	var facets *model.ProductSearchFacets
+	if includeFacets {
+		facets, err = r.computeProductFacets(ctx, whereStmt, filterArgs)
+		if err != nil {
+			return nil, err
 		}
 	}
 
-	return products, total, nil
+	return &model.ProductListResult{
+		Products: products,
+		Total:    total,
+		Facets:   facets,
+	}, nil
 }
 
 func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Product) error {
