@@ -2,7 +2,7 @@ package resolvers
 
 import (
 	"context"
-	"strings"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -43,6 +43,7 @@ func (m *mockDeliveryForOrderTest) CancelDelivery(ctx context.Context, in *deliv
 type mockUserForOrderTest struct {
 	userpb.UserServiceClient
 	addr *userpb.Address
+	user *userpb.User
 }
 
 func (m *mockUserForOrderTest) GetUserAddress(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error) {
@@ -50,6 +51,13 @@ func (m *mockUserForOrderTest) GetUserAddress(ctx context.Context, in *userpb.Ge
 		return &userpb.GetUserAddressResponse{Address: m.addr}, nil
 	}
 	return nil, appErrors.NotFound("address not found")
+}
+
+func (m *mockUserForOrderTest) GetUser(ctx context.Context, in *userpb.GetUserRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserResponse, error) {
+	if m.user != nil {
+		return &userpb.GetUserResponse{User: m.user}, nil
+	}
+	return nil, appErrors.NotFound("user not found")
 }
 
 type mockOrderServiceClient struct {
@@ -126,6 +134,7 @@ func TestOrderResolvers_CreateOrder_And_Checkout(t *testing.T) {
 
 	cartID := "cart-999"
 	addr := "123 Market St, San Francisco, CA"
+	contact := "+14155550100"
 	disc := 5.0
 
 	mockClient := &mockOrderServiceClient{
@@ -154,10 +163,10 @@ func TestOrderResolvers_CreateOrder_And_Checkout(t *testing.T) {
 	mutResolver := &mutationResolver{r}
 
 	input := model.CreateOrderInput{
-		DeliveryPartnerID: "del-partner-default",
-		CartID:            &cartID,
-		ShippingAddress:   &addr,
-		DiscountAmount:    &disc,
+		CartID:          &cartID,
+		ShippingAddress: &addr,
+		ContactNumber:   &contact,
+		DiscountAmount:  &disc,
 	}
 
 	// 1. Test createOrder mutation
@@ -207,6 +216,7 @@ func TestOrderResolvers_CreateOrder_CalculatesShippingFeeWithAddressAndPartner(t
 			City:        "Madurai",
 			State:       "Tamil Nadu",
 			PostalCode:  "625001",
+			PhoneNumber: "+919876543210",
 		},
 	}
 
@@ -219,10 +229,8 @@ func TestOrderResolvers_CreateOrder_CalculatesShippingFeeWithAddressAndPartner(t
 	mutResolver := &mutationResolver{r}
 
 	addrID := "addr-mdu"
-	partnerID := "del-partner-1"
 	// Client submits WITHOUT shippingFee in input
 	input := model.CreateOrderInput{
-		DeliveryPartnerID: partnerID,
 		ShippingAddressID: &addrID,
 	}
 
@@ -234,12 +242,9 @@ func TestOrderResolvers_CreateOrder_CalculatesShippingFeeWithAddressAndPartner(t
 		t.Fatal("expected non-nil order")
 	}
 
-	// Verify DeliveryClient was called with resolved address and partner
+	// Verify DeliveryClient was called with resolved address
 	if mockDelivery.lastReq == nil {
 		t.Fatal("expected deliveryClient.CalculateShippingFee to have been called")
-	}
-	if mockDelivery.lastReq.PartnerId != "del-partner-1" {
-		t.Errorf("expected partner id del-partner-1, got %s", mockDelivery.lastReq.PartnerId)
 	}
 	if mockDelivery.lastReq.DestinationCity != "Madurai" {
 		t.Errorf("expected destination city Madurai, got %s", mockDelivery.lastReq.DestinationCity)
@@ -251,29 +256,6 @@ func TestOrderResolvers_CreateOrder_CalculatesShippingFeeWithAddressAndPartner(t
 	}
 	if mockOrder.lastCreateReq.ShippingFee != 40.0 {
 		t.Errorf("expected CreateOrder to be called with shippingFee 40.0, got %f", mockOrder.lastCreateReq.ShippingFee)
-	}
-}
-
-func TestOrderResolvers_CreateOrder_MissingDeliveryPartnerID_Fails(t *testing.T) {
-	userID := "usr-123"
-	ctx := auth.WithUser(context.Background(), &auth.UserContext{
-		UserID: userID,
-		Role:   auth.RoleCustomer,
-	})
-	mockClient := &mockOrderServiceClient{}
-	r := setupTestOrderResolver(mockClient)
-	mutResolver := &mutationResolver{r}
-
-	input := model.CreateOrderInput{
-		DeliveryPartnerID: "   ",
-	}
-
-	_, err := mutResolver.CreateOrder(ctx, input)
-	if err == nil {
-		t.Fatal("expected error when deliveryPartnerId is empty, got nil")
-	}
-	if !strings.Contains(err.Error(), "deliveryPartnerId is required") {
-		t.Errorf("expected 'deliveryPartnerId is required' error, got %v", err)
 	}
 }
 
@@ -502,9 +484,7 @@ func TestOrderResolvers_SendNotificationOnCreateCancelUpdate(t *testing.T) {
 	mut := &mutationResolver{r}
 
 	// 1. CreateOrder
-	input := model.CreateOrderInput{
-		DeliveryPartnerID: "partner-1",
-	}
+	input := model.CreateOrderInput{}
 	ord, err := mut.CreateOrder(ctx, input)
 	if err != nil {
 		t.Fatalf("CreateOrder failed: %v", err)
@@ -755,5 +735,87 @@ func TestEnrichOrderPaymentStatus_ReconcilesWithPaymentService(t *testing.T) {
 
 	if ord.PaymentStatus == nil || *ord.PaymentStatus != "PAID" {
 		t.Errorf("expected payment status to be enriched to PAID from payment-service, got %v", ord.PaymentStatus)
+	}
+}
+
+func TestOrderResolvers_CreateOrder_MissingContactNumber_Fails(t *testing.T) {
+	userID := "user-123"
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: userID,
+		Role:   auth.RoleCustomer,
+	})
+
+	r := setupTestOrderResolver(&mockOrderServiceClient{})
+	mutResolver := &mutationResolver{r}
+
+	addr := `{"street":"123 Main St","city":"Chennai","state":"Tamil Nadu"}`
+	_, err := mutResolver.CreateOrder(ctx, model.CreateOrderInput{
+		ShippingAddress: &addr,
+	})
+	if err == nil {
+		t.Fatalf("expected error when shippingAddress has no contact_number, got nil")
+	}
+}
+
+func TestOrderResolvers_CreateOrder_ManualAddressWithContactNumberField_Succeeds(t *testing.T) {
+	userID := "user-123"
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: userID,
+		Role:   auth.RoleCustomer,
+	})
+
+	mockOrder := &mockOrderServiceClient{
+		createResp: &orderpb.CreateOrderResponse{
+			Order: &orderpb.Order{
+				Id:     "ord-custom-contact",
+				UserId: userID,
+				Status: "CREATED",
+			},
+		},
+	}
+	r := setupTestOrderResolver(mockOrder)
+	mutResolver := &mutationResolver{r}
+
+	addr := "123 Main St, Chennai, Tamil Nadu"
+	contact := "+919876543210"
+	_, err := mutResolver.CreateOrder(ctx, model.CreateOrderInput{
+		ShippingAddress: &addr,
+		ContactNumber:   &contact,
+	})
+	if err != nil {
+		t.Fatalf("expected CreateOrder with contactNumber to succeed, got: %v", err)
+	}
+	if mockOrder.lastCreateReq == nil {
+		t.Fatalf("expected CreateOrder gRPC request to be recorded")
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(mockOrder.lastCreateReq.GetShippingAddress()), &parsed); err != nil {
+		t.Fatalf("expected JSON shipping address, got %q: %v", mockOrder.lastCreateReq.GetShippingAddress(), err)
+	}
+	if parsed["contact_number"] != contact {
+		t.Errorf("expected contact_number %q, got %q", contact, parsed["contact_number"])
+	}
+}
+
+func TestOrderResolvers_CreateOrder_InvalidContactNumber_Fails(t *testing.T) {
+	userID := "user-123"
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: userID,
+		Role:   auth.RoleCustomer,
+	})
+
+	r := setupTestOrderResolver(&mockOrderServiceClient{})
+	mutResolver := &mutationResolver{r}
+
+	addr := "123 Main St, Chennai, Tamil Nadu"
+	for _, badContact := range []string{"abc123", "12345", "-------", "+919876543210123456"} {
+		c := badContact
+		_, err := mutResolver.CreateOrder(ctx, model.CreateOrderInput{
+			ShippingAddress: &addr,
+			ContactNumber:   &c,
+		})
+		if err == nil {
+			t.Fatalf("expected error for invalid contactNumber %q, got nil", badContact)
+		}
 	}
 }

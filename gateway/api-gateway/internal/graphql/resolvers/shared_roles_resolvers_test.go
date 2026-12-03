@@ -360,9 +360,7 @@ func TestSharedRoles_OrderAccessAndIsolation(t *testing.T) {
 			})
 
 			// 1. Create order as shopper
-			created, err := resolver.Mutation().CreateOrder(ctx, model.CreateOrderInput{
-				DeliveryPartnerID: "dp-1",
-			})
+			created, err := resolver.Mutation().CreateOrder(ctx, model.CreateOrderInput{})
 			if err != nil {
 				t.Fatalf("expected role %s to create order, got: %v", role, err)
 			}
@@ -399,8 +397,7 @@ func TestSharedRoles_OrderAccessAndIsolation(t *testing.T) {
 
 		// 1. Attempt to create order using another user's ID
 		_, err := resolver.Mutation().CreateOrder(attackerCtx, model.CreateOrderInput{
-			DeliveryPartnerID: "dp-1",
-			UserID:            &victimID,
+			UserID: &victimID,
 		})
 		if err == nil {
 			t.Fatalf("expected forbidden error when creating order on behalf of another user")
