@@ -7894,11 +7894,11 @@ type OrderList {
 }
 
 input CreateOrderInput {
-  deliveryPartnerId: String!
   userId: String
   cartId: String
   shippingAddress: String
   shippingAddressId: String
+  contactNumber: String
   billingAddressId: String
   currency: String
   idempotencyKey: String
@@ -54028,20 +54028,13 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"deliveryPartnerId", "userId", "cartId", "shippingAddress", "shippingAddressId", "billingAddressId", "currency", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
+	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "deliveryPartnerId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deliveryPartnerId"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.DeliveryPartnerID = data
 		case "userId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -54070,6 +54063,13 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 				return it, err
 			}
 			it.ShippingAddressID = data
+		case "contactNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contactNumber"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContactNumber = data
 		case "billingAddressId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("billingAddressId"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
