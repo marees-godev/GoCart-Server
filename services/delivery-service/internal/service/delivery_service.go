@@ -186,8 +186,13 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 		if rawPartner != "" {
 			partnerName = rawPartner
 		} else if approved, _, listErr := s.repo.ListApprovedPartners(ctx, 100, 0); listErr == nil && len(approved) > 0 {
-			idxBig, _ := rand.Int(rand.Reader, big.NewInt(int64(len(approved))))
-			chosen := approved[idxBig.Int64()]
+			idx := int64(0)
+			if idxBig, randErr := rand.Int(rand.Reader, big.NewInt(int64(len(approved)))); randErr != nil {
+				s.logger.Warn("HandleOrderConfirmed: failed to generate random partner index, defaulting to first partner", slog.String("order_id", orderID), slog.Any("error", randErr))
+			} else if idxBig != nil {
+				idx = idxBig.Int64()
+			}
+			chosen := approved[idx]
 			partnerUUID = chosen.PartnerID
 			if strings.TrimSpace(chosen.CompanyName) != "" {
 				partnerName = strings.TrimSpace(chosen.CompanyName)
