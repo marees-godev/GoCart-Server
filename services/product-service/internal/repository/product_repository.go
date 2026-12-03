@@ -492,49 +492,61 @@ func (r *pgProductRepository) scanProductsWithDetails(ctx context.Context, rows 
 	if err := rows.Err(); err != nil {
 		return nil, appErrors.Internal(err, iterErrMsg)
 	}
+	if len(products) == 0 {
+		return products, nil
+	}
 
-	for _, p := range products {
-		imgRows, err := r.query(ctx, `
-			SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
-			FROM product_images
-			WHERE product_id = $1
-			ORDER BY display_order ASC
-		`, p.ID)
-		if err == nil {
-			for imgRows.Next() {
-				var img model.ProductImage
-				if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
+	productIDs := make([]string, len(products))
+	productMap := make(map[string]*model.Product, len(products))
+	for i, p := range products {
+		productIDs[i] = p.ID
+		productMap[p.ID] = p
+	}
+
+	imgRows, err := r.query(ctx, `
+		SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
+		FROM product_images
+		WHERE product_id = ANY($1)
+		ORDER BY product_id ASC, display_order ASC
+	`, productIDs)
+	if err == nil {
+		for imgRows.Next() {
+			var img model.ProductImage
+			if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
+				if p, ok := productMap[img.ProductID]; ok {
 					p.Images = append(p.Images, img)
 				}
 			}
-			if err := imgRows.Err(); err != nil {
-				imgRows.Close()
-				return nil, appErrors.Internal(err, "failed to iterate product image rows")
-			}
-			imgRows.Close()
 		}
+		if err := imgRows.Err(); err != nil {
+			imgRows.Close()
+			return nil, appErrors.Internal(err, "failed to iterate product image rows")
+		}
+		imgRows.Close()
+	}
 
-		vRows, err := r.query(ctx, `
-			SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
-			FROM product_variants
-			WHERE product_id = $1 AND deleted_at IS NULL
-			ORDER BY created_at ASC
-		`, p.ID)
-		if err == nil {
-			for vRows.Next() {
-				var v model.ProductVariant
-				var attrBytes []byte
-				if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
-					v.AttributesJSON = string(attrBytes)
+	vRows, err := r.query(ctx, `
+		SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
+		FROM product_variants
+		WHERE product_id = ANY($1) AND deleted_at IS NULL
+		ORDER BY product_id ASC, created_at ASC
+	`, productIDs)
+	if err == nil {
+		for vRows.Next() {
+			var v model.ProductVariant
+			var attrBytes []byte
+			if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
+				v.AttributesJSON = string(attrBytes)
+				if p, ok := productMap[v.ProductID]; ok {
 					p.Variants = append(p.Variants, v)
 				}
 			}
-			if err := vRows.Err(); err != nil {
-				vRows.Close()
-				return nil, appErrors.Internal(err, "failed to iterate product variant rows")
-			}
-			vRows.Close()
 		}
+		if err := vRows.Err(); err != nil {
+			vRows.Close()
+			return nil, appErrors.Internal(err, "failed to iterate product variant rows")
+		}
+		vRows.Close()
 	}
 
 	return products, nil

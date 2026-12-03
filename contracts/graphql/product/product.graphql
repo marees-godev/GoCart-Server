@@ -256,45 +256,29 @@ input ProductAttributeFilterInput {
   value: String!
 }
 
+input ProductFilterInput {
+  limit: Int
+  offset: Int
+  categoryId: String
+  storeId: String
+  status: ProductStatus
+  search: String
+  brand: String
+  minPrice: Float
+  maxPrice: Float
+  minRating: Float
+  minDiscount: Float
+  availability: ProductAvailabilityFilter
+  isExchangeEligible: Boolean
+  attributes: [ProductAttributeFilterInput!]
+  sortBy: ProductSortBy
+  sortOrder: SortOrder
+}
+
 extend type Query {
   product(id: ID!): Product
-  products(
-    limit: Int
-    offset: Int
-    categoryId: String
-    storeId: String
-    status: ProductStatus
-    search: String
-    brand: String
-    minPrice: Float
-    maxPrice: Float
-    minRating: Float
-    minDiscount: Float
-    availability: ProductAvailabilityFilter
-    isExchangeEligible: Boolean
-    attributes: [ProductAttributeFilterInput!]
-    sortBy: ProductSortBy
-    sortOrder: SortOrder
-  ): ProductList!
-  myRecentSearches(sessionId: String, limit: Int): [RecentSearch!]!
-  searchProducts(
-    query: String!
-    limit: Int
-    offset: Int
-    categoryId: String
-    storeId: String
-    brand: String
-    minPrice: Float
-    maxPrice: Float
-    minRating: Float
-    minDiscount: Float
-    availability: ProductAvailabilityFilter
-    status: ProductStatus
-    isExchangeEligible: Boolean
-    attributes: [ProductAttributeFilterInput!]
-    sortBy: ProductSortBy
-    sortOrder: SortOrder
-  ): ProductList!
+  products(filter: ProductFilterInput): ProductList!
+  searchProducts(query: String!, filter: ProductFilterInput): ProductList!
   productReports(productId: ID, limit: Int, offset: Int, status: ProductReportStatus): ProductReportList! @auth(requires: [ADMIN, MERCHANT])
 }
 

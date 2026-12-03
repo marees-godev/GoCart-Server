@@ -223,7 +223,10 @@ func TestProductResolvers_ListProducts_Success(t *testing.T) {
 
 	limit := 10
 	offset := 0
-	res, err := r.Products(context.Background(), &limit, &offset, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	res, err := r.Products(context.Background(), &model.ProductFilterInput{
+		Limit:  &limit,
+		Offset: &offset,
+	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -609,7 +612,11 @@ func TestProductResolvers_SearchProducts_Success(t *testing.T) {
 	limit := 10
 	offset := 0
 	catID := "cat-audio"
-	res, err := r.SearchProducts(context.Background(), "wireless", &limit, &offset, &catID, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	res, err := r.SearchProducts(context.Background(), "wireless", &model.ProductFilterInput{
+		Limit:      &limit,
+		Offset:     &offset,
+		CategoryID: &catID,
+	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -629,7 +636,7 @@ func TestProductResolvers_SearchProducts_EmptyQueryValidation(t *testing.T) {
 	clients := &grpc.Clients{ProductClient: mockClient}
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 
-	_, err := r.SearchProducts(context.Background(), "   ", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	_, err := r.SearchProducts(context.Background(), "   ", nil)
 	if err == nil {
 		t.Fatalf("expected error for empty search query, got nil")
 	}
@@ -645,7 +652,7 @@ func TestProductResolvers_SearchProducts_ExceedsMaxLength(t *testing.T) {
 		longQuery += "a"
 	}
 
-	_, err := r.SearchProducts(context.Background(), longQuery, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	_, err := r.SearchProducts(context.Background(), longQuery, nil)
 	if err == nil {
 		t.Fatalf("expected error for overly long query, got nil")
 	}
@@ -701,7 +708,20 @@ func TestProductResolvers_SearchProducts_WithAllFilters(t *testing.T) {
 		{Key: "size", Value: "10"},
 	}
 
-	res, err := r.SearchProducts(context.Background(), "shoes", nil, nil, &catID, nil, &brand, &minPrice, &maxPrice, &minRating, &minDiscount, &avail, &st, &exchange, attrs, &sortBy, &sortOrder)
+	res, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{
+		CategoryID:         &catID,
+		Brand:              &brand,
+		MinPrice:           &minPrice,
+		MaxPrice:           &maxPrice,
+		MinRating:          &minRating,
+		MinDiscount:        &minDiscount,
+		Availability:       &avail,
+		Status:             &st,
+		IsExchangeEligible: &exchange,
+		Attributes:         attrs,
+		SortBy:             &sortBy,
+		SortOrder:          &sortOrder,
+	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -744,50 +764,50 @@ func TestProductResolvers_SearchProducts_InvalidFilters(t *testing.T) {
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 
 	emptyBrand := "   "
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, &emptyBrand, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{Brand: &emptyBrand}); err == nil {
 		t.Error("expected error for whitespace-only brand")
 	}
 
 	negPrice := -5.0
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, &negPrice, nil, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{MinPrice: &negPrice}); err == nil {
 		t.Error("expected error for negative minPrice")
 	}
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, &negPrice, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{MaxPrice: &negPrice}); err == nil {
 		t.Error("expected error for negative maxPrice")
 	}
 
 	minP, maxP := 200.0, 100.0
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, &minP, &maxP, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{MinPrice: &minP, MaxPrice: &maxP}); err == nil {
 		t.Error("expected error when minPrice > maxPrice")
 	}
 
 	badRating := 6.0
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, &badRating, nil, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{MinRating: &badRating}); err == nil {
 		t.Error("expected error for minRating > 5")
 	}
 
 	badDiscount := 110.0
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, &badDiscount, nil, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{MinDiscount: &badDiscount}); err == nil {
 		t.Error("expected error for minDiscount > 100")
 	}
 
 	invalidAvail := model.ProductAvailabilityFilter("UNKNOWN")
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, &invalidAvail, nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{Availability: &invalidAvail}); err == nil {
 		t.Error("expected error for invalid availability enum")
 	}
 
 	draftStatus := model.ProductStatusDraft
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &draftStatus, nil, nil, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{Status: &draftStatus}); err == nil {
 		t.Error("expected error for non-public status in searchProducts")
 	}
 
 	badSort := model.ProductSortBy("INVALID")
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &badSort, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{SortBy: &badSort}); err == nil {
 		t.Error("expected error for invalid sortBy")
 	}
 
 	emptyAttr := []*model.ProductAttributeFilterInput{{Key: "", Value: "red"}}
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, emptyAttr, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{Attributes: emptyAttr}); err == nil {
 		t.Error("expected error for empty attribute key")
 	}
 
@@ -795,7 +815,7 @@ func TestProductResolvers_SearchProducts_InvalidFilters(t *testing.T) {
 		{Key: "color", Value: "red"},
 		{Key: "Color", Value: "blue"},
 	}
-	if _, err := r.SearchProducts(context.Background(), "shoes", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, dupAttr, nil, nil); err == nil {
+	if _, err := r.SearchProducts(context.Background(), "shoes", &model.ProductFilterInput{Attributes: dupAttr}); err == nil {
 		t.Error("expected error for duplicate attribute key")
 	}
 }
@@ -821,7 +841,10 @@ func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
 
 	searchQuery := "shoes"
 	sortBy := model.ProductSortByBestselling
-	res, err := r.Products(context.Background(), nil, nil, nil, nil, nil, &searchQuery, nil, nil, nil, nil, nil, nil, nil, nil, &sortBy, nil)
+	res, err := r.Products(context.Background(), &model.ProductFilterInput{
+		Search: &searchQuery,
+		SortBy: &sortBy,
+	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}

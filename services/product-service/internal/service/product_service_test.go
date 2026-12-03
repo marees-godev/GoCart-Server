@@ -2916,3 +2916,64 @@ func TestProductService_SearchAndList_RatingDiscountExchangeSortAndFacets(t *tes
 		}
 	})
 }
+
+type paginatedCategoryClient struct {
+	pages  [][]*categorypb.Category
+	total  int32
+	calls  int
+}
+
+func (p *paginatedCategoryClient) GetCategory(ctx context.Context, in *categorypb.GetCategoryRequest, opts ...grpc.CallOption) (*categorypb.GetCategoryResponse, error) {
+	return &categorypb.GetCategoryResponse{}, nil
+}
+
+func (p *paginatedCategoryClient) ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error) {
+	p.calls++
+	idx := int(in.Offset / 100)
+	if idx >= len(p.pages) {
+		return &categorypb.ListCategoriesResponse{Total: p.total}, nil
+	}
+	return &categorypb.ListCategoriesResponse{
+		Categories: p.pages[idx],
+		Total:      p.total,
+	}, nil
+}
+
+func TestProductService_SearchProducts_PaginatesCategoriesBeyond100(t *testing.T) {
+	page1 := make([]*categorypb.Category, 100)
+	for i := 0; i < 100; i++ {
+		page1[i] = &categorypb.Category{Id: fmt.Sprintf("cat-%d", i), Name: fmt.Sprintf("Other-%d", i), IsActive: true}
+	}
+	page2 := []*categorypb.Category{
+		{Id: "cat-101", Name: "Books", IsActive: true},
+		{Id: "cat-target", Name: "Smartphones", IsActive: true},
+	}
+
+	catClient := &paginatedCategoryClient{
+		pages: [][]*categorypb.Category{page1, page2},
+		total: 102,
+	}
+
+	repo := newMockRepo()
+	_ = repo.CreateProduct(context.Background(), &model.Product{
+		ID:         "prod-cat-target",
+		StoreID:    "11111111-1111-1111-1111-111111111111",
+		CategoryID: "cat-target",
+		Name:       "Alpha Device",
+		Status:     "PUBLISHED",
+		Price:      199.0,
+		MRP:        249.0,
+	})
+
+	svc := service.NewProductService(repo, nil, catClient, nil)
+	prods, _, err := svc.SearchProducts(context.Background(), dto.SearchProductsRequest{Query: "smartphones"})
+	if err != nil {
+		t.Fatalf("SearchProducts failed: %v", err)
+	}
+	if catClient.calls != 2 {
+		t.Fatalf("expected 2 paginated ListCategories calls, got %d", catClient.calls)
+	}
+	if len(prods) != 1 || prods[0].CategoryID != "cat-target" {
+		t.Fatalf("expected product with CategoryID cat-target matched via page 2 category, got %+v", prods)
+	}
+}

@@ -847,6 +847,25 @@ type ProductAttributeFilterInput struct {
 	Value string `json:"value"`
 }
 
+type ProductFilterInput struct {
+	Limit              *int                           `json:"limit,omitempty"`
+	Offset             *int                           `json:"offset,omitempty"`
+	CategoryID         *string                        `json:"categoryId,omitempty"`
+	StoreID            *string                        `json:"storeId,omitempty"`
+	Status             *ProductStatus                 `json:"status,omitempty"`
+	Search             *string                        `json:"search,omitempty"`
+	Brand              *string                        `json:"brand,omitempty"`
+	MinPrice           *float64                       `json:"minPrice,omitempty"`
+	MaxPrice           *float64                       `json:"maxPrice,omitempty"`
+	MinRating          *float64                       `json:"minRating,omitempty"`
+	MinDiscount        *float64                       `json:"minDiscount,omitempty"`
+	Availability       *ProductAvailabilityFilter     `json:"availability,omitempty"`
+	IsExchangeEligible *bool                          `json:"isExchangeEligible,omitempty"`
+	Attributes         []*ProductAttributeFilterInput `json:"attributes,omitempty"`
+	SortBy             *ProductSortBy                 `json:"sortBy,omitempty"`
+	SortOrder          *SortOrder                     `json:"sortOrder,omitempty"`
+}
+
 type ProductList struct {
 	Products []*Product           `json:"products"`
 	Total    int                  `json:"total"`
