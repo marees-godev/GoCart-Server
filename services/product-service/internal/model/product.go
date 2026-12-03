@@ -39,6 +39,7 @@ type Product struct {
 	Status              ProductStatus    `json:"status" db:"status"`
 	ImageURL            string           `json:"image_url,omitempty" db:"image_url"`
 	AvgRating           float64          `json:"avg_rating" db:"avg_rating"`
+	SalesCount          int              `json:"sales_count,omitempty" db:"sales_count"`
 	Brand               string           `json:"brand" db:"brand"`
 	Weight              float64          `json:"weight" db:"weight"`
 	IsExchangeEligible  bool             `json:"is_exchange_eligible" db:"is_exchange_eligible"`
@@ -92,4 +93,64 @@ type ProductVariant struct {
 	CreatedAt      time.Time     `json:"created_at" db:"created_at"`
 	UpdatedAt      time.Time     `json:"updated_at" db:"updated_at"`
 	DeletedAt      *time.Time    `json:"deleted_at,omitempty" db:"deleted_at"`
+}
+
+type CategoryFacetCount struct {
+	CategoryID string `json:"category_id"`
+	Count      int32  `json:"count"`
+}
+
+type BrandFacetCount struct {
+	Brand string `json:"brand"`
+	Count int32  `json:"count"`
+}
+
+type RatingFacetCount struct {
+	MinRating int32  `json:"min_rating"`
+	Label     string `json:"label"`
+	Count     int32  `json:"count"`
+}
+
+type DiscountFacetCount struct {
+	MinDiscount int32  `json:"min_discount"`
+	Label       string `json:"label"`
+	Count       int32  `json:"count"`
+}
+
+type AvailabilityFacetCounts struct {
+	InStock    int32 `json:"in_stock"`
+	OutOfStock int32 `json:"out_of_stock"`
+	LowStock   int32 `json:"low_stock"`
+}
+
+type PriceRangeFacet struct {
+	MinPrice float64 `json:"min_price"`
+	MaxPrice float64 `json:"max_price"`
+}
+
+type AttributeValueFacetCount struct {
+	Value string `json:"value"`
+	Count int32  `json:"count"`
+}
+
+type AttributeFacet struct {
+	Key    string                     `json:"key"`
+	Values []AttributeValueFacetCount `json:"values"`
+}
+
+type ProductSearchFacets struct {
+	Categories            []CategoryFacetCount    `json:"categories"`
+	Brands                []BrandFacetCount       `json:"brands"`
+	Ratings               []RatingFacetCount      `json:"ratings"`
+	Discounts             []DiscountFacetCount    `json:"discounts"`
+	Availability          AvailabilityFacetCounts `json:"availability"`
+	ExchangeEligibleCount int32                   `json:"exchange_eligible_count"`
+	PriceRange            PriceRangeFacet         `json:"price_range"`
+	Attributes            []AttributeFacet        `json:"attributes"`
+}
+
+type ProductListResult struct {
+	Products []*Product           `json:"products"`
+	Total    int32                `json:"total"`
+	Facets   *ProductSearchFacets `json:"facets,omitempty"`
 }
