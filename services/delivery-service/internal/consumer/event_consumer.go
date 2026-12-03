@@ -42,7 +42,7 @@ func (c *DeliveryEventConsumer) HandleEvent(ctx context.Context, envelope *event
 	}
 
 	switch envelope.EventType {
-	case events.EventTypeOrderConfirmed:
+	case events.EventTypeOrderConfirmed, events.EventTypeOrderPaymentConfirmed:
 		return c.handleOrderConfirmed(ctx, envelope)
 	case events.EventTypePartnerRegistered:
 		return c.handlePartnerRegistered(ctx, envelope)
@@ -89,10 +89,6 @@ func (c *DeliveryEventConsumer) handleOrderConfirmed(ctx context.Context, envelo
 		}
 	}
 
-	if strings.TrimSpace(addr.ContactNumber) == "" {
-		return appErrors.BadRequest("contact_number is required in shipping address payload")
-	}
-
 	payload := &dto.OrderConfirmedPayload{
 		OrderID:           orderID,
 		DeliveryPartner:   raw.DeliveryPartner,
@@ -130,4 +126,3 @@ func (c *DeliveryEventConsumer) handlePartnerRegistered(ctx context.Context, env
 
 	return c.deliveryService.CreateOrUpdatePartnerProfile(ctx, profile)
 }
-

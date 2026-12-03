@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"regexp"
 	"strings"
@@ -184,6 +185,15 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 	if partnerName == "" {
 		if rawPartner != "" {
 			partnerName = rawPartner
+		} else if approved, _, listErr := s.repo.ListApprovedPartners(ctx, 100, 0); listErr == nil && len(approved) > 0 {
+			idxBig, _ := rand.Int(rand.Reader, big.NewInt(int64(len(approved))))
+			chosen := approved[idxBig.Int64()]
+			partnerUUID = chosen.PartnerID
+			if strings.TrimSpace(chosen.CompanyName) != "" {
+				partnerName = strings.TrimSpace(chosen.CompanyName)
+			} else {
+				partnerName = chosen.PartnerID.String()
+			}
 		} else {
 			partnerName = "STANDARD"
 		}
@@ -385,7 +395,7 @@ func (s *deliveryService) ListDeliveries(ctx context.Context, limit, offset int,
 			}
 		}
 	}
-	
+
 	s.logger.Info("Listing deliveries", slog.Int("limit", limit), slog.Int("offset", offset), slog.String("status", status))
 	return s.repo.List(ctx, limit, offset, status, partners...)
 }
