@@ -699,6 +699,7 @@ func (r *Resolver) enrichOrderPaymentStatus(ctx context.Context, ord *model.Orde
 		}
 	}
 }
+
 var contactPhoneRegex = regexp.MustCompile(`^\+?[0-9\s\-\(\)]{7,25}$`)
 
 func isValidContactNumber(phone string) bool {
@@ -713,7 +714,6 @@ func isValidContactNumber(phone string) bool {
 	}
 	return digits >= 7 && digits <= 15
 }
-
 func attachContactNumber(shippingAddr, contactNumber string) string {
 	trimmed := strings.TrimSpace(shippingAddr)
 	if trimmed == "" || contactNumber == "" {
