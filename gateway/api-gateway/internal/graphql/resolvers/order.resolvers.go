@@ -7,6 +7,7 @@ package resolvers
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
@@ -55,6 +56,13 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 	if input.ShippingAddressID != nil {
 		shippingAddrID = strings.TrimSpace(*input.ShippingAddressID)
 	}
+	contactNumber := ""
+	if input.ContactNumber != nil {
+		contactNumber = strings.TrimSpace(*input.ContactNumber)
+	}
+	if contactNumber != "" && !isValidContactNumber(contactNumber) {
+		return nil, appErrors.BadRequest("invalid contactNumber format")
+	}
 	billingAddrID := ""
 	if input.BillingAddressID != nil {
 		billingAddrID = *input.BillingAddressID
@@ -81,13 +89,20 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 		})
 		if addrErr == nil && addrResp != nil && addrResp.Address != nil {
 			ua := addrResp.Address
-			if ua.City != "" || ua.State != "" {
+			phone := contactNumber
+			if phone == "" {
+				phone = strings.TrimSpace(ua.PhoneNumber)
+			}
+			if ua.City != "" || ua.State != "" || phone != "" {
 				addrMap := map[string]string{
-					"street":      ua.AddressLine,
+					"street":      strings.TrimSpace(ua.AddressLine),
 					"city":        ua.City,
 					"state":       ua.State,
 					"postal_code": ua.PostalCode,
 					"country":     ua.Country,
+				}
+				if phone != "" {
+					addrMap["contact_number"] = phone
 				}
 				if bytes, mErr := json.Marshal(addrMap); mErr == nil {
 					shippingAddr = string(bytes)
@@ -97,11 +112,11 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 			}
 		}
 	}
-
-	// Validate mandatory deliveryPartnerId and calculate stepped shipping fee
-	partnerID := strings.TrimSpace(input.DeliveryPartnerID)
-	if partnerID == "" {
-		return nil, appErrors.BadRequest("deliveryPartnerId is required")
+	if shippingAddr != "" && shippingAddrID == "" {
+		if contactNumber == "" {
+			return nil, appErrors.BadRequest("contactNumber is required when entering a custom shippingAddress")
+		}
+		shippingAddr = attachContactNumber(shippingAddr, contactNumber)
 	}
 
 	var shipFee float64
@@ -109,7 +124,6 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 	if dErr == nil && deliveryClient != nil {
 		feeReq := &deliverypb.CalculateShippingFeeRequest{
 			ShippingAddress: shippingAddr,
-			PartnerId:       partnerID,
 		}
 		if shippingAddr != "" {
 			var addrMap map[string]string
@@ -684,4 +698,40 @@ func (r *Resolver) enrichOrderPaymentStatus(ctx context.Context, ord *model.Orde
 			ord.PaymentStatus = &refunded
 		}
 	}
+}
+var contactPhoneRegex = regexp.MustCompile(`^\+?[0-9\s\-\(\)]{7,25}$`)
+
+func isValidContactNumber(phone string) bool {
+	if !contactPhoneRegex.MatchString(phone) {
+		return false
+	}
+	digits := 0
+	for _, r := range phone {
+		if r >= '0' && r <= '9' {
+			digits++
+		}
+	}
+	return digits >= 7 && digits <= 15
+}
+
+func attachContactNumber(shippingAddr, contactNumber string) string {
+	trimmed := strings.TrimSpace(shippingAddr)
+	if trimmed == "" || contactNumber == "" {
+		return shippingAddr
+	}
+	var rawMap map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &rawMap); err == nil {
+		rawMap["contact_number"] = contactNumber
+		if updated, mErr := json.Marshal(rawMap); mErr == nil {
+			return string(updated)
+		}
+		return shippingAddr
+	}
+	if updated, mErr := json.Marshal(map[string]any{
+		"address":        trimmed,
+		"contact_number": contactNumber,
+	}); mErr == nil {
+		return string(updated)
+	}
+	return shippingAddr
 }
