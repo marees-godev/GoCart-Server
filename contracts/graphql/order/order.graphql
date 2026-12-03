@@ -43,11 +43,11 @@ type OrderList {
 }
 
 input CreateOrderInput {
-  deliveryPartnerId: String!
   userId: String
   cartId: String
   shippingAddress: String
   shippingAddressId: String
+  contactNumber: String
   billingAddressId: String
   currency: String
   idempotencyKey: String
