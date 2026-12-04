@@ -64,13 +64,13 @@ func (r *OrderRepo) CreateOrdersWithOutbox(
 				INSERT INTO orders (
 					id, order_number, parent_order_id, user_id, store_id,
 					subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-					currency, payment_status, status, shipping_address, billing_address,
+					currency, payment_status, status, order_type, shipping_address, billing_address,
 					shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 				) VALUES (
 					$1, $2, $3, $4, $5,
 					$6, $7, $8, $9, $10, $11,
 					$12, $13, $14, $15, $16,
-					$17, $18, $19, $20, $21
+					$17, $18, $19, $20, $21, $22
 				)`
 
 			var parentID any
@@ -108,7 +108,7 @@ func (r *OrderRepo) CreateOrdersWithOutbox(
 			_, err := tx.Exec(ctx, insertOrderQuery,
 				order.ID, order.OrderNumber, parentID, order.UserID, order.StoreID,
 				order.Subtotal, order.TaxAmount, order.PlatformFee, order.ShippingFee, order.DiscountAmount, order.TotalAmount,
-				order.Currency, string(order.PaymentStatus), string(order.Status), shippingJSON, billingJSON,
+				order.Currency, string(order.PaymentStatus), string(order.Status), string(model.NormalizeOrderType(string(order.OrderType))), shippingJSON, billingJSON,
 				shipAddrID, billAddrID, idempKey, order.CreatedAt, order.UpdatedAt,
 			)
 			if err != nil {
@@ -211,7 +211,7 @@ func (r *OrderRepo) GetOrderByID(ctx context.Context, id string) (*model.Order, 
 			SELECT 
 				id, order_number, parent_order_id, user_id, store_id,
 				subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-				currency, payment_status, status, shipping_address::text, billing_address::text,
+				currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 				shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 			FROM orders
 			WHERE id = $1 OR parent_order_id = $1
@@ -222,7 +222,7 @@ func (r *OrderRepo) GetOrderByID(ctx context.Context, id string) (*model.Order, 
 			SELECT 
 				id, order_number, parent_order_id, user_id, store_id,
 				subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-				currency, payment_status, status, shipping_address::text, billing_address::text,
+				currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 				shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 			FROM orders
 			WHERE order_number = $1
@@ -236,7 +236,7 @@ func (r *OrderRepo) GetOrderByID(ctx context.Context, id string) (*model.Order, 
 	err := r.db.Pool.QueryRow(ctx, query, id).Scan(
 		&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 		&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-		&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+		&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 		&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 	)
 	if err != nil {
@@ -288,7 +288,7 @@ func (r *OrderRepo) GetOrdersByIdempotencyKey(ctx context.Context, idempotencyKe
 			SELECT 
 				id, order_number, parent_order_id, user_id, store_id,
 				subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-				currency, payment_status, status, shipping_address::text, billing_address::text,
+				currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 				shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 			FROM orders
 			WHERE parent_order_id = $1
@@ -309,7 +309,7 @@ func (r *OrderRepo) GetOrdersByIdempotencyKey(ctx context.Context, idempotencyKe
 			if err := rows.Scan(
 				&o.ID, &o.OrderNumber, &pID, &o.UserID, &o.StoreID,
 				&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-				&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+				&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 				&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 			); err != nil {
 				return nil, fmt.Errorf("failed to scan order row: %w", err)
@@ -366,7 +366,7 @@ func (r *OrderRepo) ListOrdersByUserID(ctx context.Context, userID string, limit
 		SELECT 
 			id, order_number, parent_order_id, user_id, store_id,
 			subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-			currency, payment_status, status, shipping_address::text, billing_address::text,
+			currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 			shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 		FROM orders
 		WHERE user_id = $1
@@ -388,7 +388,7 @@ func (r *OrderRepo) ListOrdersByUserID(ctx context.Context, userID string, limit
 		if err := rows.Scan(
 			&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 			&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-			&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+			&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 			&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 		); err != nil {
 			return nil, 0, fmt.Errorf("failed to scan order row: %w", err)
@@ -445,7 +445,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 		var selectQuery string
 		if _, err := uuid.Parse(id); err == nil {
 			selectQuery = `
-				SELECT id, status, payment_status, parent_order_id
+				SELECT id, status, payment_status, order_type, parent_order_id
 				FROM orders
 				WHERE id = $1 OR parent_order_id = $1
 				ORDER BY created_at ASC
@@ -453,7 +453,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 				FOR UPDATE`
 		} else {
 			selectQuery = `
-				SELECT id, status, payment_status, parent_order_id
+				SELECT id, status, payment_status, order_type, parent_order_id
 				FROM orders
 				WHERE order_number = $1
 				LIMIT 1
@@ -463,8 +463,9 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 		var targetID string
 		var currentStatus model.OrderStatus
 		var paymentStatus model.PaymentStatus
+		var orderType model.OrderType
 		var parentOrderID *string
-		err := tx.QueryRow(ctx, selectQuery, id).Scan(&targetID, &currentStatus, &paymentStatus, &parentOrderID)
+		err := tx.QueryRow(ctx, selectQuery, id).Scan(&targetID, &currentStatus, &paymentStatus, &orderType, &parentOrderID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrOrderNotFound
@@ -474,8 +475,12 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 
 		newPaymentStatus := paymentStatus
 		switch status {
-		case model.OrderStatusPaid, model.OrderStatusConfirmed:
+		case model.OrderStatusPaid:
 			newPaymentStatus = model.PaymentStatusPaid
+		case model.OrderStatusConfirmed:
+			if orderType != model.OrderTypeCOD {
+				newPaymentStatus = model.PaymentStatusPaid
+			}
 		case model.OrderStatusPaymentFailed:
 			newPaymentStatus = model.PaymentStatusFailed
 		case model.OrderStatusRefunded:
@@ -491,13 +496,13 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 			readQuery := `
 				SELECT id, order_number, parent_order_id, user_id, store_id,
 					subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-					currency, payment_status, status, shipping_address::text, billing_address::text,
+					currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 					shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at
 				FROM orders WHERE id = $1`
 			err = tx.QueryRow(ctx, readQuery, targetID).Scan(
 				&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 				&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-				&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+				&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 				&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 			)
 			if err != nil {
@@ -522,7 +527,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 		}
 
 		if status == model.OrderStatusConfirmed {
-			if paymentStatus != model.PaymentStatusPaid {
+			if orderType != model.OrderTypeCOD && paymentStatus != model.PaymentStatusPaid {
 				return appErrors.FailedPrecondition(fmt.Sprintf("cannot confirm order: payment status must be PAID (current payment status: %s)", paymentStatus))
 			}
 		}
@@ -534,7 +539,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 			RETURNING 
 				id, order_number, parent_order_id, user_id, store_id,
 				subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-				currency, payment_status, status, shipping_address::text, billing_address::text,
+				currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 				shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at`
 
 		var o model.Order
@@ -544,7 +549,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 		err = tx.QueryRow(ctx, query, string(status), string(newPaymentStatus), targetID).Scan(
 			&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 			&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-			&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+			&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 			&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 		)
 		if err != nil {
@@ -707,7 +712,7 @@ func (r *OrderRepo) CancelOrder(ctx context.Context, id string, envelope *events
 			RETURNING 
 				id, order_number, parent_order_id, user_id, store_id,
 				subtotal, tax_amount, platform_fee, shipping_fee, discount_amount, total_amount,
-				currency, payment_status, status, shipping_address::text, billing_address::text,
+				currency, payment_status, status, order_type, shipping_address::text, billing_address::text,
 				shipping_address_id, billing_address_id, idempotency_key, created_at, updated_at`
 
 		var o model.Order
@@ -717,7 +722,7 @@ func (r *OrderRepo) CancelOrder(ctx context.Context, id string, envelope *events
 		err = tx.QueryRow(ctx, query, string(model.OrderStatusCancelled), targetID).Scan(
 			&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 			&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-			&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+			&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 			&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 		)
 		if err != nil {

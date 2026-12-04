@@ -170,6 +170,25 @@ func (s *paymentService) ProcessPayment(ctx context.Context, dto *ProcessPayment
 		return nil, err
 	}
 
+	if paymentMethod == "COD" {
+		if s.orderClient != nil {
+			targetOrderID := payment.OrderID
+			if targetOrderID == "" && authOrder != nil {
+				targetOrderID = authOrder.ID
+			}
+			if ordErr := s.orderClient.UpdateOrderStatus(ctx, targetOrderID, "CONFIRMED"); ordErr != nil {
+				slog.WarnContext(ctx, "failed to confirm COD order", "order_id", targetOrderID, "error", ordErr)
+			}
+			if authOrder != nil && authOrder.ID != "" && authOrder.ID != targetOrderID {
+				if ordErr := s.orderClient.UpdateOrderStatus(ctx, authOrder.ID, "CONFIRMED"); ordErr != nil {
+					slog.WarnContext(ctx, "failed to confirm authoritative COD order", "order_id", authOrder.ID, "error", ordErr)
+				}
+			}
+		}
+		slog.InfoContext(ctx, "COD payment recorded as PENDING and order confirmed", "payment_id", payment.ID, "order_id", payment.OrderID)
+		return payment, nil
+	}
+
 	// 4. Call Payment Gateway with explicit timeout
 	gwCtx, gwCancel := context.WithTimeout(ctx, s.gatewayTimeout)
 	defer gwCancel()
