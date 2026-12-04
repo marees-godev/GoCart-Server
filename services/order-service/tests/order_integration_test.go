@@ -14,6 +14,7 @@ import (
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
+	"github.com/marees-godev/GoCart-Server/services/order-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/handler"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/repository"
@@ -131,6 +132,29 @@ func (m *inMemOrderRepo) ListOrdersByUserID(ctx context.Context, userID string, 
 		}
 	}
 	return res, len(res), nil
+}
+
+func (m *inMemOrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	res := make([]*model.Order, 0)
+	for _, o := range m.orders {
+		if o.StoreID == storeID && (status == "" || string(o.Status) == status) {
+			cp := *o
+			cp.Items = make([]model.OrderItem, len(o.Items))
+			copy(cp.Items, o.Items)
+			res = append(res, &cp)
+		}
+	}
+	return res, len(res), nil
+}
+
+func (m *inMemOrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
+	return &dto.StoreOrderAnalytics{
+		StoreID:        storeID,
+		OrdersByStatus: make([]dto.OrderStatusCount, 0),
+		TopProducts:    make([]dto.TopSellingProduct, 0),
+	}, nil
 }
 
 func (m *inMemOrderRepo) UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error) {

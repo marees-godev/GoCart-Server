@@ -957,6 +957,362 @@ func (x *CancelOrderResponse) GetOrder() *Order {
 	return nil
 }
 
+type ListStoreOrdersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStoreOrdersRequest) Reset() {
+	*x = ListStoreOrdersRequest{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStoreOrdersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStoreOrdersRequest) ProtoMessage() {}
+
+func (x *ListStoreOrdersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStoreOrdersRequest.ProtoReflect.Descriptor instead.
+func (*ListStoreOrdersRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListStoreOrdersRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *ListStoreOrdersRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ListStoreOrdersRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListStoreOrdersRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type GetStoreOrderAnalyticsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	StartDate     string                 `protobuf:"bytes,2,opt,name=start_date,json=startDate,proto3" json:"start_date,omitempty"`
+	EndDate       string                 `protobuf:"bytes,3,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStoreOrderAnalyticsRequest) Reset() {
+	*x = GetStoreOrderAnalyticsRequest{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStoreOrderAnalyticsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStoreOrderAnalyticsRequest) ProtoMessage() {}
+
+func (x *GetStoreOrderAnalyticsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStoreOrderAnalyticsRequest.ProtoReflect.Descriptor instead.
+func (*GetStoreOrderAnalyticsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetStoreOrderAnalyticsRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *GetStoreOrderAnalyticsRequest) GetStartDate() string {
+	if x != nil {
+		return x.StartDate
+	}
+	return ""
+}
+
+func (x *GetStoreOrderAnalyticsRequest) GetEndDate() string {
+	if x != nil {
+		return x.EndDate
+	}
+	return ""
+}
+
+type OrderStatusCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrderStatusCount) Reset() {
+	*x = OrderStatusCount{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrderStatusCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrderStatusCount) ProtoMessage() {}
+
+func (x *OrderStatusCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrderStatusCount.ProtoReflect.Descriptor instead.
+func (*OrderStatusCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *OrderStatusCount) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *OrderStatusCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type TopSellingProduct struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProductId     string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	ProductName   string                 `protobuf:"bytes,2,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
+	TotalQuantity int32                  `protobuf:"varint,3,opt,name=total_quantity,json=totalQuantity,proto3" json:"total_quantity,omitempty"`
+	TotalRevenue  float64                `protobuf:"fixed64,4,opt,name=total_revenue,json=totalRevenue,proto3" json:"total_revenue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TopSellingProduct) Reset() {
+	*x = TopSellingProduct{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TopSellingProduct) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TopSellingProduct) ProtoMessage() {}
+
+func (x *TopSellingProduct) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TopSellingProduct.ProtoReflect.Descriptor instead.
+func (*TopSellingProduct) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TopSellingProduct) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *TopSellingProduct) GetProductName() string {
+	if x != nil {
+		return x.ProductName
+	}
+	return ""
+}
+
+func (x *TopSellingProduct) GetTotalQuantity() int32 {
+	if x != nil {
+		return x.TotalQuantity
+	}
+	return 0
+}
+
+func (x *TopSellingProduct) GetTotalRevenue() float64 {
+	if x != nil {
+		return x.TotalRevenue
+	}
+	return 0
+}
+
+type GetStoreOrderAnalyticsResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	StoreId           string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	TotalOrders       int32                  `protobuf:"varint,2,opt,name=total_orders,json=totalOrders,proto3" json:"total_orders,omitempty"`
+	CompletedOrders   int32                  `protobuf:"varint,3,opt,name=completed_orders,json=completedOrders,proto3" json:"completed_orders,omitempty"`
+	CancelledOrders   int32                  `protobuf:"varint,4,opt,name=cancelled_orders,json=cancelledOrders,proto3" json:"cancelled_orders,omitempty"`
+	PendingOrders     int32                  `protobuf:"varint,5,opt,name=pending_orders,json=pendingOrders,proto3" json:"pending_orders,omitempty"`
+	TotalRevenue      float64                `protobuf:"fixed64,6,opt,name=total_revenue,json=totalRevenue,proto3" json:"total_revenue,omitempty"`
+	AverageOrderValue float64                `protobuf:"fixed64,7,opt,name=average_order_value,json=averageOrderValue,proto3" json:"average_order_value,omitempty"`
+	OrdersByStatus    []*OrderStatusCount    `protobuf:"bytes,8,rep,name=orders_by_status,json=ordersByStatus,proto3" json:"orders_by_status,omitempty"`
+	TopProducts       []*TopSellingProduct   `protobuf:"bytes,9,rep,name=top_products,json=topProducts,proto3" json:"top_products,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GetStoreOrderAnalyticsResponse) Reset() {
+	*x = GetStoreOrderAnalyticsResponse{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStoreOrderAnalyticsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStoreOrderAnalyticsResponse) ProtoMessage() {}
+
+func (x *GetStoreOrderAnalyticsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStoreOrderAnalyticsResponse.ProtoReflect.Descriptor instead.
+func (*GetStoreOrderAnalyticsResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetTotalOrders() int32 {
+	if x != nil {
+		return x.TotalOrders
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetCompletedOrders() int32 {
+	if x != nil {
+		return x.CompletedOrders
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetCancelledOrders() int32 {
+	if x != nil {
+		return x.CancelledOrders
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetPendingOrders() int32 {
+	if x != nil {
+		return x.PendingOrders
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetTotalRevenue() float64 {
+	if x != nil {
+		return x.TotalRevenue
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetAverageOrderValue() float64 {
+	if x != nil {
+		return x.AverageOrderValue
+	}
+	return 0
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetOrdersByStatus() []*OrderStatusCount {
+	if x != nil {
+		return x.OrdersByStatus
+	}
+	return nil
+}
+
+func (x *GetStoreOrderAnalyticsResponse) GetTopProducts() []*TopSellingProduct {
+	if x != nil {
+		return x.TopProducts
+	}
+	return nil
+}
+
 var File_contracts_protobuf_order_order_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_order_order_proto_rawDesc = "" +
@@ -1048,12 +1404,43 @@ const file_contracts_protobuf_order_order_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"C\n" +
 	"\x13CancelOrderResponse\x12,\n" +
-	"\x05order\x18\x01 \x01(\v2\x16.gocart.order.v1.OrderR\x05order2\xd6\x03\n" +
+	"\x05order\x18\x01 \x01(\v2\x16.gocart.order.v1.OrderR\x05order\"y\n" +
+	"\x16ListStoreOrdersRequest\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\"t\n" +
+	"\x1dGetStoreOrderAnalyticsRequest\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x1d\n" +
+	"\n" +
+	"start_date\x18\x02 \x01(\tR\tstartDate\x12\x19\n" +
+	"\bend_date\x18\x03 \x01(\tR\aendDate\"@\n" +
+	"\x10OrderStatusCount\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\xa1\x01\n" +
+	"\x11TopSellingProduct\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12!\n" +
+	"\fproduct_name\x18\x02 \x01(\tR\vproductName\x12%\n" +
+	"\x0etotal_quantity\x18\x03 \x01(\x05R\rtotalQuantity\x12#\n" +
+	"\rtotal_revenue\x18\x04 \x01(\x01R\ftotalRevenue\"\xc4\x03\n" +
+	"\x1eGetStoreOrderAnalyticsResponse\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12!\n" +
+	"\ftotal_orders\x18\x02 \x01(\x05R\vtotalOrders\x12)\n" +
+	"\x10completed_orders\x18\x03 \x01(\x05R\x0fcompletedOrders\x12)\n" +
+	"\x10cancelled_orders\x18\x04 \x01(\x05R\x0fcancelledOrders\x12%\n" +
+	"\x0epending_orders\x18\x05 \x01(\x05R\rpendingOrders\x12#\n" +
+	"\rtotal_revenue\x18\x06 \x01(\x01R\ftotalRevenue\x12.\n" +
+	"\x13average_order_value\x18\a \x01(\x01R\x11averageOrderValue\x12K\n" +
+	"\x10orders_by_status\x18\b \x03(\v2!.gocart.order.v1.OrderStatusCountR\x0eordersByStatus\x12E\n" +
+	"\ftop_products\x18\t \x03(\v2\".gocart.order.v1.TopSellingProductR\vtopProducts2\xb2\x05\n" +
 	"\fOrderService\x12X\n" +
 	"\vCreateOrder\x12#.gocart.order.v1.CreateOrderRequest\x1a$.gocart.order.v1.CreateOrderResponse\x12O\n" +
 	"\bGetOrder\x12 .gocart.order.v1.GetOrderRequest\x1a!.gocart.order.v1.GetOrderResponse\x12U\n" +
 	"\n" +
-	"ListOrders\x12\".gocart.order.v1.ListOrdersRequest\x1a#.gocart.order.v1.ListOrdersResponse\x12j\n" +
+	"ListOrders\x12\".gocart.order.v1.ListOrdersRequest\x1a#.gocart.order.v1.ListOrdersResponse\x12_\n" +
+	"\x0fListStoreOrders\x12'.gocart.order.v1.ListStoreOrdersRequest\x1a#.gocart.order.v1.ListOrdersResponse\x12y\n" +
+	"\x16GetStoreOrderAnalytics\x12..gocart.order.v1.GetStoreOrderAnalyticsRequest\x1a/.gocart.order.v1.GetStoreOrderAnalyticsResponse\x12j\n" +
 	"\x11UpdateOrderStatus\x12).gocart.order.v1.UpdateOrderStatusRequest\x1a*.gocart.order.v1.UpdateOrderStatusResponse\x12X\n" +
 	"\vCancelOrder\x12#.gocart.order.v1.CancelOrderRequest\x1a$.gocart.order.v1.CancelOrderResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/order;orderb\x06proto3"
 
@@ -1069,20 +1456,25 @@ func file_contracts_protobuf_order_order_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_order_order_proto_rawDescData
 }
 
-var file_contracts_protobuf_order_order_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_contracts_protobuf_order_order_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_contracts_protobuf_order_order_proto_goTypes = []any{
-	(*OrderItem)(nil),                 // 0: gocart.order.v1.OrderItem
-	(*Order)(nil),                     // 1: gocart.order.v1.Order
-	(*CreateOrderRequest)(nil),        // 2: gocart.order.v1.CreateOrderRequest
-	(*CreateOrderResponse)(nil),       // 3: gocart.order.v1.CreateOrderResponse
-	(*GetOrderRequest)(nil),           // 4: gocart.order.v1.GetOrderRequest
-	(*GetOrderResponse)(nil),          // 5: gocart.order.v1.GetOrderResponse
-	(*ListOrdersRequest)(nil),         // 6: gocart.order.v1.ListOrdersRequest
-	(*ListOrdersResponse)(nil),        // 7: gocart.order.v1.ListOrdersResponse
-	(*UpdateOrderStatusRequest)(nil),  // 8: gocart.order.v1.UpdateOrderStatusRequest
-	(*UpdateOrderStatusResponse)(nil), // 9: gocart.order.v1.UpdateOrderStatusResponse
-	(*CancelOrderRequest)(nil),        // 10: gocart.order.v1.CancelOrderRequest
-	(*CancelOrderResponse)(nil),       // 11: gocart.order.v1.CancelOrderResponse
+	(*OrderItem)(nil),                      // 0: gocart.order.v1.OrderItem
+	(*Order)(nil),                          // 1: gocart.order.v1.Order
+	(*CreateOrderRequest)(nil),             // 2: gocart.order.v1.CreateOrderRequest
+	(*CreateOrderResponse)(nil),            // 3: gocart.order.v1.CreateOrderResponse
+	(*GetOrderRequest)(nil),                // 4: gocart.order.v1.GetOrderRequest
+	(*GetOrderResponse)(nil),               // 5: gocart.order.v1.GetOrderResponse
+	(*ListOrdersRequest)(nil),              // 6: gocart.order.v1.ListOrdersRequest
+	(*ListOrdersResponse)(nil),             // 7: gocart.order.v1.ListOrdersResponse
+	(*UpdateOrderStatusRequest)(nil),       // 8: gocart.order.v1.UpdateOrderStatusRequest
+	(*UpdateOrderStatusResponse)(nil),      // 9: gocart.order.v1.UpdateOrderStatusResponse
+	(*CancelOrderRequest)(nil),             // 10: gocart.order.v1.CancelOrderRequest
+	(*CancelOrderResponse)(nil),            // 11: gocart.order.v1.CancelOrderResponse
+	(*ListStoreOrdersRequest)(nil),         // 12: gocart.order.v1.ListStoreOrdersRequest
+	(*GetStoreOrderAnalyticsRequest)(nil),  // 13: gocart.order.v1.GetStoreOrderAnalyticsRequest
+	(*OrderStatusCount)(nil),               // 14: gocart.order.v1.OrderStatusCount
+	(*TopSellingProduct)(nil),              // 15: gocart.order.v1.TopSellingProduct
+	(*GetStoreOrderAnalyticsResponse)(nil), // 16: gocart.order.v1.GetStoreOrderAnalyticsResponse
 }
 var file_contracts_protobuf_order_order_proto_depIdxs = []int32{
 	0,  // 0: gocart.order.v1.Order.items:type_name -> gocart.order.v1.OrderItem
@@ -1092,21 +1484,27 @@ var file_contracts_protobuf_order_order_proto_depIdxs = []int32{
 	1,  // 4: gocart.order.v1.ListOrdersResponse.orders:type_name -> gocart.order.v1.Order
 	1,  // 5: gocart.order.v1.UpdateOrderStatusResponse.order:type_name -> gocart.order.v1.Order
 	1,  // 6: gocart.order.v1.CancelOrderResponse.order:type_name -> gocart.order.v1.Order
-	2,  // 7: gocart.order.v1.OrderService.CreateOrder:input_type -> gocart.order.v1.CreateOrderRequest
-	4,  // 8: gocart.order.v1.OrderService.GetOrder:input_type -> gocart.order.v1.GetOrderRequest
-	6,  // 9: gocart.order.v1.OrderService.ListOrders:input_type -> gocart.order.v1.ListOrdersRequest
-	8,  // 10: gocart.order.v1.OrderService.UpdateOrderStatus:input_type -> gocart.order.v1.UpdateOrderStatusRequest
-	10, // 11: gocart.order.v1.OrderService.CancelOrder:input_type -> gocart.order.v1.CancelOrderRequest
-	3,  // 12: gocart.order.v1.OrderService.CreateOrder:output_type -> gocart.order.v1.CreateOrderResponse
-	5,  // 13: gocart.order.v1.OrderService.GetOrder:output_type -> gocart.order.v1.GetOrderResponse
-	7,  // 14: gocart.order.v1.OrderService.ListOrders:output_type -> gocart.order.v1.ListOrdersResponse
-	9,  // 15: gocart.order.v1.OrderService.UpdateOrderStatus:output_type -> gocart.order.v1.UpdateOrderStatusResponse
-	11, // 16: gocart.order.v1.OrderService.CancelOrder:output_type -> gocart.order.v1.CancelOrderResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	14, // 7: gocart.order.v1.GetStoreOrderAnalyticsResponse.orders_by_status:type_name -> gocart.order.v1.OrderStatusCount
+	15, // 8: gocart.order.v1.GetStoreOrderAnalyticsResponse.top_products:type_name -> gocart.order.v1.TopSellingProduct
+	2,  // 9: gocart.order.v1.OrderService.CreateOrder:input_type -> gocart.order.v1.CreateOrderRequest
+	4,  // 10: gocart.order.v1.OrderService.GetOrder:input_type -> gocart.order.v1.GetOrderRequest
+	6,  // 11: gocart.order.v1.OrderService.ListOrders:input_type -> gocart.order.v1.ListOrdersRequest
+	12, // 12: gocart.order.v1.OrderService.ListStoreOrders:input_type -> gocart.order.v1.ListStoreOrdersRequest
+	13, // 13: gocart.order.v1.OrderService.GetStoreOrderAnalytics:input_type -> gocart.order.v1.GetStoreOrderAnalyticsRequest
+	8,  // 14: gocart.order.v1.OrderService.UpdateOrderStatus:input_type -> gocart.order.v1.UpdateOrderStatusRequest
+	10, // 15: gocart.order.v1.OrderService.CancelOrder:input_type -> gocart.order.v1.CancelOrderRequest
+	3,  // 16: gocart.order.v1.OrderService.CreateOrder:output_type -> gocart.order.v1.CreateOrderResponse
+	5,  // 17: gocart.order.v1.OrderService.GetOrder:output_type -> gocart.order.v1.GetOrderResponse
+	7,  // 18: gocart.order.v1.OrderService.ListOrders:output_type -> gocart.order.v1.ListOrdersResponse
+	7,  // 19: gocart.order.v1.OrderService.ListStoreOrders:output_type -> gocart.order.v1.ListOrdersResponse
+	16, // 20: gocart.order.v1.OrderService.GetStoreOrderAnalytics:output_type -> gocart.order.v1.GetStoreOrderAnalyticsResponse
+	9,  // 21: gocart.order.v1.OrderService.UpdateOrderStatus:output_type -> gocart.order.v1.UpdateOrderStatusResponse
+	11, // 22: gocart.order.v1.OrderService.CancelOrder:output_type -> gocart.order.v1.CancelOrderResponse
+	16, // [16:23] is the sub-list for method output_type
+	9,  // [9:16] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_order_order_proto_init() }
@@ -1120,7 +1518,7 @@ func file_contracts_protobuf_order_order_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_order_order_proto_rawDesc), len(file_contracts_protobuf_order_order_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

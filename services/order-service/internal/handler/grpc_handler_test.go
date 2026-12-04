@@ -46,6 +46,14 @@ func (m *mockOrderService) ListOrders(ctx context.Context, input dto.ListOrdersI
 	return nil, nil
 }
 
+func (m *mockOrderService) ListStoreOrders(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error) {
+	return &dto.ListOrdersResult{}, nil
+}
+
+func (m *mockOrderService) GetStoreOrderAnalytics(ctx context.Context, input dto.GetStoreOrderAnalyticsInput) (*dto.StoreOrderAnalytics, error) {
+	return &dto.StoreOrderAnalytics{StoreID: input.StoreID}, nil
+}
+
 func (m *mockOrderService) UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error) {
 	if m.updateOrderStatusFunc != nil {
 		return m.updateOrderStatusFunc(ctx, id, orderStatus, reason...)

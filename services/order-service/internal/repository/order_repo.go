@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/database"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/outbox"
+	"github.com/marees-godev/GoCart-Server/services/order-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 )
 
@@ -30,6 +32,8 @@ type OrderRepository interface {
 	GetOrderByID(ctx context.Context, id string) (*model.Order, error)
 	GetOrdersByIdempotencyKey(ctx context.Context, idempotencyKey string) ([]*model.Order, error)
 	ListOrdersByUserID(ctx context.Context, userID string, limit, offset int) ([]*model.Order, int, error)
+	ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error)
+	GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error)
 	UpdateOrderStatus(ctx context.Context, id string, status model.OrderStatus, reason ...string) (*model.Order, error)
 	UpdateOrderStatusWithOutbox(ctx context.Context, id string, status model.OrderStatus, envelope *events.EventEnvelope, topic string, reason ...string) (*model.Order, error)
 	CancelOrder(ctx context.Context, id string, envelope *events.EventEnvelope, topic string, reason ...string) (*model.Order, error)
@@ -416,6 +420,193 @@ func (r *OrderRepo) ListOrdersByUserID(ctx context.Context, userID string, limit
 	}
 
 	return orders, total, nil
+}
+
+func (r *OrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	whereClause := `(o.store_id = $1 OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = $1))`
+	args := []any{storeID}
+	if strings.TrimSpace(status) != "" {
+		whereClause += ` AND o.status = $2::order_status`
+		args = append(args, strings.TrimSpace(status))
+	}
+
+	countQuery := `SELECT COUNT(*) FROM orders o WHERE ` + whereClause
+	var total int
+	if err := r.db.Pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("failed to count orders for store: %w", err)
+	}
+
+	limitIdx := len(args) + 1
+	offsetIdx := len(args) + 2
+	query := fmt.Sprintf(`
+		SELECT
+			o.id, o.order_number, o.parent_order_id, o.user_id, COALESCE(o.store_id::text, ''),
+			o.subtotal, o.tax_amount, o.platform_fee, o.shipping_fee, o.discount_amount, o.total_amount,
+			o.currency, o.payment_status, o.status, o.shipping_address::text, o.billing_address::text,
+			o.shipping_address_id, o.billing_address_id, o.idempotency_key, o.created_at, o.updated_at
+		FROM orders o
+		WHERE %s
+		ORDER BY o.created_at DESC
+		LIMIT $%d OFFSET $%d`, whereClause, limitIdx, offsetIdx)
+
+	queryArgs := append(args, limit, offset)
+	rows, err := r.db.Pool.Query(ctx, query, queryArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to query orders for store: %w", err)
+	}
+	defer rows.Close()
+
+	orders := make([]*model.Order, 0)
+	for rows.Next() {
+		var o model.Order
+		var parentID, shipAddrID, billAddrID, idempKey *string
+		var shipAddrStr, billAddrStr *string
+
+		if err := rows.Scan(
+			&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
+			&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
+			&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+			&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
+		); err != nil {
+			return nil, 0, fmt.Errorf("failed to scan store order row: %w", err)
+		}
+
+		o.ParentOrderID = parentID
+		o.ShippingAddressID = shipAddrID
+		o.BillingAddressID = billAddrID
+		o.IdempotencyKey = idempKey
+		if shipAddrStr != nil {
+			o.ShippingAddress = *shipAddrStr
+		}
+		if billAddrStr != nil {
+			o.BillingAddress = *billAddrStr
+		}
+		orders = append(orders, &o)
+	}
+
+	for _, o := range orders {
+		items, err := r.getItemsByOrderID(ctx, o.ID)
+		if err != nil {
+			return nil, 0, err
+		}
+		o.Items = items
+	}
+
+	return orders, total, nil
+}
+
+func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
+	whereClause := `(o.store_id = $1 OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = $1))`
+	args := []any{storeID}
+	if startDate != nil {
+		args = append(args, *startDate)
+		whereClause += fmt.Sprintf(` AND o.created_at >= $%d`, len(args))
+	}
+	if endDate != nil {
+		args = append(args, *endDate)
+		whereClause += fmt.Sprintf(` AND o.created_at <= $%d`, len(args))
+	}
+
+	const successfulSaleCond = `o.status NOT IN ('CREATED', 'PENDING_PAYMENT', 'PAYMENT_FAILED', 'CANCELLED', 'RETURNED', 'REFUNDED')
+		AND o.payment_status NOT IN ('FAILED', 'REFUNDED')
+		AND (o.payment_status = 'PAID' OR o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'))`
+
+	summaryQuery := fmt.Sprintf(`
+		SELECT
+			COUNT(*)::int AS total_orders,
+			COUNT(*) FILTER (WHERE o.status = 'DELIVERED')::int AS completed_orders,
+			COUNT(*) FILTER (WHERE o.status = 'CANCELLED')::int AS cancelled_orders,
+			COUNT(*) FILTER (WHERE o.status IN ('CREATED', 'PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'))::int AS pending_orders,
+			COALESCE(SUM(CASE WHEN %s THEN COALESCE(store_items.store_revenue, 0) ELSE 0 END), 0)::float8 AS total_revenue,
+			COALESCE(AVG(CASE WHEN %s THEN store_items.store_revenue END), 0)::float8 AS avg_order_value
+		FROM orders o
+		LEFT JOIN LATERAL (
+			SELECT SUM(oi.total_price) AS store_revenue
+			FROM order_items oi
+			WHERE oi.order_id = o.id AND oi.store_id = $1
+		) store_items ON TRUE
+		WHERE %s`, successfulSaleCond, successfulSaleCond, whereClause)
+
+	analytics := &dto.StoreOrderAnalytics{
+		StoreID:        storeID,
+		OrdersByStatus: make([]dto.OrderStatusCount, 0),
+		TopProducts:    make([]dto.TopSellingProduct, 0),
+	}
+
+	if err := r.db.Pool.QueryRow(ctx, summaryQuery, args...).Scan(
+		&analytics.TotalOrders,
+		&analytics.CompletedOrders,
+		&analytics.CancelledOrders,
+		&analytics.PendingOrders,
+		&analytics.TotalRevenue,
+		&analytics.AverageOrderValue,
+	); err != nil {
+		return nil, fmt.Errorf("failed to query store order analytics summary: %w", err)
+	}
+
+	statusQuery := fmt.Sprintf(`
+		SELECT o.status::text, COUNT(*)::int
+		FROM orders o
+		WHERE %s
+		GROUP BY o.status
+		ORDER BY COUNT(*) DESC`, whereClause)
+	statusRows, err := r.db.Pool.Query(ctx, statusQuery, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query store order status breakdown: %w", err)
+	}
+	defer statusRows.Close()
+	for statusRows.Next() {
+		var sc dto.OrderStatusCount
+		if err := statusRows.Scan(&sc.Status, &sc.Count); err != nil {
+			return nil, fmt.Errorf("failed to scan order status count: %w", err)
+		}
+		analytics.OrdersByStatus = append(analytics.OrdersByStatus, sc)
+	}
+
+	itemWhere := fmt.Sprintf(`oi.store_id = $1 AND %s`, successfulSaleCond)
+	itemArgs := []any{storeID}
+	if startDate != nil {
+		itemArgs = append(itemArgs, *startDate)
+		itemWhere += fmt.Sprintf(` AND o.created_at >= $%d`, len(itemArgs))
+	}
+	if endDate != nil {
+		itemArgs = append(itemArgs, *endDate)
+		itemWhere += fmt.Sprintf(` AND o.created_at <= $%d`, len(itemArgs))
+	}
+
+	topQuery := fmt.Sprintf(`
+		SELECT
+			oi.product_id::text,
+			COALESCE(MAX(oi.product_name), ''),
+			COALESCE(SUM(oi.quantity), 0)::int,
+			COALESCE(SUM(oi.total_price), 0)::float8
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		WHERE %s
+		GROUP BY oi.product_id
+		ORDER BY SUM(oi.total_price) DESC
+		LIMIT 10`, itemWhere)
+	topRows, err := r.db.Pool.Query(ctx, topQuery, itemArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query top selling products: %w", err)
+	}
+	defer topRows.Close()
+	for topRows.Next() {
+		var tp dto.TopSellingProduct
+		if err := topRows.Scan(&tp.ProductID, &tp.ProductName, &tp.TotalQuantity, &tp.TotalRevenue); err != nil {
+			return nil, fmt.Errorf("failed to scan top selling product: %w", err)
+		}
+		analytics.TopProducts = append(analytics.TopProducts, tp)
+	}
+
+	return analytics, nil
 }
 
 func (r *OrderRepo) UpdateOrderStatus(ctx context.Context, id string, status model.OrderStatus, reason ...string) (*model.Order, error) {

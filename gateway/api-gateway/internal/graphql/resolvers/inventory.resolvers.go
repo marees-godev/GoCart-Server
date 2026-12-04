@@ -209,7 +209,7 @@ func (r *mutationResolver) CreateWarehouse(ctx context.Context, input model.Crea
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, err := resolveDeliveryPartnerID(ctx, &input.DeliveryPartnerID)
+	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +221,7 @@ func (r *mutationResolver) CreateWarehouse(ctx context.Context, input model.Crea
 
 	res, err := r.Clients.InventoryClient.CreateWarehouse(ctx, &inventorypb.CreateWarehouseRequest{
 		DeliveryPartnerId: partnerID,
+		StoreId:           storeID,
 		Name:              input.Name,
 		Code:              input.Code,
 		Street:            input.Street,
@@ -242,13 +243,14 @@ func (r *mutationResolver) UpdateWarehouse(ctx context.Context, input model.Upda
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, err := resolveDeliveryPartnerID(ctx, &input.DeliveryPartnerID)
+	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID)
 	if err != nil {
 		return nil, err
 	}
 
 	res, err := r.Clients.InventoryClient.UpdateWarehouse(ctx, &inventorypb.UpdateWarehouseRequest{
 		DeliveryPartnerId: partnerID,
+		StoreId:           storeID,
 		Id:                input.ID,
 		Name:              input.Name,
 		Code:              input.Code,
@@ -266,18 +268,19 @@ func (r *mutationResolver) UpdateWarehouse(ctx context.Context, input model.Upda
 }
 
 // DeleteWarehouse is the resolver for the deleteWarehouse field.
-func (r *mutationResolver) DeleteWarehouse(ctx context.Context, id string, deliveryPartnerID *string) (*model.DeleteWarehouseResponse, error) {
+func (r *mutationResolver) DeleteWarehouse(ctx context.Context, id string, deliveryPartnerID *string, storeID *string) (*model.DeleteWarehouseResponse, error) {
 	if r.Clients == nil || r.Clients.InventoryClient == nil {
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, err := resolveDeliveryPartnerID(ctx, deliveryPartnerID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
 	if err != nil {
 		return nil, err
 	}
 
 	res, err := r.Clients.InventoryClient.DeleteWarehouse(ctx, &inventorypb.DeleteWarehouseRequest{
 		DeliveryPartnerId: partnerID,
+		StoreId:           resolvedStoreID,
 		Id:                id,
 	})
 	if err != nil {
@@ -355,18 +358,19 @@ func (r *queryResolver) Inventory(ctx context.Context, productID *string, varian
 }
 
 // Warehouse is the resolver for the warehouse field.
-func (r *queryResolver) Warehouse(ctx context.Context, id string, deliveryPartnerID *string) (*model.Warehouse, error) {
+func (r *queryResolver) Warehouse(ctx context.Context, id string, deliveryPartnerID *string, storeID *string) (*model.Warehouse, error) {
 	if r.Clients == nil || r.Clients.InventoryClient == nil {
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, err := resolveDeliveryPartnerID(ctx, deliveryPartnerID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
 	if err != nil {
 		return nil, err
 	}
 
 	res, err := r.Clients.InventoryClient.GetWarehouse(ctx, &inventorypb.GetWarehouseRequest{
 		DeliveryPartnerId: partnerID,
+		StoreId:           resolvedStoreID,
 		Id:                id,
 	})
 	if err != nil {
@@ -377,18 +381,43 @@ func (r *queryResolver) Warehouse(ctx context.Context, id string, deliveryPartne
 }
 
 // MyWarehouses is the resolver for the myWarehouses field.
-func (r *queryResolver) MyWarehouses(ctx context.Context, deliveryPartnerID *string) ([]*model.Warehouse, error) {
+func (r *queryResolver) MyWarehouses(ctx context.Context, deliveryPartnerID *string, storeID *string) ([]*model.Warehouse, error) {
 	if r.Clients == nil || r.Clients.InventoryClient == nil {
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, err := resolveDeliveryPartnerID(ctx, deliveryPartnerID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
 	if err != nil {
 		return nil, err
 	}
 
 	res, err := r.Clients.InventoryClient.ListWarehouses(ctx, &inventorypb.ListWarehousesRequest{
 		DeliveryPartnerId: partnerID,
+		StoreId:           resolvedStoreID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	result := make([]*model.Warehouse, len(res.Warehouses))
+	for i, w := range res.Warehouses {
+		result[i] = toModelWarehouse(w)
+	}
+	return result, nil
+}
+
+// StoreWarehouses is the resolver for the storeWarehouses field.
+func (r *queryResolver) StoreWarehouses(ctx context.Context, storeID string) ([]*model.Warehouse, error) {
+	if r.Clients == nil || r.Clients.InventoryClient == nil {
+		return nil, appErrors.Internal(nil, "inventory service client unavailable")
+	}
+
+	if _, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, storeID); err != nil {
+		return nil, err
+	}
+
+	res, err := r.Clients.InventoryClient.ListWarehouses(ctx, &inventorypb.ListWarehousesRequest{
+		StoreId: storeID,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)

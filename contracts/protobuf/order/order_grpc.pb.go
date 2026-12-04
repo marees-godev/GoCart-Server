@@ -19,11 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	OrderService_CreateOrder_FullMethodName       = "/gocart.order.v1.OrderService/CreateOrder"
-	OrderService_GetOrder_FullMethodName          = "/gocart.order.v1.OrderService/GetOrder"
-	OrderService_ListOrders_FullMethodName        = "/gocart.order.v1.OrderService/ListOrders"
-	OrderService_UpdateOrderStatus_FullMethodName = "/gocart.order.v1.OrderService/UpdateOrderStatus"
-	OrderService_CancelOrder_FullMethodName       = "/gocart.order.v1.OrderService/CancelOrder"
+	OrderService_CreateOrder_FullMethodName            = "/gocart.order.v1.OrderService/CreateOrder"
+	OrderService_GetOrder_FullMethodName               = "/gocart.order.v1.OrderService/GetOrder"
+	OrderService_ListOrders_FullMethodName             = "/gocart.order.v1.OrderService/ListOrders"
+	OrderService_ListStoreOrders_FullMethodName        = "/gocart.order.v1.OrderService/ListStoreOrders"
+	OrderService_GetStoreOrderAnalytics_FullMethodName = "/gocart.order.v1.OrderService/GetStoreOrderAnalytics"
+	OrderService_UpdateOrderStatus_FullMethodName      = "/gocart.order.v1.OrderService/UpdateOrderStatus"
+	OrderService_CancelOrder_FullMethodName            = "/gocart.order.v1.OrderService/CancelOrder"
 )
 
 // OrderServiceClient is the client API for OrderService service.
@@ -33,6 +35,8 @@ type OrderServiceClient interface {
 	CreateOrder(ctx context.Context, in *CreateOrderRequest, opts ...grpc.CallOption) (*CreateOrderResponse, error)
 	GetOrder(ctx context.Context, in *GetOrderRequest, opts ...grpc.CallOption) (*GetOrderResponse, error)
 	ListOrders(ctx context.Context, in *ListOrdersRequest, opts ...grpc.CallOption) (*ListOrdersResponse, error)
+	ListStoreOrders(ctx context.Context, in *ListStoreOrdersRequest, opts ...grpc.CallOption) (*ListOrdersResponse, error)
+	GetStoreOrderAnalytics(ctx context.Context, in *GetStoreOrderAnalyticsRequest, opts ...grpc.CallOption) (*GetStoreOrderAnalyticsResponse, error)
 	UpdateOrderStatus(ctx context.Context, in *UpdateOrderStatusRequest, opts ...grpc.CallOption) (*UpdateOrderStatusResponse, error)
 	CancelOrder(ctx context.Context, in *CancelOrderRequest, opts ...grpc.CallOption) (*CancelOrderResponse, error)
 }
@@ -75,6 +79,26 @@ func (c *orderServiceClient) ListOrders(ctx context.Context, in *ListOrdersReque
 	return out, nil
 }
 
+func (c *orderServiceClient) ListStoreOrders(ctx context.Context, in *ListStoreOrdersRequest, opts ...grpc.CallOption) (*ListOrdersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListOrdersResponse)
+	err := c.cc.Invoke(ctx, OrderService_ListStoreOrders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderServiceClient) GetStoreOrderAnalytics(ctx context.Context, in *GetStoreOrderAnalyticsRequest, opts ...grpc.CallOption) (*GetStoreOrderAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStoreOrderAnalyticsResponse)
+	err := c.cc.Invoke(ctx, OrderService_GetStoreOrderAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *orderServiceClient) UpdateOrderStatus(ctx context.Context, in *UpdateOrderStatusRequest, opts ...grpc.CallOption) (*UpdateOrderStatusResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpdateOrderStatusResponse)
@@ -102,6 +126,8 @@ type OrderServiceServer interface {
 	CreateOrder(context.Context, *CreateOrderRequest) (*CreateOrderResponse, error)
 	GetOrder(context.Context, *GetOrderRequest) (*GetOrderResponse, error)
 	ListOrders(context.Context, *ListOrdersRequest) (*ListOrdersResponse, error)
+	ListStoreOrders(context.Context, *ListStoreOrdersRequest) (*ListOrdersResponse, error)
+	GetStoreOrderAnalytics(context.Context, *GetStoreOrderAnalyticsRequest) (*GetStoreOrderAnalyticsResponse, error)
 	UpdateOrderStatus(context.Context, *UpdateOrderStatusRequest) (*UpdateOrderStatusResponse, error)
 	CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error)
 	mustEmbedUnimplementedOrderServiceServer()
@@ -122,6 +148,12 @@ func (UnimplementedOrderServiceServer) GetOrder(context.Context, *GetOrderReques
 }
 func (UnimplementedOrderServiceServer) ListOrders(context.Context, *ListOrdersRequest) (*ListOrdersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListOrders not implemented")
+}
+func (UnimplementedOrderServiceServer) ListStoreOrders(context.Context, *ListStoreOrdersRequest) (*ListOrdersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListStoreOrders not implemented")
+}
+func (UnimplementedOrderServiceServer) GetStoreOrderAnalytics(context.Context, *GetStoreOrderAnalyticsRequest) (*GetStoreOrderAnalyticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetStoreOrderAnalytics not implemented")
 }
 func (UnimplementedOrderServiceServer) UpdateOrderStatus(context.Context, *UpdateOrderStatusRequest) (*UpdateOrderStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateOrderStatus not implemented")
@@ -204,6 +236,42 @@ func _OrderService_ListOrders_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OrderService_ListStoreOrders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStoreOrdersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServiceServer).ListStoreOrders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OrderService_ListStoreOrders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServiceServer).ListStoreOrders(ctx, req.(*ListStoreOrdersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OrderService_GetStoreOrderAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStoreOrderAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServiceServer).GetStoreOrderAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OrderService_GetStoreOrderAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServiceServer).GetStoreOrderAnalytics(ctx, req.(*GetStoreOrderAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OrderService_UpdateOrderStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(UpdateOrderStatusRequest)
 	if err := dec(in); err != nil {
@@ -258,6 +326,14 @@ var OrderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListOrders",
 			Handler:    _OrderService_ListOrders_Handler,
+		},
+		{
+			MethodName: "ListStoreOrders",
+			Handler:    _OrderService_ListStoreOrders_Handler,
+		},
+		{
+			MethodName: "GetStoreOrderAnalytics",
+			Handler:    _OrderService_GetStoreOrderAnalytics_Handler,
 		},
 		{
 			MethodName: "UpdateOrderStatus",
