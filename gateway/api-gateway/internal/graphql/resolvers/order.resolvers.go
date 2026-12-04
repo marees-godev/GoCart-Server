@@ -15,6 +15,7 @@ import (
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
+	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	userpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/user"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
@@ -187,6 +188,28 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 		platformFee = *input.PlatformFee
 	}
 
+	couponCode := ""
+	if input.CouponCode != nil {
+		couponCode = strings.TrimSpace(*input.CouponCode)
+	}
+	targetStoreID := ""
+	if input.StoreID != nil {
+		targetStoreID = strings.TrimSpace(*input.StoreID)
+	}
+	if couponCode != "" && input.DiscountAmount == nil && targetStoreID != "" && r.Clients != nil && r.Clients.StoreClient != nil {
+		valResp, valErr := r.Clients.StoreClient.ValidateCoupon(ctx, &storepb.ValidateCouponRequest{
+			StoreId:     targetStoreID,
+			Code:        couponCode,
+			OrderAmount: discAmt,
+		})
+		if valErr == nil && valResp != nil {
+			if !valResp.GetValid() {
+				return nil, appErrors.BadRequest(valResp.GetMessage())
+			}
+			discAmt = valResp.GetDiscountAmount()
+		}
+	}
+
 	resp, err := client.CreateOrder(ctx, &orderpb.CreateOrderRequest{
 		UserId:            userID,
 		CartId:            cartID,
@@ -202,6 +225,36 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	if couponCode != "" && r.Clients != nil && r.Clients.StoreClient != nil {
+		redeemStoreID := targetStoreID
+		var redeemAmount float64
+		for _, o := range resp.GetOrders() {
+			if o == nil {
+				continue
+			}
+			if redeemStoreID == "" && o.GetStoreId() != "" {
+				redeemStoreID = o.GetStoreId()
+				redeemAmount = o.GetSubtotal()
+				break
+			}
+			if redeemStoreID != "" && o.GetStoreId() == redeemStoreID {
+				redeemAmount = o.GetSubtotal()
+				break
+			}
+		}
+		if redeemStoreID == "" && resp.GetOrder() != nil {
+			redeemStoreID = resp.GetOrder().GetStoreId()
+			redeemAmount = resp.GetOrder().GetSubtotal()
+		}
+		if redeemStoreID != "" {
+			_, _ = r.Clients.StoreClient.RedeemCoupon(ctx, &storepb.RedeemCouponRequest{
+				StoreId:     redeemStoreID,
+				Code:        couponCode,
+				OrderAmount: redeemAmount,
+			})
+		}
 	}
 
 	ord := mapProtoOrderToGraphQL(resp.GetOrder())

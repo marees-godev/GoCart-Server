@@ -775,7 +775,7 @@ func (r *queryResolver) ValidateCoupon(ctx context.Context, storeID string, code
 
 // StoreAnalytics is the resolver for the storeAnalytics field.
 func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, startDate *string, endDate *string) (*model.StoreAnalytics, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil || r.Clients.OrderClient == nil {
+	if r.Clients == nil || r.Clients.StoreClient == nil || r.Clients.OrderClient == nil || r.Clients.ProductClient == nil {
 		return nil, appErrors.Internal(nil, "required service clients unavailable")
 	}
 
@@ -801,19 +801,16 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	totalProducts := 0
-	if r.Clients.ProductClient != nil {
-		prodRes, prodErr := r.Clients.ProductClient.ListProducts(ctx, &productpb.ListProductsRequest{
-			StoreId: storeID,
-			Limit:   1,
-			Offset:  0,
-		})
-		if prodErr == nil && prodRes != nil {
-			totalProducts = int(prodRes.GetTotal())
-		}
+	prodRes, prodErr := r.Clients.ProductClient.ListProducts(ctx, &productpb.ListProductsRequest{
+		StoreId: storeID,
+		Limit:   1,
+		Offset:  0,
+	})
+	if prodErr != nil {
+		return nil, grpcclient.TranslateGRPCError(prodErr)
 	}
+	totalProducts := int(prodRes.GetTotal())
 
-	activeCoupons := 0
 	couponRes, couponErr := r.Clients.StoreClient.ListStoreCoupons(ctx, &storepb.ListStoreCouponsRequest{
 		StoreId:    storeID,
 		MerchantId: store.MerchantId,
@@ -821,9 +818,10 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 		Limit:      1,
 		Offset:     0,
 	})
-	if couponErr == nil && couponRes != nil {
-		activeCoupons = int(couponRes.GetTotal())
+	if couponErr != nil {
+		return nil, grpcclient.TranslateGRPCError(couponErr)
 	}
+	activeCoupons := int(couponRes.GetTotal())
 
 	statusBreakdown := make([]*model.OrderStatusCount, 0, len(orderAnalytics.GetOrdersByStatus()))
 	for _, sc := range orderAnalytics.GetOrdersByStatus() {

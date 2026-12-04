@@ -158,3 +158,24 @@ func (h *StoreGRPCHandler) ValidateCoupon(ctx context.Context, req *storepb.Vali
 		Coupon:         dto.ToCouponPB(result.Coupon),
 	}, nil
 }
+
+func (h *StoreGRPCHandler) RedeemCoupon(ctx context.Context, req *storepb.RedeemCouponRequest) (*storepb.ValidateCouponResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	if h.couponService == nil {
+		return nil, status.Error(codes.Internal, "coupon service is not configured")
+	}
+
+	result, err := h.couponService.RedeemCoupon(ctx, req.StoreId, req.Code, req.OrderAmount)
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+
+	return &storepb.ValidateCouponResponse{
+		Valid:          result.Valid,
+		DiscountAmount: result.DiscountAmount,
+		Message:        result.Message,
+		Coupon:         dto.ToCouponPB(result.Coupon),
+	}, nil
+}

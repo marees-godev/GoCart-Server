@@ -27,6 +27,7 @@ service StoreService {
   rpc GetCoupon (GetCouponRequest) returns (CouponResponse);
   rpc ListStoreCoupons (ListStoreCouponsRequest) returns (ListStoreCouponsResponse);
   rpc ValidateCoupon (ValidateCouponRequest) returns (ValidateCouponResponse);
+  rpc RedeemCoupon (RedeemCouponRequest) returns (ValidateCouponResponse);
 }
 
 message Store {
@@ -334,6 +335,12 @@ message ValidateCouponResponse {
   double discount_amount = 2;
   string message = 3;
   Coupon coupon = 4;
+}
+
+message RedeemCouponRequest {
+  string store_id = 1;
+  string code = 2;
+  double order_amount = 3;
 }
 
 

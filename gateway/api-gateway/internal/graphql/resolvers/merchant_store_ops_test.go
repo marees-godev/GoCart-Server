@@ -2,6 +2,7 @@ package resolvers
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -83,9 +84,13 @@ func (s *stubOrderClientOps) GetStoreOrderAnalytics(ctx context.Context, in *ord
 
 type stubProductClientOps struct {
 	productpb.ProductServiceClient
+	listErr error
 }
 
 func (s *stubProductClientOps) ListProducts(ctx context.Context, in *productpb.ListProductsRequest, opts ...grpc.CallOption) (*productpb.ListProductsResponse, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
 	return &productpb.ListProductsResponse{Total: 14}, nil
 }
 
@@ -151,5 +156,16 @@ func TestMerchantStoreOperations_OwnershipAndDelegation(t *testing.T) {
 	}
 	if analytics.TotalOrders != 10 || analytics.TotalProducts != 14 || analytics.ActiveCoupons != 2 || analytics.AvgStoreRating != 4.8 {
 		t.Fatalf("unexpected analytics aggregation: %+v", analytics)
+	}
+
+	// 5. StoreAnalytics propagates downstream product service errors
+	rErr := NewResolver(&gatewayGRPC.Clients{
+		StoreClient:     &stubStoreClientOps{stores: map[string]*storepb.Store{storeID: {Id: storeID, MerchantId: ownerID, AvgStoreRating: 4.8}}},
+		InventoryClient: &stubInventoryClientOps{},
+		OrderClient:     &stubOrderClientOps{},
+		ProductClient:   &stubProductClientOps{listErr: errors.New("product service unavailable")},
+	}, "1.0.0")
+	if _, err := rErr.Query().StoreAnalytics(ownerCtx, storeID, nil, nil); err == nil {
+		t.Fatal("expected error when product service fails in StoreAnalytics")
 	}
 }

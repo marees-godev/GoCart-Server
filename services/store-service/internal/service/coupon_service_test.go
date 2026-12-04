@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,7 +16,9 @@ import (
 )
 
 type mockCouponRepo struct {
-	coupons map[string]*model.Coupon
+	mu          sync.Mutex
+	coupons     map[string]*model.Coupon
+	getByCodeFn func(ctx context.Context, storeID, code string) (*model.Coupon, error)
 }
 
 func newMockCouponRepo() *mockCouponRepo {
@@ -61,6 +64,9 @@ func (m *mockCouponRepo) GetCouponByID(ctx context.Context, id string) (*model.C
 }
 
 func (m *mockCouponRepo) GetCouponByCode(ctx context.Context, storeID, code string) (*model.Coupon, error) {
+	if m.getByCodeFn != nil {
+		return m.getByCodeFn(ctx, storeID, code)
+	}
 	for _, c := range m.coupons {
 		if c.StoreID == storeID && strings.EqualFold(c.Code, code) {
 			cp := *c
@@ -71,6 +77,8 @@ func (m *mockCouponRepo) GetCouponByCode(ctx context.Context, storeID, code stri
 }
 
 func (m *mockCouponRepo) ListCouponsByStoreID(ctx context.Context, storeID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var res []*model.Coupon
 	for _, c := range m.coupons {
 		if c.StoreID == storeID && (!activeOnly || c.IsActive) {
@@ -79,6 +87,28 @@ func (m *mockCouponRepo) ListCouponsByStoreID(ctx context.Context, storeID strin
 		}
 	}
 	return res, len(res), nil
+}
+
+func (m *mockCouponRepo) RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*model.Coupon, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	for _, c := range m.coupons {
+		if c.StoreID == storeID && strings.EqualFold(c.Code, code) {
+			if !c.IsActive ||
+				(c.StartsAt != nil && now.Before(*c.StartsAt)) ||
+				(c.ExpiresAt != nil && now.After(*c.ExpiresAt)) ||
+				(c.UsageLimit != nil && c.UsedCount >= *c.UsageLimit) ||
+				orderAmount < c.MinOrderAmount {
+				return nil, appErrors.NotFound("coupon cannot be redeemed")
+			}
+			c.UsedCount++
+			c.UpdatedAt = now
+			cp := *c
+			return &cp, nil
+		}
+	}
+	return nil, appErrors.NotFound("coupon cannot be redeemed")
 }
 
 type stubStoreRepoForCoupon struct {
@@ -221,5 +251,102 @@ func TestCouponService_CRUD_Ownership_And_Validation(t *testing.T) {
 
 	if err := svc.DeleteCoupon(ownerCtx, created.ID, storeID, ownerMerchantID); err != nil {
 		t.Fatalf("DeleteCoupon failed: %v", err)
+	}
+}
+
+func TestCouponService_RedeemCoupon_AtomicUsageLimit(t *testing.T) {
+	storeID := uuid.NewString()
+	merchantID := uuid.NewString()
+	couponRepo := newMockCouponRepo()
+	storeRepo := &stubStoreRepoForCoupon{
+		stores: map[string]*model.Store{
+			storeID: {ID: storeID, MerchantID: merchantID},
+		},
+	}
+	svc := service.NewCouponService(couponRepo, storeRepo, nil)
+
+	ownerCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: merchantID,
+		Role:   auth.RoleMerchant,
+	})
+	limit := int32(3)
+	created, err := svc.CreateCoupon(ownerCtx, dto.CreateCouponRequest{
+		StoreID:        storeID,
+		MerchantID:     merchantID,
+		Code:           "LIMITED3",
+		DiscountType:   "FIXED_AMOUNT",
+		DiscountValue:  25,
+		MinOrderAmount: 50,
+		UsageLimit:     &limit,
+		IsActive:       true,
+	})
+	if err != nil {
+		t.Fatalf("CreateCoupon failed: %v", err)
+	}
+
+	const workers = 10
+	var wg sync.WaitGroup
+	results := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, redeemErr := svc.RedeemCoupon(context.Background(), storeID, "LIMITED3", 100)
+			results <- redeemErr
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	successCount := 0
+	failCount := 0
+	for rErr := range results {
+		if rErr == nil {
+			successCount++
+		} else {
+			failCount++
+		}
+	}
+	if successCount != 3 || failCount != 7 {
+		t.Fatalf("expected 3 successes and 7 failures, got success=%d fail=%d", successCount, failCount)
+	}
+
+	fetched, err := svc.GetCoupon(ownerCtx, created.ID, storeID, merchantID)
+	if err != nil {
+		t.Fatalf("GetCoupon failed: %v", err)
+	}
+	if fetched.UsedCount != 3 {
+		t.Fatalf("expected UsedCount=3, got %d", fetched.UsedCount)
+	}
+
+	valRes, err := svc.ValidateCoupon(context.Background(), storeID, "LIMITED3", 100)
+	if err != nil || valRes.Valid {
+		t.Fatalf("expected coupon to be invalid once limit reached, got valid=%v err=%v", valRes.Valid, err)
+	}
+}
+
+func TestCouponService_ValidateCoupon_PropagatesDatabaseErrors(t *testing.T) {
+	storeID := uuid.NewString()
+	couponRepo := newMockCouponRepo()
+	couponRepo.getByCodeFn = func(ctx context.Context, sID, code string) (*model.Coupon, error) {
+		return nil, appErrors.Internal(nil, "database connection timeout")
+	}
+	svc := service.NewCouponService(couponRepo, &stubStoreRepoForCoupon{}, nil)
+
+	res, err := svc.ValidateCoupon(context.Background(), storeID, "SAVE10", 100)
+	if err == nil {
+		t.Fatalf("expected database error to be propagated, got nil (res=%+v)", res)
+	}
+	if appErrors.IsNotFound(err) {
+		t.Fatalf("expected internal error, not NotFound: %v", err)
+	}
+
+	// Verify NotFound still returns Valid: false without error
+	couponRepo.getByCodeFn = func(ctx context.Context, sID, code string) (*model.Coupon, error) {
+		return nil, appErrors.NotFound("coupon not found")
+	}
+	res, err = svc.ValidateCoupon(context.Background(), storeID, "MISSING", 100)
+	if err != nil || res == nil || res.Valid || res.Message != "coupon not found" {
+		t.Fatalf("expected invalid-coupon response for NotFound, got res=%+v err=%v", res, err)
 	}
 }

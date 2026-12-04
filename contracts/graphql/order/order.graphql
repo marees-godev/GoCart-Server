@@ -58,6 +58,8 @@ input CreateOrderInput {
   currency: String
   orderType: OrderType
   idempotencyKey: String
+  couponCode: String
+  storeId: String
   discountAmount: Float
   platformFee: Float
   shippingFee: Float

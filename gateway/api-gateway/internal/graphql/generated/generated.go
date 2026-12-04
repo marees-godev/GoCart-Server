@@ -8728,6 +8728,8 @@ input CreateOrderInput {
   currency: String
   orderType: OrderType
   idempotencyKey: String
+  couponCode: String
+  storeId: String
   discountAmount: Float
   platformFee: Float
   shippingFee: Float
@@ -59892,7 +59894,7 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "orderType", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
+	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -59962,6 +59964,20 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 				return it, err
 			}
 			it.IdempotencyKey = data
+		case "couponCode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("couponCode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CouponCode = data
+		case "storeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StoreID = data
 		case "discountAmount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("discountAmount"))
 			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
