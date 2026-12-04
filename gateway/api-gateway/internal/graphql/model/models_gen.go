@@ -165,6 +165,29 @@ type ChangePasswordPayload struct {
 	Message string `json:"message"`
 }
 
+type Coupon struct {
+	ID                string             `json:"id"`
+	StoreID           string             `json:"storeId"`
+	Code              string             `json:"code"`
+	Description       string             `json:"description"`
+	DiscountType      CouponDiscountType `json:"discountType"`
+	DiscountValue     float64            `json:"discountValue"`
+	MinOrderAmount    float64            `json:"minOrderAmount"`
+	MaxDiscountAmount *float64           `json:"maxDiscountAmount,omitempty"`
+	UsageLimit        *int               `json:"usageLimit,omitempty"`
+	UsedCount         int                `json:"usedCount"`
+	StartsAt          *string            `json:"startsAt,omitempty"`
+	ExpiresAt         *string            `json:"expiresAt,omitempty"`
+	IsActive          bool               `json:"isActive"`
+	CreatedAt         string             `json:"createdAt"`
+	UpdatedAt         string             `json:"updatedAt"`
+}
+
+type CouponList struct {
+	Coupons []*Coupon `json:"coupons"`
+	Total   int       `json:"total"`
+}
+
 type CreateAddressInput struct {
 	Label        *string `json:"label,omitempty"`
 	FullName     string  `json:"fullName"`
@@ -183,6 +206,20 @@ type CreateCategoryInput struct {
 	ParentCategoryID *string `json:"parentCategoryId,omitempty"`
 	Description      *string `json:"description,omitempty"`
 	IsActive         *bool   `json:"isActive,omitempty"`
+}
+
+type CreateCouponInput struct {
+	StoreID           string             `json:"storeId"`
+	Code              string             `json:"code"`
+	Description       *string            `json:"description,omitempty"`
+	DiscountType      CouponDiscountType `json:"discountType"`
+	DiscountValue     float64            `json:"discountValue"`
+	MinOrderAmount    *float64           `json:"minOrderAmount,omitempty"`
+	MaxDiscountAmount *float64           `json:"maxDiscountAmount,omitempty"`
+	UsageLimit        *int               `json:"usageLimit,omitempty"`
+	StartsAt          *string            `json:"startsAt,omitempty"`
+	ExpiresAt         *string            `json:"expiresAt,omitempty"`
+	IsActive          *bool              `json:"isActive,omitempty"`
 }
 
 type CreateDeliveryInput struct {
@@ -279,14 +316,15 @@ type CreateStoreInput struct {
 }
 
 type CreateWarehouseInput struct {
-	DeliveryPartnerID string `json:"deliveryPartnerId"`
-	Name              string `json:"name"`
-	Code              string `json:"code"`
-	Street            string `json:"street"`
-	City              string `json:"city"`
-	State             string `json:"state"`
-	PostalCode        string `json:"postalCode"`
-	IsActive          *bool  `json:"isActive,omitempty"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
+	Name              string  `json:"name"`
+	Code              string  `json:"code"`
+	Street            string  `json:"street"`
+	City              string  `json:"city"`
+	State             string  `json:"state"`
+	PostalCode        string  `json:"postalCode"`
+	IsActive          *bool   `json:"isActive,omitempty"`
 }
 
 type CustomerActivity struct {
@@ -308,6 +346,11 @@ type DeleteAccountInput struct {
 }
 
 type DeleteCategoryResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+}
+
+type DeleteCouponResponse struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
 }
@@ -767,6 +810,11 @@ type OrderList struct {
 	Total  int      `json:"total"`
 }
 
+type OrderStatusCount struct {
+	Status string `json:"status"`
+	Count  int    `json:"count"`
+}
+
 type Payment struct {
 	ID                   string  `json:"id"`
 	OrderID              string  `json:"orderId"`
@@ -1196,6 +1244,21 @@ type Store struct {
 	UpdatedAt       string       `json:"updatedAt"`
 }
 
+type StoreAnalytics struct {
+	StoreID           string               `json:"storeId"`
+	TotalOrders       int                  `json:"totalOrders"`
+	CompletedOrders   int                  `json:"completedOrders"`
+	CancelledOrders   int                  `json:"cancelledOrders"`
+	PendingOrders     int                  `json:"pendingOrders"`
+	TotalRevenue      float64              `json:"totalRevenue"`
+	AverageOrderValue float64              `json:"averageOrderValue"`
+	TotalProducts     int                  `json:"totalProducts"`
+	ActiveCoupons     int                  `json:"activeCoupons"`
+	AvgStoreRating    float64              `json:"avgStoreRating"`
+	OrdersByStatus    []*OrderStatusCount  `json:"ordersByStatus"`
+	TopProducts       []*TopSellingProduct `json:"topProducts"`
+}
+
 type StoreAppeal struct {
 	ID           string  `json:"id"`
 	StoreID      string  `json:"storeId"`
@@ -1229,6 +1292,13 @@ type SubmitKYCInput struct {
 	Gstin             string  `json:"gstin"`
 }
 
+type TopSellingProduct struct {
+	ProductID     string  `json:"productId"`
+	ProductName   string  `json:"productName"`
+	TotalQuantity int     `json:"totalQuantity"`
+	TotalRevenue  float64 `json:"totalRevenue"`
+}
+
 type UpdateAddressInput struct {
 	Label        *string `json:"label,omitempty"`
 	FullName     *string `json:"fullName,omitempty"`
@@ -1247,6 +1317,21 @@ type UpdateCategoryInput struct {
 	ParentCategoryID *string `json:"parentCategoryId,omitempty"`
 	Description      *string `json:"description,omitempty"`
 	IsActive         *bool   `json:"isActive,omitempty"`
+}
+
+type UpdateCouponInput struct {
+	ID                string              `json:"id"`
+	StoreID           *string             `json:"storeId,omitempty"`
+	Code              *string             `json:"code,omitempty"`
+	Description       *string             `json:"description,omitempty"`
+	DiscountType      *CouponDiscountType `json:"discountType,omitempty"`
+	DiscountValue     *float64            `json:"discountValue,omitempty"`
+	MinOrderAmount    *float64            `json:"minOrderAmount,omitempty"`
+	MaxDiscountAmount *float64            `json:"maxDiscountAmount,omitempty"`
+	UsageLimit        *int                `json:"usageLimit,omitempty"`
+	StartsAt          *string             `json:"startsAt,omitempty"`
+	ExpiresAt         *string             `json:"expiresAt,omitempty"`
+	IsActive          *bool               `json:"isActive,omitempty"`
 }
 
 type UpdateDeliveryPartnerProfileInput struct {
@@ -1345,7 +1430,8 @@ type UpdateUserInput struct {
 
 type UpdateWarehouseInput struct {
 	ID                string  `json:"id"`
-	DeliveryPartnerID string  `json:"deliveryPartnerId"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
 	Name              *string `json:"name,omitempty"`
 	Code              *string `json:"code,omitempty"`
 	Street            *string `json:"street,omitempty"`
@@ -1394,6 +1480,13 @@ type ValidateCategoryResponse struct {
 	Category *Category `json:"category,omitempty"`
 }
 
+type ValidateCouponPayload struct {
+	Valid          bool    `json:"valid"`
+	DiscountAmount float64 `json:"discountAmount"`
+	Message        string  `json:"message"`
+	Coupon         *Coupon `json:"coupon,omitempty"`
+}
+
 type VerifyExchangeProductInput struct {
 	ExchangeID       string   `json:"exchangeId"`
 	ConditionRating  string   `json:"conditionRating"`
@@ -1416,7 +1509,8 @@ type VerifyProductInput struct {
 
 type Warehouse struct {
 	ID                string  `json:"id"`
-	DeliveryPartnerID string  `json:"deliveryPartnerId"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
 	Name              string  `json:"name"`
 	Code              string  `json:"code"`
 	Street            string  `json:"street"`
@@ -1519,6 +1613,47 @@ func (e *AuthRole) UnmarshalGQL(v interface{}) error {
 }
 
 func (e AuthRole) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type CouponDiscountType string
+
+const (
+	CouponDiscountTypePercentage  CouponDiscountType = "PERCENTAGE"
+	CouponDiscountTypeFixedAmount CouponDiscountType = "FIXED_AMOUNT"
+)
+
+var AllCouponDiscountType = []CouponDiscountType{
+	CouponDiscountTypePercentage,
+	CouponDiscountTypeFixedAmount,
+}
+
+func (e CouponDiscountType) IsValid() bool {
+	switch e {
+	case CouponDiscountTypePercentage, CouponDiscountTypeFixedAmount:
+		return true
+	}
+	return false
+}
+
+func (e CouponDiscountType) String() string {
+	return string(e)
+}
+
+func (e *CouponDiscountType) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CouponDiscountType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CouponDiscountType", str)
+	}
+	return nil
+}
+
+func (e CouponDiscountType) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

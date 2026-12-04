@@ -16,10 +16,13 @@ import (
 type WarehouseRepository interface {
 	CreateWarehouse(ctx context.Context, w *model.Warehouse) error
 	GetWarehouseByID(ctx context.Context, partnerID, id uuid.UUID) (*model.Warehouse, error)
+	GetWarehouseByIDAndStore(ctx context.Context, storeID, id uuid.UUID) (*model.Warehouse, error)
 	GetWarehousesByPartnerID(ctx context.Context, partnerID uuid.UUID) ([]*model.Warehouse, error)
+	GetWarehousesByStoreID(ctx context.Context, storeID uuid.UUID) ([]*model.Warehouse, error)
 	GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error)
 	UpdateWarehouse(ctx context.Context, w *model.Warehouse) (*model.Warehouse, error)
 	DeleteWarehouse(ctx context.Context, partnerID, id uuid.UUID) error
+	DeleteStoreWarehouse(ctx context.Context, storeID, id uuid.UUID) error
 }
 
 type pgWarehouseRepository struct {
@@ -30,9 +33,46 @@ func NewWarehouseRepository(pool *pgxpool.Pool) WarehouseRepository {
 	return &pgWarehouseRepository{pool: pool}
 }
 
+func nullableUUID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+func scanWarehouse(scanner interface{ Scan(...any) error }) (*model.Warehouse, error) {
+	var w model.Warehouse
+	var dpID, storeID *uuid.UUID
+	if err := scanner.Scan(
+		&w.ID,
+		&dpID,
+		&storeID,
+		&w.Name,
+		&w.Code,
+		&w.Street,
+		&w.City,
+		&w.State,
+		&w.PostalCode,
+		&w.IsActive,
+		&w.CreatedAt,
+		&w.UpdatedAt,
+	); err != nil {
+		return nil, err
+	}
+	if dpID != nil {
+		w.DeliveryPartnerID = *dpID
+	}
+	if storeID != nil {
+		w.StoreID = *storeID
+	}
+	return &w, nil
+}
+
+const warehouseColumns = `id, delivery_partner_id, store_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at`
+
 func (r *pgWarehouseRepository) CreateWarehouse(ctx context.Context, w *model.Warehouse) error {
-	if w.DeliveryPartnerID == uuid.Nil {
-		return appErrors.BadRequest("delivery_partner_id is mandatory to proceed")
+	if w.DeliveryPartnerID == uuid.Nil && w.StoreID == uuid.Nil {
+		return appErrors.BadRequest("delivery_partner_id or store_id is mandatory to proceed")
 	}
 	if w.ID == uuid.Nil {
 		w.ID = uuid.New()
@@ -46,14 +86,18 @@ func (r *pgWarehouseRepository) CreateWarehouse(ctx context.Context, w *model.Wa
 	}
 
 	query := `
-		INSERT INTO warehouses (id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		INSERT INTO warehouses (id, delivery_partner_id, store_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
-	_, err := r.pool.Exec(ctx, query, w.ID, w.DeliveryPartnerID, w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.CreatedAt, w.UpdatedAt)
+	_, err := r.pool.Exec(
+		ctx, query,
+		w.ID, nullableUUID(w.DeliveryPartnerID), nullableUUID(w.StoreID),
+		w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.CreatedAt, w.UpdatedAt,
+	)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return appErrors.Conflict("warehouse code already exists for this delivery partner")
+			return appErrors.Conflict("warehouse code already exists for this owner")
 		}
 		return appErrors.Internal(err, "failed to create warehouse")
 	}
@@ -68,130 +112,82 @@ func (r *pgWarehouseRepository) GetWarehouseByID(ctx context.Context, partnerID,
 	var query string
 	var args []any
 	if partnerID != uuid.Nil {
-		query = `
-			SELECT id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-			FROM warehouses
-			WHERE id = $1 AND delivery_partner_id = $2
-		`
+		query = `SELECT ` + warehouseColumns + ` FROM warehouses WHERE id = $1 AND delivery_partner_id = $2`
 		args = []any{id, partnerID}
 	} else {
-		query = `
-			SELECT id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-			FROM warehouses
-			WHERE id = $1
-		`
+		query = `SELECT ` + warehouseColumns + ` FROM warehouses WHERE id = $1`
 		args = []any{id}
 	}
 
-	var w model.Warehouse
-	err := r.pool.QueryRow(ctx, query, args...).Scan(
-		&w.ID,
-		&w.DeliveryPartnerID,
-		&w.Name,
-		&w.Code,
-		&w.Street,
-		&w.City,
-		&w.State,
-		&w.PostalCode,
-		&w.IsActive,
-		&w.CreatedAt,
-		&w.UpdatedAt,
-	)
+	w, err := scanWarehouse(r.pool.QueryRow(ctx, query, args...))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, appErrors.NotFound("warehouse not found")
 		}
 		return nil, appErrors.Internal(err, "failed to get warehouse")
 	}
-	return &w, nil
+	return w, nil
+}
+
+func (r *pgWarehouseRepository) GetWarehouseByIDAndStore(ctx context.Context, storeID, id uuid.UUID) (*model.Warehouse, error) {
+	if id == uuid.Nil {
+		return nil, appErrors.BadRequest("warehouse id is required")
+	}
+	if storeID == uuid.Nil {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+
+	query := `SELECT ` + warehouseColumns + ` FROM warehouses WHERE id = $1 AND store_id = $2`
+	w, err := scanWarehouse(r.pool.QueryRow(ctx, query, id, storeID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.NotFound("warehouse not found")
+		}
+		return nil, appErrors.Internal(err, "failed to get warehouse")
+	}
+	return w, nil
 }
 
 func (r *pgWarehouseRepository) GetWarehousesByPartnerID(ctx context.Context, partnerID uuid.UUID) ([]*model.Warehouse, error) {
 	var query string
 	var args []any
 	if partnerID != uuid.Nil {
-		query = `
-			SELECT id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-			FROM warehouses
-			WHERE delivery_partner_id = $1
-			ORDER BY name ASC
-		`
+		query = `SELECT ` + warehouseColumns + ` FROM warehouses WHERE delivery_partner_id = $1 ORDER BY name ASC`
 		args = []any{partnerID}
 	} else {
-		query = `
-			SELECT id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-			FROM warehouses
-			ORDER BY name ASC
-		`
+		query = `SELECT ` + warehouseColumns + ` FROM warehouses ORDER BY name ASC`
 	}
 
+	return r.queryWarehouses(ctx, query, args...)
+}
+
+func (r *pgWarehouseRepository) GetWarehousesByStoreID(ctx context.Context, storeID uuid.UUID) ([]*model.Warehouse, error) {
+	if storeID == uuid.Nil {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+	query := `SELECT ` + warehouseColumns + ` FROM warehouses WHERE store_id = $1 ORDER BY name ASC`
+	return r.queryWarehouses(ctx, query, storeID)
+}
+
+func (r *pgWarehouseRepository) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {
+	query := `SELECT ` + warehouseColumns + ` FROM warehouses WHERE is_active = TRUE ORDER BY name ASC`
+	return r.queryWarehouses(ctx, query)
+}
+
+func (r *pgWarehouseRepository) queryWarehouses(ctx context.Context, query string, args ...any) ([]*model.Warehouse, error) {
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to query warehouses")
 	}
 	defer rows.Close()
 
-	var warehouses []*model.Warehouse
+	warehouses := make([]*model.Warehouse, 0)
 	for rows.Next() {
-		var w model.Warehouse
-		if err := rows.Scan(
-			&w.ID,
-			&w.DeliveryPartnerID,
-			&w.Name,
-			&w.Code,
-			&w.Street,
-			&w.City,
-			&w.State,
-			&w.PostalCode,
-			&w.IsActive,
-			&w.CreatedAt,
-			&w.UpdatedAt,
-		); err != nil {
+		w, err := scanWarehouse(rows)
+		if err != nil {
 			return nil, appErrors.Internal(err, "failed to scan warehouse")
 		}
-		warehouses = append(warehouses, &w)
-	}
-	if warehouses == nil {
-		warehouses = make([]*model.Warehouse, 0)
-	}
-	return warehouses, nil
-}
-
-func (r *pgWarehouseRepository) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {
-	query := `
-		SELECT id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-		FROM warehouses
-		WHERE is_active = TRUE
-		ORDER BY name ASC
-	`
-	rows, err := r.pool.Query(ctx, query)
-	if err != nil {
-		return nil, appErrors.Internal(err, "failed to query available warehouses")
-	}
-	defer rows.Close()
-
-	var warehouses []*model.Warehouse
-	for rows.Next() {
-		var w model.Warehouse
-		if err := rows.Scan(
-			&w.ID,
-			&w.DeliveryPartnerID,
-			&w.Name,
-			&w.Code,
-			&w.Street,
-			&w.City,
-			&w.State,
-			&w.PostalCode,
-			&w.IsActive,
-			&w.CreatedAt,
-			&w.UpdatedAt,
-		); err != nil {
-			return nil, appErrors.Internal(err, "failed to scan warehouse")
-		}
-		warehouses = append(warehouses, &w)
-	}
-	if warehouses == nil {
-		warehouses = make([]*model.Warehouse, 0)
+		warehouses = append(warehouses, w)
 	}
 	return warehouses, nil
 }
@@ -204,55 +200,51 @@ func (r *pgWarehouseRepository) UpdateWarehouse(ctx context.Context, w *model.Wa
 
 	var query string
 	var args []any
-	if w.DeliveryPartnerID != uuid.Nil {
+	switch {
+	case w.StoreID != uuid.Nil && w.DeliveryPartnerID == uuid.Nil:
+		query = `
+			UPDATE warehouses
+			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
+			WHERE id = $9 AND store_id = $10
+			RETURNING ` + warehouseColumns
+		args = []any{
+			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
+			w.ID, w.StoreID,
+		}
+	case w.DeliveryPartnerID != uuid.Nil:
 		query = `
 			UPDATE warehouses
 			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
 			WHERE id = $9 AND delivery_partner_id = $10
-			RETURNING id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-		`
+			RETURNING ` + warehouseColumns
 		args = []any{
 			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
 			w.ID, w.DeliveryPartnerID,
 		}
-	} else {
+	default:
 		query = `
 			UPDATE warehouses
 			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
 			WHERE id = $9
-			RETURNING id, delivery_partner_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at
-		`
+			RETURNING ` + warehouseColumns
 		args = []any{
 			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
 			w.ID,
 		}
 	}
 
-	var updated model.Warehouse
-	err := r.pool.QueryRow(ctx, query, args...).Scan(
-		&updated.ID,
-		&updated.DeliveryPartnerID,
-		&updated.Name,
-		&updated.Code,
-		&updated.Street,
-		&updated.City,
-		&updated.State,
-		&updated.PostalCode,
-		&updated.IsActive,
-		&updated.CreatedAt,
-		&updated.UpdatedAt,
-	)
+	updated, err := scanWarehouse(r.pool.QueryRow(ctx, query, args...))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, appErrors.NotFound("warehouse not found")
 		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, appErrors.Conflict("warehouse code already exists for this delivery partner")
+			return nil, appErrors.Conflict("warehouse code already exists for this owner")
 		}
 		return nil, appErrors.Internal(err, "failed to update warehouse")
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 func (r *pgWarehouseRepository) DeleteWarehouse(ctx context.Context, partnerID, id uuid.UUID) error {
@@ -271,6 +263,24 @@ func (r *pgWarehouseRepository) DeleteWarehouse(ctx context.Context, partnerID, 
 	}
 
 	tag, err := r.pool.Exec(ctx, query, args...)
+	if err != nil {
+		return appErrors.Internal(err, "failed to delete warehouse")
+	}
+	if tag.RowsAffected() == 0 {
+		return appErrors.NotFound("warehouse not found")
+	}
+	return nil
+}
+
+func (r *pgWarehouseRepository) DeleteStoreWarehouse(ctx context.Context, storeID, id uuid.UUID) error {
+	if id == uuid.Nil {
+		return appErrors.BadRequest("warehouse id is required")
+	}
+	if storeID == uuid.Nil {
+		return appErrors.BadRequest("store_id is required")
+	}
+
+	tag, err := r.pool.Exec(ctx, `DELETE FROM warehouses WHERE id = $1 AND store_id = $2`, id, storeID)
 	if err != nil {
 		return appErrors.Internal(err, "failed to delete warehouse")
 	}

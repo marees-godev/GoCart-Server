@@ -6,31 +6,66 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/inventory-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/inventory-service/internal/model"
 )
 
+func (s *inventoryService) verifyStoreOwnership(ctx context.Context, storeID string) error {
+	user, ok := auth.UserFromContext(ctx)
+	if !ok || user == nil || user.Role != auth.RoleMerchant {
+		return nil
+	}
+	if s.productClient == nil {
+		return appErrors.Internal(nil, "store verification client unavailable")
+	}
+	owned, err := s.productClient.VerifyStoreMerchant(ctx, user.UserID, storeID)
+	if err != nil {
+		return err
+	}
+	if !owned {
+		return appErrors.Forbidden("you do not own this store")
+	}
+	return nil
+}
+
 func (s *inventoryService) CreateWarehouse(ctx context.Context, partnerID string, req *dto.CreateWarehouseRequest) (*model.Warehouse, error) {
 	if s.whRepo == nil {
 		return nil, appErrors.Internal(nil, "warehouse repository is not configured")
 	}
-
-	targetPartner := strings.TrimSpace(partnerID)
-	if targetPartner == "" && req != nil && strings.TrimSpace(req.DeliveryPartnerID) != "" {
-		targetPartner = strings.TrimSpace(req.DeliveryPartnerID)
-	}
-	if targetPartner == "" {
-		return nil, appErrors.BadRequest("delivery_partner_id is required")
-	}
-
-	partnerUUID, err := uuid.Parse(targetPartner)
-	if err != nil {
-		return nil, appErrors.BadRequest("invalid delivery_partner_id uuid format")
-	}
-
 	if req == nil {
 		return nil, appErrors.BadRequest("warehouse payload is required")
+	}
+
+	targetPartner := strings.TrimSpace(partnerID)
+	if targetPartner == "" && strings.TrimSpace(req.DeliveryPartnerID) != "" {
+		targetPartner = strings.TrimSpace(req.DeliveryPartnerID)
+	}
+	targetStore := strings.TrimSpace(req.StoreID)
+
+	if targetPartner == "" && targetStore == "" {
+		return nil, appErrors.BadRequest("delivery_partner_id or store_id is required")
+	}
+
+	var partnerUUID, storeUUID uuid.UUID
+	var err error
+	if targetPartner != "" {
+		partnerUUID, err = uuid.Parse(targetPartner)
+		if err != nil {
+			return nil, appErrors.BadRequest("invalid delivery_partner_id uuid format")
+		}
+	}
+	if targetStore != "" {
+		storeUUID, err = uuid.Parse(targetStore)
+		if err != nil {
+			return nil, appErrors.BadRequest("invalid store_id uuid format")
+		}
+		if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
+			return nil, err
+		}
+	} else if user, ok := auth.UserFromContext(ctx); ok && user != nil && user.Role == auth.RoleMerchant {
+		return nil, appErrors.BadRequest("store_id is required for merchant warehouses")
 	}
 
 	name := strings.TrimSpace(req.Name)
@@ -62,6 +97,7 @@ func (s *inventoryService) CreateWarehouse(ctx context.Context, partnerID string
 	warehouse := &model.Warehouse{
 		ID:                uuid.New(),
 		DeliveryPartnerID: partnerUUID,
+		StoreID:           storeUUID,
 		Name:              name,
 		Code:              code,
 		Street:            strings.TrimSpace(req.Street),
@@ -104,7 +140,29 @@ func (s *inventoryService) UpdateWarehouse(ctx context.Context, partnerID string
 		return nil, appErrors.BadRequest("invalid warehouse_id uuid format")
 	}
 
-	existing, err := s.whRepo.GetWarehouseByID(ctx, partnerUUID, warehouseUUID)
+	var existing *model.Warehouse
+	if req != nil && strings.TrimSpace(req.StoreID) != "" {
+		storeUUID, parseErr := uuid.Parse(strings.TrimSpace(req.StoreID))
+		if parseErr != nil {
+			return nil, appErrors.BadRequest("invalid store_id uuid format")
+		}
+		if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
+			return nil, err
+		}
+		existing, err = s.whRepo.GetWarehouseByIDAndStore(ctx, storeUUID, warehouseUUID)
+	} else {
+		existing, err = s.whRepo.GetWarehouseByID(ctx, partnerUUID, warehouseUUID)
+		if err == nil && existing != nil {
+			if user, ok := auth.UserFromContext(ctx); ok && user != nil && user.Role == auth.RoleMerchant {
+				if existing.StoreID == uuid.Nil {
+					return nil, appErrors.Forbidden("you do not own this warehouse")
+				}
+				if ownErr := s.verifyStoreOwnership(ctx, existing.StoreID.String()); ownErr != nil {
+					return nil, ownErr
+				}
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +222,35 @@ func (s *inventoryService) DeleteWarehouse(ctx context.Context, partnerID string
 	return s.whRepo.DeleteWarehouse(ctx, partnerUUID, warehouseUUID)
 }
 
+func (s *inventoryService) DeleteStoreWarehouse(ctx context.Context, storeID string, warehouseID string) error {
+	if s.whRepo == nil {
+		return appErrors.Internal(nil, "warehouse repository is not configured")
+	}
+
+	targetStore := strings.TrimSpace(storeID)
+	if targetStore == "" {
+		return appErrors.BadRequest("store_id is required")
+	}
+	storeUUID, err := uuid.Parse(targetStore)
+	if err != nil {
+		return appErrors.BadRequest("invalid store_id uuid format")
+	}
+	if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
+		return err
+	}
+
+	targetWarehouse := strings.TrimSpace(warehouseID)
+	if targetWarehouse == "" {
+		return appErrors.BadRequest("warehouse_id is required")
+	}
+	warehouseUUID, err := uuid.Parse(targetWarehouse)
+	if err != nil {
+		return appErrors.BadRequest("invalid warehouse_id uuid format")
+	}
+
+	return s.whRepo.DeleteStoreWarehouse(ctx, storeUUID, warehouseUUID)
+}
+
 func (s *inventoryService) GetWarehouseByID(ctx context.Context, partnerID string, warehouseID string) (*model.Warehouse, error) {
 	if s.whRepo == nil {
 		return nil, appErrors.Internal(nil, "warehouse repository is not configured")
@@ -187,7 +274,48 @@ func (s *inventoryService) GetWarehouseByID(ctx context.Context, partnerID strin
 		}
 	}
 
-	return s.whRepo.GetWarehouseByID(ctx, partnerUUID, warehouseUUID)
+	wh, err := s.whRepo.GetWarehouseByID(ctx, partnerUUID, warehouseUUID)
+	if err != nil {
+		return nil, err
+	}
+	if user, ok := auth.UserFromContext(ctx); ok && user != nil && user.Role == auth.RoleMerchant {
+		if wh.StoreID == uuid.Nil {
+			return nil, appErrors.Forbidden("you do not own this warehouse")
+		}
+		if ownErr := s.verifyStoreOwnership(ctx, wh.StoreID.String()); ownErr != nil {
+			return nil, ownErr
+		}
+	}
+	return wh, nil
+}
+
+func (s *inventoryService) GetStoreWarehouseByID(ctx context.Context, storeID string, warehouseID string) (*model.Warehouse, error) {
+	if s.whRepo == nil {
+		return nil, appErrors.Internal(nil, "warehouse repository is not configured")
+	}
+
+	targetStore := strings.TrimSpace(storeID)
+	if targetStore == "" {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+	storeUUID, err := uuid.Parse(targetStore)
+	if err != nil {
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
+	}
+	if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
+		return nil, err
+	}
+
+	targetWarehouse := strings.TrimSpace(warehouseID)
+	if targetWarehouse == "" {
+		return nil, appErrors.BadRequest("warehouse_id is required")
+	}
+	warehouseUUID, err := uuid.Parse(targetWarehouse)
+	if err != nil {
+		return nil, appErrors.BadRequest("invalid warehouse_id uuid format")
+	}
+
+	return s.whRepo.GetWarehouseByIDAndStore(ctx, storeUUID, warehouseUUID)
 }
 
 func (s *inventoryService) GetPartnerWarehouses(ctx context.Context, partnerID string) ([]*model.Warehouse, error) {
@@ -206,6 +334,26 @@ func (s *inventoryService) GetPartnerWarehouses(ctx context.Context, partnerID s
 	}
 
 	return s.whRepo.GetWarehousesByPartnerID(ctx, partnerUUID)
+}
+
+func (s *inventoryService) GetStoreWarehouses(ctx context.Context, storeID string) ([]*model.Warehouse, error) {
+	if s.whRepo == nil {
+		return nil, appErrors.Internal(nil, "warehouse repository is not configured")
+	}
+
+	targetStore := strings.TrimSpace(storeID)
+	if targetStore == "" {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+	storeUUID, err := uuid.Parse(targetStore)
+	if err != nil {
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
+	}
+	if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
+		return nil, err
+	}
+
+	return s.whRepo.GetWarehousesByStoreID(ctx, storeUUID)
 }
 
 func (s *inventoryService) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {

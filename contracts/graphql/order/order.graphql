@@ -68,6 +68,7 @@ extend type Query {
   getOrder(id: ID!): Order @auth
   listMyOrders(limit: Int, offset: Int): OrderList! @auth
   orders(userId: String!, limit: Int, offset: Int): OrderList! @auth
+  storeOrders(storeId: ID!, status: String, limit: Int, offset: Int): OrderList! @auth(requires: [MERCHANT, ADMIN])
 }
 
 extend type Mutation {

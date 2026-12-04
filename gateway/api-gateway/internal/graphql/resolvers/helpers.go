@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
+	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 )
 
@@ -36,4 +38,15 @@ func getAuthUser(ctx context.Context) *auth.UserContext {
 		return nil
 	}
 	return userCtx
+}
+
+func verifyOptionalStoreOwnership(ctx context.Context, storeClient storepb.StoreServiceClient, storeID *string) (string, error) {
+	if storeID == nil || strings.TrimSpace(*storeID) == "" {
+		return "", nil
+	}
+	cleaned := strings.TrimSpace(*storeID)
+	if _, err := verifyStoreOwnership(ctx, storeClient, cleaned); err != nil {
+		return "", err
+	}
+	return cleaned, nil
 }

@@ -156,6 +156,7 @@ message Warehouse {
   bool is_active = 9;
   string created_at = 10;
   string updated_at = 11;
+  string store_id = 12;
 }
 
 message CreateWarehouseRequest {
@@ -167,6 +168,7 @@ message CreateWarehouseRequest {
   string state = 6;
   string postal_code = 7;
   bool is_active = 8;
+  string store_id = 9;
 }
 
 message UpdateWarehouseRequest {
@@ -179,11 +181,13 @@ message UpdateWarehouseRequest {
   optional string state = 7;
   optional string postal_code = 8;
   optional bool is_active = 9;
+  string store_id = 10;
 }
 
 message DeleteWarehouseRequest {
   string delivery_partner_id = 1;
   string id = 2;
+  string store_id = 3;
 }
 
 message DeleteWarehouseResponse {
@@ -194,10 +198,12 @@ message DeleteWarehouseResponse {
 message GetWarehouseRequest {
   string delivery_partner_id = 1;
   string id = 2;
+  string store_id = 3;
 }
 
 message ListWarehousesRequest {
   string delivery_partner_id = 1;
+  string store_id = 2;
 }
 
 message ListWarehousesResponse {

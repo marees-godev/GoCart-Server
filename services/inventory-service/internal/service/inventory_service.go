@@ -31,8 +31,11 @@ type InventoryService interface {
 	CreateWarehouse(ctx context.Context, partnerID string, req *dto.CreateWarehouseRequest) (*model.Warehouse, error)
 	UpdateWarehouse(ctx context.Context, partnerID string, warehouseID string, req *dto.UpdateWarehouseRequest) (*model.Warehouse, error)
 	DeleteWarehouse(ctx context.Context, partnerID string, warehouseID string) error
+	DeleteStoreWarehouse(ctx context.Context, storeID string, warehouseID string) error
 	GetWarehouseByID(ctx context.Context, partnerID string, warehouseID string) (*model.Warehouse, error)
+	GetStoreWarehouseByID(ctx context.Context, storeID string, warehouseID string) (*model.Warehouse, error)
 	GetPartnerWarehouses(ctx context.Context, partnerID string) ([]*model.Warehouse, error)
+	GetStoreWarehouses(ctx context.Context, storeID string) ([]*model.Warehouse, error)
 	GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error)
 }
 

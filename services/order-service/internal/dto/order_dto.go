@@ -42,3 +42,40 @@ type ListOrdersResult struct {
 	Orders []*model.Order `json:"orders"`
 	Total  int            `json:"total"`
 }
+
+type ListStoreOrdersInput struct {
+	StoreID string `json:"store_id"`
+	Status  string `json:"status"`
+	Limit   int    `json:"limit"`
+	Offset  int    `json:"offset"`
+}
+
+type GetStoreOrderAnalyticsInput struct {
+	StoreID   string `json:"store_id"`
+	StartDate string `json:"start_date"`
+	EndDate   string `json:"end_date"`
+}
+
+type OrderStatusCount struct {
+	Status string `json:"status"`
+	Count  int    `json:"count"`
+}
+
+type TopSellingProduct struct {
+	ProductID     string  `json:"product_id"`
+	ProductName   string  `json:"product_name"`
+	TotalQuantity int     `json:"total_quantity"`
+	TotalRevenue  float64 `json:"total_revenue"`
+}
+
+type StoreOrderAnalytics struct {
+	StoreID           string              `json:"store_id"`
+	TotalOrders       int                 `json:"total_orders"`
+	CompletedOrders   int                 `json:"completed_orders"`
+	CancelledOrders   int                 `json:"cancelled_orders"`
+	PendingOrders     int                 `json:"pending_orders"`
+	TotalRevenue      float64             `json:"total_revenue"`
+	AverageOrderValue float64             `json:"average_order_value"`
+	OrdersByStatus    []OrderStatusCount  `json:"orders_by_status"`
+	TopProducts       []TopSellingProduct `json:"top_products"`
+}

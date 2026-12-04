@@ -9,6 +9,7 @@ import (
 type Warehouse struct {
 	ID                uuid.UUID `json:"id" db:"id"`
 	DeliveryPartnerID uuid.UUID `json:"delivery_partner_id" db:"delivery_partner_id"`
+	StoreID           uuid.UUID `json:"store_id" db:"store_id"`
 	Name              string    `json:"name" db:"name"`
 	Code              string    `json:"code" db:"code"`
 	Street            string    `json:"street" db:"street"`

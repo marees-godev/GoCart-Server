@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	inventoryGRPC "github.com/marees-godev/GoCart-Server/services/inventory-service/internal/grpc"
 	"github.com/marees-godev/GoCart-Server/services/inventory-service/internal/model"
@@ -127,6 +128,39 @@ func (r *memoryWarehouseRepo) DeleteWarehouse(ctx context.Context, partnerID, id
 		return appErrors.NotFound("warehouse not found")
 	}
 
+	delete(r.warehouses, id)
+	return nil
+}
+
+func (r *memoryWarehouseRepo) GetWarehouseByIDAndStore(ctx context.Context, storeID, id uuid.UUID) (*model.Warehouse, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	w, ok := r.warehouses[id]
+	if !ok || (storeID != uuid.Nil && w.StoreID != storeID) {
+		return nil, appErrors.NotFound("warehouse not found")
+	}
+	return w, nil
+}
+
+func (r *memoryWarehouseRepo) GetWarehousesByStoreID(ctx context.Context, storeID uuid.UUID) ([]*model.Warehouse, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var list []*model.Warehouse
+	for _, w := range r.warehouses {
+		if w.StoreID == storeID {
+			list = append(list, w)
+		}
+	}
+	return list, nil
+}
+
+func (r *memoryWarehouseRepo) DeleteStoreWarehouse(ctx context.Context, storeID, id uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w, ok := r.warehouses[id]
+	if !ok || (storeID != uuid.Nil && w.StoreID != storeID) {
+		return appErrors.NotFound("warehouse not found")
+	}
 	delete(r.warehouses, id)
 	return nil
 }
@@ -274,5 +308,92 @@ func TestInventoryGRPCServer_CreateInventory_WithWarehouseID(t *testing.T) {
 	}
 	if getResp.Inventory.WarehouseId != whID {
 		t.Errorf("expected fetched WarehouseId %s, got %s", whID, getResp.Inventory.WarehouseId)
+	}
+}
+
+func TestInventoryGRPCServer_MerchantStoreWarehouseCRUD(t *testing.T) {
+	mockCli := newMockProductClient()
+	whRepo := newMemoryWarehouseRepo()
+	svc := service.NewInventoryService(nil, mockCli, whRepo)
+	server := inventoryGRPC.NewInventoryGRPCServer(svc)
+
+	storeID := uuid.NewString()
+	ownerMerchantID := uuid.NewString()
+	otherMerchantID := uuid.NewString()
+	mockCli.merchantOwnership[storeID] = ownerMerchantID
+
+	ownerCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: ownerMerchantID,
+		Role:   auth.RoleMerchant,
+	})
+	otherCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: otherMerchantID,
+		Role:   auth.RoleMerchant,
+	})
+
+	// 1. Non-owner merchant cannot create store warehouse
+	_, err := server.CreateWarehouse(otherCtx, &inventorypb.CreateWarehouseRequest{
+		StoreId:  storeID,
+		Name:     "Unauthorized Hub",
+		Code:     "UNAUTH-01",
+		City:     "Austin",
+		State:    "TX",
+		IsActive: true,
+	})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for non-owner CreateWarehouse, got %v", err)
+	}
+
+	// 2. Owner merchant creates store warehouse
+	createResp, err := server.CreateWarehouse(ownerCtx, &inventorypb.CreateWarehouseRequest{
+		StoreId:    storeID,
+		Name:       "Merchant Store Hub",
+		Code:       "MSH-01",
+		Street:     "456 Market St",
+		City:       "San Jose",
+		State:      "CA",
+		PostalCode: "95113",
+		IsActive:   true,
+	})
+	if err != nil {
+		t.Fatalf("CreateWarehouse for merchant failed: %v", err)
+	}
+	if createResp.Warehouse.StoreId != storeID || createResp.Warehouse.DeliveryPartnerId != "" {
+		t.Fatalf("unexpected warehouse owner fields: %+v", createResp.Warehouse)
+	}
+
+	// 3. Owner lists store warehouses
+	listResp, err := server.ListWarehouses(ownerCtx, &inventorypb.ListWarehousesRequest{StoreId: storeID})
+	if err != nil || len(listResp.Warehouses) != 1 {
+		t.Fatalf("ListWarehouses for store failed: len=%d err=%v", len(listResp.Warehouses), err)
+	}
+
+	// 4. Owner updates store warehouse
+	newName := "Merchant Store Hub Updated"
+	updResp, err := server.UpdateWarehouse(ownerCtx, &inventorypb.UpdateWarehouseRequest{
+		Id:      createResp.Warehouse.Id,
+		StoreId: storeID,
+		Name:    &newName,
+	})
+	if err != nil || updResp.Warehouse.Name != newName {
+		t.Fatalf("UpdateWarehouse for store failed: %v", err)
+	}
+
+	// 5. Non-owner cannot delete store warehouse
+	_, err = server.DeleteWarehouse(otherCtx, &inventorypb.DeleteWarehouseRequest{
+		Id:      createResp.Warehouse.Id,
+		StoreId: storeID,
+	})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for non-owner DeleteWarehouse, got %v", err)
+	}
+
+	// 6. Owner deletes store warehouse
+	delResp, err := server.DeleteWarehouse(ownerCtx, &inventorypb.DeleteWarehouseRequest{
+		Id:      createResp.Warehouse.Id,
+		StoreId: storeID,
+	})
+	if err != nil || !delResp.Success {
+		t.Fatalf("DeleteWarehouse for store failed: %v", err)
 	}
 }
