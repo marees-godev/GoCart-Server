@@ -115,6 +115,77 @@ func (h *OrderGRPCHandler) ListOrders(ctx context.Context, req *orderpb.ListOrde
 	}, nil
 }
 
+func (h *OrderGRPCHandler) ListStoreOrders(ctx context.Context, req *orderpb.ListStoreOrdersRequest) (*orderpb.ListOrdersResponse, error) {
+	if req == nil || req.GetStoreId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "store_id is required")
+	}
+
+	result, err := h.svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{
+		StoreID: req.GetStoreId(),
+		Status:  req.GetStatus(),
+		Limit:   int(req.GetLimit()),
+		Offset:  int(req.GetOffset()),
+	})
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+
+	protoOrders := make([]*orderpb.Order, len(result.Orders))
+	for i, o := range result.Orders {
+		protoOrders[i] = mapModelToProtoOrder(o)
+	}
+
+	return &orderpb.ListOrdersResponse{
+		Orders: protoOrders,
+		Total:  int32(result.Total),
+	}, nil
+}
+
+func (h *OrderGRPCHandler) GetStoreOrderAnalytics(ctx context.Context, req *orderpb.GetStoreOrderAnalyticsRequest) (*orderpb.GetStoreOrderAnalyticsResponse, error) {
+	if req == nil || req.GetStoreId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "store_id is required")
+	}
+
+	analytics, err := h.svc.GetStoreOrderAnalytics(ctx, dto.GetStoreOrderAnalyticsInput{
+		StoreID:   req.GetStoreId(),
+		StartDate: req.GetStartDate(),
+		EndDate:   req.GetEndDate(),
+	})
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+
+	statusCounts := make([]*orderpb.OrderStatusCount, len(analytics.OrdersByStatus))
+	for i, sc := range analytics.OrdersByStatus {
+		statusCounts[i] = &orderpb.OrderStatusCount{
+			Status: sc.Status,
+			Count:  int32(sc.Count),
+		}
+	}
+
+	topProducts := make([]*orderpb.TopSellingProduct, len(analytics.TopProducts))
+	for i, tp := range analytics.TopProducts {
+		topProducts[i] = &orderpb.TopSellingProduct{
+			ProductId:     tp.ProductID,
+			ProductName:   tp.ProductName,
+			TotalQuantity: int32(tp.TotalQuantity),
+			TotalRevenue:  tp.TotalRevenue,
+		}
+	}
+
+	return &orderpb.GetStoreOrderAnalyticsResponse{
+		StoreId:           analytics.StoreID,
+		TotalOrders:       int32(analytics.TotalOrders),
+		CompletedOrders:   int32(analytics.CompletedOrders),
+		CancelledOrders:   int32(analytics.CancelledOrders),
+		PendingOrders:     int32(analytics.PendingOrders),
+		TotalRevenue:      analytics.TotalRevenue,
+		AverageOrderValue: analytics.AverageOrderValue,
+		OrdersByStatus:    statusCounts,
+		TopProducts:       topProducts,
+	}, nil
+}
+
 func (h *OrderGRPCHandler) UpdateOrderStatus(ctx context.Context, req *orderpb.UpdateOrderStatusRequest) (*orderpb.UpdateOrderStatusResponse, error) {
 	if req == nil || req.GetId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "order id is required")

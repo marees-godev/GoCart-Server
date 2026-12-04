@@ -272,7 +272,7 @@ func TestInventoryResolver_WarehouseCRUD(t *testing.T) {
 
 	// 1. CreateWarehouse
 	created, err := res.Mutation().CreateWarehouse(ctx, model.CreateWarehouseInput{
-		DeliveryPartnerID: partnerID,
+		DeliveryPartnerID: &partnerID,
 		Name:              "Austin Hub",
 		Code:              "WH-ATX-01",
 		City:              "Austin",
@@ -286,7 +286,7 @@ func TestInventoryResolver_WarehouseCRUD(t *testing.T) {
 	}
 
 	// 2. Query Warehouse
-	wh, err := res.Query().Warehouse(ctx, "wh-123", &partnerID)
+	wh, err := res.Query().Warehouse(ctx, "wh-123", &partnerID, nil)
 	if err != nil {
 		t.Fatalf("Query Warehouse failed: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestInventoryResolver_WarehouseCRUD(t *testing.T) {
 	newName := "Austin Central Hub"
 	updated, err := res.Mutation().UpdateWarehouse(ctx, model.UpdateWarehouseInput{
 		ID:                "wh-123",
-		DeliveryPartnerID: partnerID,
+		DeliveryPartnerID: &partnerID,
 		Name:              &newName,
 	})
 	if err != nil {
@@ -309,7 +309,7 @@ func TestInventoryResolver_WarehouseCRUD(t *testing.T) {
 	}
 
 	// 4. List Warehouses
-	list, err := res.Query().MyWarehouses(ctx, &partnerID)
+	list, err := res.Query().MyWarehouses(ctx, &partnerID, nil)
 	if err != nil {
 		t.Fatalf("MyWarehouses failed: %v", err)
 	}
@@ -318,7 +318,7 @@ func TestInventoryResolver_WarehouseCRUD(t *testing.T) {
 	}
 
 	// 5. Delete Warehouse
-	delRes, err := res.Mutation().DeleteWarehouse(ctx, "wh-123", &partnerID)
+	delRes, err := res.Mutation().DeleteWarehouse(ctx, "wh-123", &partnerID, nil)
 	if err != nil {
 		t.Fatalf("DeleteWarehouse failed: %v", err)
 	}

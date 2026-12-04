@@ -8,6 +8,8 @@ service OrderService {
   rpc CreateOrder (CreateOrderRequest) returns (CreateOrderResponse);
   rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
   rpc ListOrders (ListOrdersRequest) returns (ListOrdersResponse);
+  rpc ListStoreOrders (ListStoreOrdersRequest) returns (ListOrdersResponse);
+  rpc GetStoreOrderAnalytics (GetStoreOrderAnalyticsRequest) returns (GetStoreOrderAnalyticsResponse);
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
 }
@@ -109,5 +111,42 @@ message CancelOrderRequest {
 
 message CancelOrderResponse {
   Order order = 1;
+}
+
+message ListStoreOrdersRequest {
+  string store_id = 1;
+  string status = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message GetStoreOrderAnalyticsRequest {
+  string store_id = 1;
+  string start_date = 2;
+  string end_date = 3;
+}
+
+message OrderStatusCount {
+  string status = 1;
+  int32 count = 2;
+}
+
+message TopSellingProduct {
+  string product_id = 1;
+  string product_name = 2;
+  int32 total_quantity = 3;
+  double total_revenue = 4;
+}
+
+message GetStoreOrderAnalyticsResponse {
+  string store_id = 1;
+  int32 total_orders = 2;
+  int32 completed_orders = 3;
+  int32 cancelled_orders = 4;
+  int32 pending_orders = 5;
+  double total_revenue = 6;
+  double average_order_value = 7;
+  repeated OrderStatusCount orders_by_status = 8;
+  repeated TopSellingProduct top_products = 9;
 }
 
