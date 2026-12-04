@@ -49,6 +49,7 @@ message Order {
   double platform_fee = 21;
   bool can_cancel = 22;
   bool merchant_can_cancel = 23;
+  string order_type = 24;
 }
 
 message CreateOrderRequest {
@@ -62,6 +63,7 @@ message CreateOrderRequest {
   double shipping_fee = 8;
   double discount_amount = 9;
   double platform_fee = 10;
+  string order_type = 11;
 }
 
 message CreateOrderResponse {

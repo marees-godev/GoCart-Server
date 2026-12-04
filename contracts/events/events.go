@@ -311,6 +311,7 @@ type OrderPaymentConfirmedEvent struct {
 type OrderConfirmedEvent struct {
 	OrderID           string                  `json:"order_id"`
 	UserID            string                  `json:"user_id,omitempty"`
+	OrderType         string                  `json:"order_type,omitempty"`
 	ShippingAddressID string                  `json:"shipping_address_id,omitempty"`
 	ShippingAddress   *ShippingAddressPayload `json:"shipping_address,omitempty"`
 	PaymentStatus     string                  `json:"payment_status,omitempty"`
@@ -360,13 +361,13 @@ type DeliveryCreatedEvent struct {
 
 // DeliveryStatusUpdatedEvent represents the payload for DeliveryStatusUpdated domain event.
 type DeliveryStatusUpdatedEvent struct {
-	DeliveryID      string    `json:"delivery_id"`
-	OrderID         string    `json:"order_id"`
-	UserID          string    `json:"user_id,omitempty"`
-	PreviousStatus  string    `json:"previous_status"`
-	NewStatus       string    `json:"new_status"`
-	TrackingNumber  string    `json:"tracking_number"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	DeliveryID     string    `json:"delivery_id"`
+	OrderID        string    `json:"order_id"`
+	UserID         string    `json:"user_id,omitempty"`
+	PreviousStatus string    `json:"previous_status"`
+	NewStatus      string    `json:"new_status"`
+	TrackingNumber string    `json:"tracking_number"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // DeliveryStatusChangedEvent represents the payload for DeliveryStatusChanged domain event.
