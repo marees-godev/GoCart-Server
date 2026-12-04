@@ -144,6 +144,9 @@ func (s *paymentService) ProcessPayment(ctx context.Context, dto *ProcessPayment
 	}
 
 	paymentMethod := model.NormalizePaymentMethod(dto.PaymentMethod)
+	if strings.EqualFold(strings.TrimSpace(authOrder.OrderType), "COD") {
+		paymentMethod = "COD"
+	}
 
 	// 3. Persist initial payment state (OrderCreated -> PaymentInitiated)
 	txRef := fmt.Sprintf("tx_%s", uuid.New().String())
@@ -887,6 +890,13 @@ func (s *paymentService) HandleOrderCreated(ctx context.Context, event *events.O
 	}
 
 	orderID := strings.TrimSpace(event.OrderID)
+	if strings.EqualFold(strings.TrimSpace(event.Status), "CONFIRMED") || strings.EqualFold(strings.TrimSpace(event.OrderStatus), "CONFIRMED") {
+		slog.InfoContext(ctx, "skipping auto-payment for already confirmed/COD order",
+			"order_id", orderID,
+			"status", event.Status,
+		)
+		return nil, nil
+	}
 
 	// 1. Idempotency Check: if payment already exists for this order in a terminal or active state, do not re-process
 	existing, err := s.repo.GetPaymentByOrderID(ctx, orderID)

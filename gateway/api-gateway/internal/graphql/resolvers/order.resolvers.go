@@ -655,7 +655,7 @@ func (r *Resolver) enrichOrderPaymentStatus(ctx context.Context, ord *model.Orde
 	if ord.PaymentStatus != nil {
 		currentPS = strings.ToUpper(strings.TrimSpace(*ord.PaymentStatus))
 	}
-	if currentPS == "PAID" || currentPS == "FAILED" || currentPS == "REFUNDED" {
+	if currentPS == "PAID" || currentPS == "FAILED" || currentPS == "REFUNDED" || isCOD {
 		return
 	}
 
