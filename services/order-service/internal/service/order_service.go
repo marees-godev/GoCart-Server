@@ -797,7 +797,7 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 			OrderID:       order.ID,
 			UserID:        order.UserID,
 			OrderType:     string(order.OrderType),
-			PaymentStatus: string(model.PaymentStatusPaid),
+			PaymentStatus: string(expectedPaymentStatus),
 			ConfirmedAt:   now,
 		}
 		envelope, _ = events.NewEventEnvelopeWithAggregate(events.EventTypeOrderConfirmed, "order-service", order.ID, payload)
