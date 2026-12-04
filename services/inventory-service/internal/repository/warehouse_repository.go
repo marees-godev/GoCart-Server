@@ -71,8 +71,8 @@ func scanWarehouse(scanner interface{ Scan(...any) error }) (*model.Warehouse, e
 const warehouseColumns = `id, delivery_partner_id, store_id, name, code, street, city, state, postal_code, is_active, created_at, updated_at`
 
 func (r *pgWarehouseRepository) CreateWarehouse(ctx context.Context, w *model.Warehouse) error {
-	if w.DeliveryPartnerID == uuid.Nil && w.StoreID == uuid.Nil {
-		return appErrors.BadRequest("delivery_partner_id or store_id is mandatory to proceed")
+	if (w.DeliveryPartnerID != uuid.Nil) == (w.StoreID != uuid.Nil) {
+		return appErrors.BadRequest("warehouse must belong to exactly one owner: either delivery_partner_id or store_id")
 	}
 	if w.ID == uuid.Nil {
 		w.ID = uuid.New()

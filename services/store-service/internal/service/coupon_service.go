@@ -22,6 +22,7 @@ type CouponService interface {
 	GetCoupon(ctx context.Context, id, storeID, merchantID string) (*model.Coupon, error)
 	ListStoreCoupons(ctx context.Context, storeID, merchantID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error)
 	ValidateCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
+	RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
 }
 
 type couponService struct {
@@ -266,42 +267,7 @@ func (s *couponService) ListStoreCoupons(ctx context.Context, storeID, merchantI
 	return s.repo.ListCouponsByStoreID(ctx, strings.TrimSpace(storeID), activeOnly, limit, offset)
 }
 
-func (s *couponService) ValidateCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
-	if _, err := uuid.Parse(strings.TrimSpace(storeID)); err != nil {
-		return nil, appErrors.BadRequest("invalid store_id uuid format")
-	}
-	if strings.TrimSpace(code) == "" {
-		return nil, appErrors.BadRequest("coupon code is required")
-	}
-	if orderAmount < 0 {
-		return nil, appErrors.BadRequest("order_amount cannot be negative")
-	}
-
-	coupon, err := s.repo.GetCouponByCode(ctx, strings.TrimSpace(storeID), strings.TrimSpace(code))
-	if err != nil {
-		return &dto.ValidateCouponResult{
-			Valid:   false,
-			Message: "coupon not found",
-		}, nil
-	}
-
-	now := time.Now().UTC()
-	if !coupon.IsActive {
-		return &dto.ValidateCouponResult{Valid: false, Message: "coupon is inactive", Coupon: coupon}, nil
-	}
-	if coupon.StartsAt != nil && now.Before(*coupon.StartsAt) {
-		return &dto.ValidateCouponResult{Valid: false, Message: "coupon is not yet active", Coupon: coupon}, nil
-	}
-	if coupon.ExpiresAt != nil && now.After(*coupon.ExpiresAt) {
-		return &dto.ValidateCouponResult{Valid: false, Message: "coupon has expired", Coupon: coupon}, nil
-	}
-	if coupon.UsageLimit != nil && coupon.UsedCount >= *coupon.UsageLimit {
-		return &dto.ValidateCouponResult{Valid: false, Message: "coupon usage limit reached", Coupon: coupon}, nil
-	}
-	if orderAmount < coupon.MinOrderAmount {
-		return &dto.ValidateCouponResult{Valid: false, Message: "order amount does not meet minimum requirement", Coupon: coupon}, nil
-	}
-
+func calculateCouponDiscount(coupon *model.Coupon, orderAmount float64) float64 {
 	var discount float64
 	switch coupon.DiscountType {
 	case model.DiscountTypePercentage:
@@ -315,12 +281,98 @@ func (s *couponService) ValidateCoupon(ctx context.Context, storeID, code string
 	if discount > orderAmount {
 		discount = orderAmount
 	}
-	discount = math.Round(discount*100) / 100
+	return math.Round(discount*100) / 100
+}
 
+func validateCouponEligibility(coupon *model.Coupon, orderAmount float64, now time.Time) string {
+	if !coupon.IsActive {
+		return "coupon is inactive"
+	}
+	if coupon.StartsAt != nil && now.Before(*coupon.StartsAt) {
+		return "coupon is not yet active"
+	}
+	if coupon.ExpiresAt != nil && now.After(*coupon.ExpiresAt) {
+		return "coupon has expired"
+	}
+	if coupon.UsageLimit != nil && coupon.UsedCount >= *coupon.UsageLimit {
+		return "coupon usage limit reached"
+	}
+	if orderAmount < coupon.MinOrderAmount {
+		return "order amount does not meet minimum requirement"
+	}
+	return ""
+}
+
+func (s *couponService) ValidateCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
+	if _, err := uuid.Parse(strings.TrimSpace(storeID)); err != nil {
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
+	}
+	if strings.TrimSpace(code) == "" {
+		return nil, appErrors.BadRequest("coupon code is required")
+	}
+	if orderAmount < 0 {
+		return nil, appErrors.BadRequest("order_amount cannot be negative")
+	}
+
+	coupon, err := s.repo.GetCouponByCode(ctx, strings.TrimSpace(storeID), strings.TrimSpace(code))
+	if err != nil {
+		if appErrors.IsNotFound(err) {
+			return &dto.ValidateCouponResult{
+				Valid:   false,
+				Message: "coupon not found",
+			}, nil
+		}
+		return nil, err
+	}
+
+	if reason := validateCouponEligibility(coupon, orderAmount, time.Now().UTC()); reason != "" {
+		return &dto.ValidateCouponResult{Valid: false, Message: reason, Coupon: coupon}, nil
+	}
+
+	discount := calculateCouponDiscount(coupon, orderAmount)
 	return &dto.ValidateCouponResult{
 		Valid:          true,
 		DiscountAmount: discount,
 		Message:        "coupon is valid",
+		Coupon:         coupon,
+	}, nil
+}
+
+func (s *couponService) RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
+	cleanedStoreID := strings.TrimSpace(storeID)
+	cleanedCode := strings.TrimSpace(code)
+	if _, err := uuid.Parse(cleanedStoreID); err != nil {
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
+	}
+	if cleanedCode == "" {
+		return nil, appErrors.BadRequest("coupon code is required")
+	}
+	if orderAmount < 0 {
+		return nil, appErrors.BadRequest("order_amount cannot be negative")
+	}
+
+	coupon, err := s.repo.RedeemCoupon(ctx, cleanedStoreID, cleanedCode, orderAmount)
+	if err != nil {
+		if !appErrors.IsNotFound(err) {
+			return nil, err
+		}
+		existing, lookupErr := s.repo.GetCouponByCode(ctx, cleanedStoreID, cleanedCode)
+		if lookupErr != nil {
+			if appErrors.IsNotFound(lookupErr) {
+				return nil, appErrors.NotFound("coupon not found")
+			}
+			return nil, lookupErr
+		}
+		if reason := validateCouponEligibility(existing, orderAmount, time.Now().UTC()); reason != "" {
+			return nil, appErrors.FailedPrecondition(reason)
+		}
+		return nil, err
+	}
+
+	return &dto.ValidateCouponResult{
+		Valid:          true,
+		DiscountAmount: calculateCouponDiscount(coupon, orderAmount),
+		Message:        "coupon redeemed",
 		Coupon:         coupon,
 	}, nil
 }

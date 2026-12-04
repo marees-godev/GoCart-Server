@@ -41,6 +41,7 @@ const (
 	StoreService_GetCoupon_FullMethodName        = "/gocart.store.v1.StoreService/GetCoupon"
 	StoreService_ListStoreCoupons_FullMethodName = "/gocart.store.v1.StoreService/ListStoreCoupons"
 	StoreService_ValidateCoupon_FullMethodName   = "/gocart.store.v1.StoreService/ValidateCoupon"
+	StoreService_RedeemCoupon_FullMethodName     = "/gocart.store.v1.StoreService/RedeemCoupon"
 )
 
 // StoreServiceClient is the client API for StoreService service.
@@ -69,6 +70,7 @@ type StoreServiceClient interface {
 	GetCoupon(ctx context.Context, in *GetCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error)
 	ListStoreCoupons(ctx context.Context, in *ListStoreCouponsRequest, opts ...grpc.CallOption) (*ListStoreCouponsResponse, error)
 	ValidateCoupon(ctx context.Context, in *ValidateCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error)
+	RedeemCoupon(ctx context.Context, in *RedeemCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error)
 }
 
 type storeServiceClient struct {
@@ -299,6 +301,16 @@ func (c *storeServiceClient) ValidateCoupon(ctx context.Context, in *ValidateCou
 	return out, nil
 }
 
+func (c *storeServiceClient) RedeemCoupon(ctx context.Context, in *RedeemCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateCouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_RedeemCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StoreServiceServer is the server API for StoreService service.
 // All implementations must embed UnimplementedStoreServiceServer
 // for forward compatibility.
@@ -325,6 +337,7 @@ type StoreServiceServer interface {
 	GetCoupon(context.Context, *GetCouponRequest) (*CouponResponse, error)
 	ListStoreCoupons(context.Context, *ListStoreCouponsRequest) (*ListStoreCouponsResponse, error)
 	ValidateCoupon(context.Context, *ValidateCouponRequest) (*ValidateCouponResponse, error)
+	RedeemCoupon(context.Context, *RedeemCouponRequest) (*ValidateCouponResponse, error)
 	mustEmbedUnimplementedStoreServiceServer()
 }
 
@@ -400,6 +413,9 @@ func (UnimplementedStoreServiceServer) ListStoreCoupons(context.Context, *ListSt
 }
 func (UnimplementedStoreServiceServer) ValidateCoupon(context.Context, *ValidateCouponRequest) (*ValidateCouponResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidateCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) RedeemCoupon(context.Context, *RedeemCouponRequest) (*ValidateCouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RedeemCoupon not implemented")
 }
 func (UnimplementedStoreServiceServer) mustEmbedUnimplementedStoreServiceServer() {}
 func (UnimplementedStoreServiceServer) testEmbeddedByValue()                      {}
@@ -818,6 +834,24 @@ func _StoreService_ValidateCoupon_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StoreService_RedeemCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RedeemCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).RedeemCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_RedeemCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).RedeemCoupon(ctx, req.(*RedeemCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StoreService_ServiceDesc is the grpc.ServiceDesc for StoreService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -912,6 +946,10 @@ var StoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidateCoupon",
 			Handler:    _StoreService_ValidateCoupon_Handler,
+		},
+		{
+			MethodName: "RedeemCoupon",
+			Handler:    _StoreService_RedeemCoupon_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

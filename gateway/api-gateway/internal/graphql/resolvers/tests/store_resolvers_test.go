@@ -288,6 +288,10 @@ func (m *mockStoreClient) ValidateCoupon(ctx context.Context, in *storepb.Valida
 	return &storepb.ValidateCouponResponse{}, nil
 }
 
+func (m *mockStoreClient) RedeemCoupon(ctx context.Context, in *storepb.RedeemCouponRequest, opts ...grpc.CallOption) (*storepb.ValidateCouponResponse, error) {
+	return &storepb.ValidateCouponResponse{Valid: true}, nil
+}
+
 func setupStoreTestApp(t *testing.T) (*fiber.App, string) {
 	app, _, token := setupStoreTestAppAndHandler(t)
 	return app, token

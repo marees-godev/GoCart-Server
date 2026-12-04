@@ -47,6 +47,9 @@ func (s *inventoryService) CreateWarehouse(ctx context.Context, partnerID string
 	if targetPartner == "" && targetStore == "" {
 		return nil, appErrors.BadRequest("delivery_partner_id or store_id is required")
 	}
+	if targetPartner != "" && targetStore != "" {
+		return nil, appErrors.BadRequest("warehouse must belong to either delivery_partner_id or store_id, not both")
+	}
 
 	var partnerUUID, storeUUID uuid.UUID
 	var err error

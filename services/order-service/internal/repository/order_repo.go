@@ -514,16 +514,25 @@ func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, 
 		whereClause += fmt.Sprintf(` AND o.created_at <= $%d`, len(args))
 	}
 
+	const successfulSaleCond = `o.status NOT IN ('CREATED', 'PENDING_PAYMENT', 'PAYMENT_FAILED', 'CANCELLED', 'RETURNED', 'REFUNDED')
+		AND o.payment_status NOT IN ('FAILED', 'REFUNDED')
+		AND (o.payment_status = 'PAID' OR o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'))`
+
 	summaryQuery := fmt.Sprintf(`
 		SELECT
 			COUNT(*)::int AS total_orders,
 			COUNT(*) FILTER (WHERE o.status = 'DELIVERED')::int AS completed_orders,
 			COUNT(*) FILTER (WHERE o.status = 'CANCELLED')::int AS cancelled_orders,
 			COUNT(*) FILTER (WHERE o.status IN ('CREATED', 'PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'))::int AS pending_orders,
-			COALESCE(SUM(CASE WHEN o.status NOT IN ('CANCELLED', 'PAYMENT_FAILED', 'REFUNDED') THEN o.total_amount ELSE 0 END), 0)::float8 AS total_revenue,
-			COALESCE(AVG(CASE WHEN o.status NOT IN ('CANCELLED', 'PAYMENT_FAILED', 'REFUNDED') THEN o.total_amount END), 0)::float8 AS avg_order_value
+			COALESCE(SUM(CASE WHEN %s THEN COALESCE(store_items.store_revenue, 0) ELSE 0 END), 0)::float8 AS total_revenue,
+			COALESCE(AVG(CASE WHEN %s THEN store_items.store_revenue END), 0)::float8 AS avg_order_value
 		FROM orders o
-		WHERE %s`, whereClause)
+		LEFT JOIN LATERAL (
+			SELECT SUM(oi.total_price) AS store_revenue
+			FROM order_items oi
+			WHERE oi.order_id = o.id AND oi.store_id = $1
+		) store_items ON TRUE
+		WHERE %s`, successfulSaleCond, successfulSaleCond, whereClause)
 
 	analytics := &dto.StoreOrderAnalytics{
 		StoreID:        storeID,
@@ -561,7 +570,7 @@ func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, 
 		analytics.OrdersByStatus = append(analytics.OrdersByStatus, sc)
 	}
 
-	itemWhere := `oi.store_id = $1 AND o.status NOT IN ('CANCELLED', 'PAYMENT_FAILED', 'REFUNDED')`
+	itemWhere := fmt.Sprintf(`oi.store_id = $1 AND %s`, successfulSaleCond)
 	itemArgs := []any{storeID}
 	if startDate != nil {
 		itemArgs = append(itemArgs, *startDate)

@@ -20,6 +20,7 @@ type CouponRepository interface {
 	GetCouponByID(ctx context.Context, id string) (*model.Coupon, error)
 	GetCouponByCode(ctx context.Context, storeID, code string) (*model.Coupon, error)
 	ListCouponsByStoreID(ctx context.Context, storeID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error)
+	RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*model.Coupon, error)
 }
 
 type pgCouponRepository struct {
@@ -219,4 +220,28 @@ func (r *pgCouponRepository) ListCouponsByStoreID(ctx context.Context, storeID s
 		coupons = append(coupons, c)
 	}
 	return coupons, total, nil
+}
+
+func (r *pgCouponRepository) RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*model.Coupon, error) {
+	query := `
+		UPDATE store_coupons
+		SET used_count = used_count + 1,
+		    updated_at = NOW()
+		WHERE store_id = $1
+		  AND UPPER(code) = UPPER($2)
+		  AND is_active = TRUE
+		  AND (starts_at IS NULL OR starts_at <= NOW())
+		  AND (expires_at IS NULL OR expires_at >= NOW())
+		  AND (usage_limit IS NULL OR used_count < usage_limit)
+		  AND min_order_amount <= $3
+		RETURNING ` + couponColumns
+
+	c, err := scanCoupon(r.pool.QueryRow(ctx, query, storeID, strings.TrimSpace(code), orderAmount))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.NotFound("coupon cannot be redeemed")
+		}
+		return nil, appErrors.Internal(err, "failed to redeem coupon")
+	}
+	return c, nil
 }

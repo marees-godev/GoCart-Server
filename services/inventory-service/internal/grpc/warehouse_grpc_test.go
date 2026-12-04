@@ -344,6 +344,20 @@ func TestInventoryGRPCServer_MerchantStoreWarehouseCRUD(t *testing.T) {
 		t.Fatalf("expected PermissionDenied for non-owner CreateWarehouse, got %v", err)
 	}
 
+	// 1b. Cannot set both StoreId and DeliveryPartnerId (XOR ownership)
+	_, err = server.CreateWarehouse(ownerCtx, &inventorypb.CreateWarehouseRequest{
+		DeliveryPartnerId: uuid.NewString(),
+		StoreId:           storeID,
+		Name:              "Dual Owner Hub",
+		Code:              "DUAL-01",
+		City:              "Austin",
+		State:             "TX",
+		IsActive:          true,
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument when both StoreId and DeliveryPartnerId are set, got %v", err)
+	}
+
 	// 2. Owner merchant creates store warehouse
 	createResp, err := server.CreateWarehouse(ownerCtx, &inventorypb.CreateWarehouseRequest{
 		StoreId:    storeID,

@@ -3017,6 +3017,66 @@ func (x *ValidateCouponResponse) GetCoupon() *Coupon {
 	return nil
 }
 
+type RedeemCouponRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	OrderAmount   float64                `protobuf:"fixed64,3,opt,name=order_amount,json=orderAmount,proto3" json:"order_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RedeemCouponRequest) Reset() {
+	*x = RedeemCouponRequest{}
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RedeemCouponRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RedeemCouponRequest) ProtoMessage() {}
+
+func (x *RedeemCouponRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RedeemCouponRequest.ProtoReflect.Descriptor instead.
+func (*RedeemCouponRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_store_store_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *RedeemCouponRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *RedeemCouponRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *RedeemCouponRequest) GetOrderAmount() float64 {
+	if x != nil {
+		return x.OrderAmount
+	}
+	return 0
+}
+
 var File_contracts_protobuf_store_store_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_store_store_proto_rawDesc = "" +
@@ -3311,7 +3371,11 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x12'\n" +
 	"\x0fdiscount_amount\x18\x02 \x01(\x01R\x0ediscountAmount\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12/\n" +
-	"\x06coupon\x18\x04 \x01(\v2\x17.gocart.store.v1.CouponR\x06coupon2\xeb\x0f\n" +
+	"\x06coupon\x18\x04 \x01(\v2\x17.gocart.store.v1.CouponR\x06coupon\"g\n" +
+	"\x13RedeemCouponRequest\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12!\n" +
+	"\forder_amount\x18\x03 \x01(\x01R\vorderAmount2\xca\x10\n" +
 	"\fStoreService\x12O\n" +
 	"\bGetStore\x12 .gocart.store.v1.GetStoreRequest\x1a!.gocart.store.v1.GetStoreResponse\x12U\n" +
 	"\n" +
@@ -3336,7 +3400,8 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\fDeleteCoupon\x12$.gocart.store.v1.DeleteCouponRequest\x1a%.gocart.store.v1.DeleteCouponResponse\x12O\n" +
 	"\tGetCoupon\x12!.gocart.store.v1.GetCouponRequest\x1a\x1f.gocart.store.v1.CouponResponse\x12g\n" +
 	"\x10ListStoreCoupons\x12(.gocart.store.v1.ListStoreCouponsRequest\x1a).gocart.store.v1.ListStoreCouponsResponse\x12a\n" +
-	"\x0eValidateCoupon\x12&.gocart.store.v1.ValidateCouponRequest\x1a'.gocart.store.v1.ValidateCouponResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/store;storeb\x06proto3"
+	"\x0eValidateCoupon\x12&.gocart.store.v1.ValidateCouponRequest\x1a'.gocart.store.v1.ValidateCouponResponse\x12]\n" +
+	"\fRedeemCoupon\x12$.gocart.store.v1.RedeemCouponRequest\x1a'.gocart.store.v1.ValidateCouponResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/store;storeb\x06proto3"
 
 var (
 	file_contracts_protobuf_store_store_proto_rawDescOnce sync.Once
@@ -3350,7 +3415,7 @@ func file_contracts_protobuf_store_store_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_store_store_proto_rawDescData
 }
 
-var file_contracts_protobuf_store_store_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_contracts_protobuf_store_store_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_contracts_protobuf_store_store_proto_goTypes = []any{
 	(*Store)(nil),                    // 0: gocart.store.v1.Store
 	(*GetStoreRequest)(nil),          // 1: gocart.store.v1.GetStoreRequest
@@ -3397,6 +3462,7 @@ var file_contracts_protobuf_store_store_proto_goTypes = []any{
 	(*CouponResponse)(nil),           // 42: gocart.store.v1.CouponResponse
 	(*ValidateCouponRequest)(nil),    // 43: gocart.store.v1.ValidateCouponRequest
 	(*ValidateCouponResponse)(nil),   // 44: gocart.store.v1.ValidateCouponResponse
+	(*RedeemCouponRequest)(nil),      // 45: gocart.store.v1.RedeemCouponRequest
 }
 var file_contracts_protobuf_store_store_proto_depIdxs = []int32{
 	0,  // 0: gocart.store.v1.GetStoreResponse.store:type_name -> gocart.store.v1.Store
@@ -3440,30 +3506,32 @@ var file_contracts_protobuf_store_store_proto_depIdxs = []int32{
 	39, // 38: gocart.store.v1.StoreService.GetCoupon:input_type -> gocart.store.v1.GetCouponRequest
 	40, // 39: gocart.store.v1.StoreService.ListStoreCoupons:input_type -> gocart.store.v1.ListStoreCouponsRequest
 	43, // 40: gocart.store.v1.StoreService.ValidateCoupon:input_type -> gocart.store.v1.ValidateCouponRequest
-	2,  // 41: gocart.store.v1.StoreService.GetStore:output_type -> gocart.store.v1.GetStoreResponse
-	4,  // 42: gocart.store.v1.StoreService.ListStores:output_type -> gocart.store.v1.ListStoresResponse
-	6,  // 43: gocart.store.v1.StoreService.CreateStore:output_type -> gocart.store.v1.CreateStoreResponse
-	8,  // 44: gocart.store.v1.StoreService.UpdateStore:output_type -> gocart.store.v1.UpdateStoreResponse
-	10, // 45: gocart.store.v1.StoreService.GetUploadUrl:output_type -> gocart.store.v1.GetUploadUrlResponse
-	12, // 46: gocart.store.v1.StoreService.SubmitStore:output_type -> gocart.store.v1.SubmitStoreResponse
-	14, // 47: gocart.store.v1.StoreService.ApproveStore:output_type -> gocart.store.v1.ApproveStoreResponse
-	16, // 48: gocart.store.v1.StoreService.RejectStore:output_type -> gocart.store.v1.RejectStoreResponse
-	18, // 49: gocart.store.v1.StoreService.SubmitKYC:output_type -> gocart.store.v1.SubmitKYCResponse
-	20, // 50: gocart.store.v1.StoreService.PublishStore:output_type -> gocart.store.v1.PublishStoreResponse
-	22, // 51: gocart.store.v1.StoreService.UnpublishStore:output_type -> gocart.store.v1.UnpublishStoreResponse
-	24, // 52: gocart.store.v1.StoreService.SuspendStore:output_type -> gocart.store.v1.SuspendStoreResponse
-	26, // 53: gocart.store.v1.StoreService.UnsuspendStore:output_type -> gocart.store.v1.UnsuspendStoreResponse
-	29, // 54: gocart.store.v1.StoreService.AppealStore:output_type -> gocart.store.v1.AppealStoreResponse
-	31, // 55: gocart.store.v1.StoreService.GetStoreAppeals:output_type -> gocart.store.v1.GetStoreAppealsResponse
-	33, // 56: gocart.store.v1.StoreService.CloseStore:output_type -> gocart.store.v1.CloseStoreResponse
-	42, // 57: gocart.store.v1.StoreService.CreateCoupon:output_type -> gocart.store.v1.CouponResponse
-	42, // 58: gocart.store.v1.StoreService.UpdateCoupon:output_type -> gocart.store.v1.CouponResponse
-	38, // 59: gocart.store.v1.StoreService.DeleteCoupon:output_type -> gocart.store.v1.DeleteCouponResponse
-	42, // 60: gocart.store.v1.StoreService.GetCoupon:output_type -> gocart.store.v1.CouponResponse
-	41, // 61: gocart.store.v1.StoreService.ListStoreCoupons:output_type -> gocart.store.v1.ListStoreCouponsResponse
-	44, // 62: gocart.store.v1.StoreService.ValidateCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
-	41, // [41:63] is the sub-list for method output_type
-	19, // [19:41] is the sub-list for method input_type
+	45, // 41: gocart.store.v1.StoreService.RedeemCoupon:input_type -> gocart.store.v1.RedeemCouponRequest
+	2,  // 42: gocart.store.v1.StoreService.GetStore:output_type -> gocart.store.v1.GetStoreResponse
+	4,  // 43: gocart.store.v1.StoreService.ListStores:output_type -> gocart.store.v1.ListStoresResponse
+	6,  // 44: gocart.store.v1.StoreService.CreateStore:output_type -> gocart.store.v1.CreateStoreResponse
+	8,  // 45: gocart.store.v1.StoreService.UpdateStore:output_type -> gocart.store.v1.UpdateStoreResponse
+	10, // 46: gocart.store.v1.StoreService.GetUploadUrl:output_type -> gocart.store.v1.GetUploadUrlResponse
+	12, // 47: gocart.store.v1.StoreService.SubmitStore:output_type -> gocart.store.v1.SubmitStoreResponse
+	14, // 48: gocart.store.v1.StoreService.ApproveStore:output_type -> gocart.store.v1.ApproveStoreResponse
+	16, // 49: gocart.store.v1.StoreService.RejectStore:output_type -> gocart.store.v1.RejectStoreResponse
+	18, // 50: gocart.store.v1.StoreService.SubmitKYC:output_type -> gocart.store.v1.SubmitKYCResponse
+	20, // 51: gocart.store.v1.StoreService.PublishStore:output_type -> gocart.store.v1.PublishStoreResponse
+	22, // 52: gocart.store.v1.StoreService.UnpublishStore:output_type -> gocart.store.v1.UnpublishStoreResponse
+	24, // 53: gocart.store.v1.StoreService.SuspendStore:output_type -> gocart.store.v1.SuspendStoreResponse
+	26, // 54: gocart.store.v1.StoreService.UnsuspendStore:output_type -> gocart.store.v1.UnsuspendStoreResponse
+	29, // 55: gocart.store.v1.StoreService.AppealStore:output_type -> gocart.store.v1.AppealStoreResponse
+	31, // 56: gocart.store.v1.StoreService.GetStoreAppeals:output_type -> gocart.store.v1.GetStoreAppealsResponse
+	33, // 57: gocart.store.v1.StoreService.CloseStore:output_type -> gocart.store.v1.CloseStoreResponse
+	42, // 58: gocart.store.v1.StoreService.CreateCoupon:output_type -> gocart.store.v1.CouponResponse
+	42, // 59: gocart.store.v1.StoreService.UpdateCoupon:output_type -> gocart.store.v1.CouponResponse
+	38, // 60: gocart.store.v1.StoreService.DeleteCoupon:output_type -> gocart.store.v1.DeleteCouponResponse
+	42, // 61: gocart.store.v1.StoreService.GetCoupon:output_type -> gocart.store.v1.CouponResponse
+	41, // 62: gocart.store.v1.StoreService.ListStoreCoupons:output_type -> gocart.store.v1.ListStoreCouponsResponse
+	44, // 63: gocart.store.v1.StoreService.ValidateCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
+	44, // 64: gocart.store.v1.StoreService.RedeemCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
+	42, // [42:65] is the sub-list for method output_type
+	19, // [19:42] is the sub-list for method input_type
 	19, // [19:19] is the sub-list for extension type_name
 	19, // [19:19] is the sub-list for extension extendee
 	0,  // [0:19] is the sub-list for field type_name
@@ -3487,7 +3555,7 @@ func file_contracts_protobuf_store_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_store_store_proto_rawDesc), len(file_contracts_protobuf_store_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   45,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
