@@ -18,6 +18,7 @@ type CreateOrderInput struct {
 	ShippingAddressID string                 `json:"shipping_address_id"`
 	BillingAddressID  string                 `json:"billing_address_id"`
 	Currency          string                 `json:"currency"`
+	OrderType         string                 `json:"order_type,omitempty"`
 	IdempotencyKey    string                 `json:"idempotency_key"`
 	PlatformFee       float64                `json:"platform_fee"`
 	ShippingFee       float64                `json:"shipping_fee"`
