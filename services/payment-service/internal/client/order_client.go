@@ -24,6 +24,7 @@ type AuthoritativeOrder struct {
 	TotalAmount float64
 	Currency    string
 	Status      string
+	OrderType   string
 	Items       []AuthoritativeOrderItem
 }
 
@@ -87,6 +88,7 @@ func (c *grpcOrderClient) GetOrder(ctx context.Context, orderID string) (*Author
 		TotalAmount: resp.Order.TotalAmount,
 		Currency:    currency,
 		Status:      resp.Order.Status,
+		OrderType:   resp.Order.GetOrderType(),
 		Items:       items,
 	}, nil
 }

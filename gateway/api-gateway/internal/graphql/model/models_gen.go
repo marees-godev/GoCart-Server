@@ -213,17 +213,18 @@ type CreateInventoryInput struct {
 }
 
 type CreateOrderInput struct {
-	UserID            *string  `json:"userId,omitempty"`
-	CartID            *string  `json:"cartId,omitempty"`
-	ShippingAddress   *string  `json:"shippingAddress,omitempty"`
-	ShippingAddressID *string  `json:"shippingAddressId,omitempty"`
-	ContactNumber     *string  `json:"contactNumber,omitempty"`
-	BillingAddressID  *string  `json:"billingAddressId,omitempty"`
-	Currency          *string  `json:"currency,omitempty"`
-	IdempotencyKey    *string  `json:"idempotencyKey,omitempty"`
-	DiscountAmount    *float64 `json:"discountAmount,omitempty"`
-	PlatformFee       *float64 `json:"platformFee,omitempty"`
-	ShippingFee       *float64 `json:"shippingFee,omitempty"`
+	UserID            *string    `json:"userId,omitempty"`
+	CartID            *string    `json:"cartId,omitempty"`
+	ShippingAddress   *string    `json:"shippingAddress,omitempty"`
+	ShippingAddressID *string    `json:"shippingAddressId,omitempty"`
+	ContactNumber     *string    `json:"contactNumber,omitempty"`
+	BillingAddressID  *string    `json:"billingAddressId,omitempty"`
+	Currency          *string    `json:"currency,omitempty"`
+	OrderType         *OrderType `json:"orderType,omitempty"`
+	IdempotencyKey    *string    `json:"idempotencyKey,omitempty"`
+	DiscountAmount    *float64   `json:"discountAmount,omitempty"`
+	PlatformFee       *float64   `json:"platformFee,omitempty"`
+	ShippingFee       *float64   `json:"shippingFee,omitempty"`
 }
 
 type CreateProductInput struct {
@@ -728,6 +729,7 @@ type Order struct {
 	Status            string       `json:"status"`
 	OrderStatus       *string      `json:"orderStatus,omitempty"`
 	PaymentStatus     *string      `json:"paymentStatus,omitempty"`
+	OrderType         *OrderType   `json:"orderType,omitempty"`
 	Items             []*OrderItem `json:"items"`
 	Subtotal          *float64     `json:"subtotal,omitempty"`
 	TaxAmount         *float64     `json:"taxAmount,omitempty"`
@@ -1795,6 +1797,47 @@ func (e *NotificationCategory) UnmarshalGQL(v interface{}) error {
 }
 
 func (e NotificationCategory) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type OrderType string
+
+const (
+	OrderTypeOnline OrderType = "ONLINE"
+	OrderTypeCod    OrderType = "COD"
+)
+
+var AllOrderType = []OrderType{
+	OrderTypeOnline,
+	OrderTypeCod,
+}
+
+func (e OrderType) IsValid() bool {
+	switch e {
+	case OrderTypeOnline, OrderTypeCod:
+		return true
+	}
+	return false
+}
+
+func (e OrderType) String() string {
+	return string(e)
+}
+
+func (e *OrderType) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = OrderType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid OrderType", str)
+	}
+	return nil
+}
+
+func (e OrderType) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

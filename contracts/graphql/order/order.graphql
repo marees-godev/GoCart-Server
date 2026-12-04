@@ -1,3 +1,8 @@
+enum OrderType {
+  ONLINE
+  COD
+}
+
 type OrderItem {
   id: ID!
   productId: String!
@@ -18,6 +23,7 @@ type Order {
   status: String!
   orderStatus: String
   paymentStatus: String
+  orderType: OrderType
   items: [OrderItem!]!
   subtotal: Float
   taxAmount: Float
@@ -50,6 +56,7 @@ input CreateOrderInput {
   contactNumber: String
   billingAddressId: String
   currency: String
+  orderType: OrderType
   idempotencyKey: String
   discountAmount: Float
   platformFee: Float

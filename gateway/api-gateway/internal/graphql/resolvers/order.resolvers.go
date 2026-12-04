@@ -71,6 +71,10 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 	if input.Currency != nil {
 		currency = *input.Currency
 	}
+	orderType := ""
+	if input.OrderType != nil {
+		orderType = string(*input.OrderType)
+	}
 	idempKey := ""
 	if input.IdempotencyKey != nil {
 		idempKey = *input.IdempotencyKey
@@ -190,6 +194,7 @@ func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOr
 		ShippingAddressId: shippingAddrID,
 		BillingAddressId:  billingAddrID,
 		Currency:          currency,
+		OrderType:         orderType,
 		IdempotencyKey:    idempKey,
 		ShippingFee:       shipFee,
 		DiscountAmount:    discAmt,
@@ -556,8 +561,9 @@ func mapProtoOrderToGraphQL(o *orderpb.Order) *model.Order {
 
 	st := strings.ToUpper(strings.TrimSpace(o.GetStatus()))
 	ps := strings.ToUpper(strings.TrimSpace(o.GetPaymentStatus()))
+	ot := strings.ToUpper(strings.TrimSpace(o.GetOrderType()))
 
-	if ps == "PAID" || st == "PAID" || st == "CONFIRMED" || st == "PROCESSING" || st == "SHIPPED" || st == "OUT_FOR_DELIVERY" || st == "DELIVERED" || st == "COMPLETED" {
+	if ps == "PAID" || st == "PAID" || (ot != "COD" && (st == "CONFIRMED" || st == "PROCESSING" || st == "SHIPPED" || st == "OUT_FOR_DELIVERY")) || st == "DELIVERED" || st == "COMPLETED" {
 		paidStr := "PAID"
 		payStatus = &paidStr
 	} else if ps == "FAILED" || ps == "PAYMENT_FAILED" || st == "PAYMENT_FAILED" {
@@ -587,6 +593,15 @@ func mapProtoOrderToGraphQL(o *orderpb.Order) *model.Order {
 		merchantCanCancel = false
 	}
 
+	var orderType *model.OrderType
+	if ot == string(model.OrderTypeCod) {
+		v := model.OrderTypeCod
+		orderType = &v
+	} else if ot == string(model.OrderTypeOnline) {
+		v := model.OrderTypeOnline
+		orderType = &v
+	}
+
 	return &model.Order{
 		ID:                o.GetId(),
 		UserID:            o.GetUserId(),
@@ -594,6 +609,7 @@ func mapProtoOrderToGraphQL(o *orderpb.Order) *model.Order {
 		Status:            o.GetStatus(),
 		OrderStatus:       orderStatus,
 		PaymentStatus:     payStatus,
+		OrderType:         orderType,
 		Items:             items,
 		Subtotal:          &subtotal,
 		TaxAmount:         &taxAmount,
@@ -618,7 +634,8 @@ func (r *Resolver) enrichOrderPaymentStatus(ctx context.Context, ord *model.Orde
 		return
 	}
 	st := strings.ToUpper(strings.TrimSpace(ord.Status))
-	if st == "PAID" || st == "CONFIRMED" || st == "PROCESSING" || st == "SHIPPED" || st == "OUT_FOR_DELIVERY" || st == "DELIVERED" || st == "COMPLETED" {
+	isCOD := ord.OrderType != nil && *ord.OrderType == model.OrderTypeCod
+	if st == "PAID" || (!isCOD && (st == "CONFIRMED" || st == "PROCESSING" || st == "SHIPPED" || st == "OUT_FOR_DELIVERY")) || st == "DELIVERED" || st == "COMPLETED" {
 		paid := "PAID"
 		ord.PaymentStatus = &paid
 		return
@@ -638,7 +655,7 @@ func (r *Resolver) enrichOrderPaymentStatus(ctx context.Context, ord *model.Orde
 	if ord.PaymentStatus != nil {
 		currentPS = strings.ToUpper(strings.TrimSpace(*ord.PaymentStatus))
 	}
-	if currentPS == "PAID" || currentPS == "FAILED" || currentPS == "REFUNDED" {
+	if currentPS == "PAID" || currentPS == "FAILED" || currentPS == "REFUNDED" || isCOD {
 		return
 	}
 

@@ -27,6 +27,7 @@ func NewDeliveryEventConsumer(deliveryService service.DeliveryService) *Delivery
 
 type orderConfirmedRawPayload struct {
 	OrderID           string          `json:"order_id"`
+	OrderType         string          `json:"order_type,omitempty"`
 	DeliveryPartner   string          `json:"delivery_partner"`
 	ShippingAddress   json.RawMessage `json:"shipping_address"`
 	ShippingAddressID string          `json:"shipping_address_id,omitempty"`
@@ -65,7 +66,9 @@ func (c *DeliveryEventConsumer) handleOrderConfirmed(ctx context.Context, envelo
 		return appErrors.BadRequest("order_id is required in OrderConfirmed payload")
 	}
 
-	if !strings.EqualFold(strings.TrimSpace(raw.PaymentStatus), "PAID") {
+	isPaid := strings.EqualFold(strings.TrimSpace(raw.PaymentStatus), "PAID")
+	isCODPending := strings.EqualFold(strings.TrimSpace(raw.OrderType), "COD") && strings.EqualFold(strings.TrimSpace(raw.PaymentStatus), "PENDING")
+	if !isPaid && !isCODPending {
 		return appErrors.BadRequest("cannot create delivery: order payment_status must be PAID")
 	}
 

@@ -144,6 +144,9 @@ func (s *paymentService) ProcessPayment(ctx context.Context, dto *ProcessPayment
 	}
 
 	paymentMethod := model.NormalizePaymentMethod(dto.PaymentMethod)
+	if strings.EqualFold(strings.TrimSpace(authOrder.OrderType), "COD") {
+		paymentMethod = "COD"
+	}
 
 	// 3. Persist initial payment state (OrderCreated -> PaymentInitiated)
 	txRef := fmt.Sprintf("tx_%s", uuid.New().String())
@@ -168,6 +171,25 @@ func (s *paymentService) ProcessPayment(ctx context.Context, dto *ProcessPayment
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to transition payment status to PENDING in service", "payment_id", payment.ID, "error", err)
 		return nil, err
+	}
+
+	if paymentMethod == "COD" {
+		if s.orderClient != nil {
+			targetOrderID := payment.OrderID
+			if targetOrderID == "" && authOrder != nil {
+				targetOrderID = authOrder.ID
+			}
+			if ordErr := s.orderClient.UpdateOrderStatus(ctx, targetOrderID, "CONFIRMED"); ordErr != nil {
+				slog.WarnContext(ctx, "failed to confirm COD order", "order_id", targetOrderID, "error", ordErr)
+			}
+			if authOrder != nil && authOrder.ID != "" && authOrder.ID != targetOrderID {
+				if ordErr := s.orderClient.UpdateOrderStatus(ctx, authOrder.ID, "CONFIRMED"); ordErr != nil {
+					slog.WarnContext(ctx, "failed to confirm authoritative COD order", "order_id", authOrder.ID, "error", ordErr)
+				}
+			}
+		}
+		slog.InfoContext(ctx, "COD payment recorded as PENDING and order confirmed", "payment_id", payment.ID, "order_id", payment.OrderID)
+		return payment, nil
 	}
 
 	// 4. Call Payment Gateway with explicit timeout
@@ -868,6 +890,13 @@ func (s *paymentService) HandleOrderCreated(ctx context.Context, event *events.O
 	}
 
 	orderID := strings.TrimSpace(event.OrderID)
+	if strings.EqualFold(strings.TrimSpace(event.Status), "CONFIRMED") || strings.EqualFold(strings.TrimSpace(event.OrderStatus), "CONFIRMED") {
+		slog.InfoContext(ctx, "skipping auto-payment for already confirmed/COD order",
+			"order_id", orderID,
+			"status", event.Status,
+		)
+		return nil, nil
+	}
 
 	// 1. Idempotency Check: if payment already exists for this order in a terminal or active state, do not re-process
 	existing, err := s.repo.GetPaymentByOrderID(ctx, orderID)
