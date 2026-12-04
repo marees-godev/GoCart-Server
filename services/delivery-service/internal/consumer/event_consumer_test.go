@@ -533,6 +533,39 @@ func TestOrderConfirmed_MissingContactNumber_ReturnsError(t *testing.T) {
 	}
 }
 
+func TestOrderConfirmed_COD_PendingPayment_Succeeds(t *testing.T) {
+	repo := newMemoryDeliveryRepo()
+	svc := service.NewDeliveryService(repo)
+	eventConsumer := consumer.NewDeliveryEventConsumer(svc)
+
+	orderID := "ord-cod-" + uuid.NewString()
+	shippingAddr := events.ShippingAddressPayload{
+		Street:        "123 Main St",
+		City:          "Dallas",
+		State:         "TX",
+		PostalCode:    "75001",
+		Country:       "USA",
+		ContactNumber: "+15551234567",
+	}
+
+	payload := events.OrderConfirmedEvent{
+		OrderID:         orderID,
+		OrderType:       "COD",
+		ShippingAddress: &shippingAddr,
+		PaymentStatus:   "PENDING",
+		ConfirmedAt:     time.Now().UTC(),
+	}
+
+	env, err := events.NewEventEnvelope(events.EventTypeOrderConfirmed, "order-service", payload)
+	if err != nil {
+		t.Fatalf("failed to create EventEnvelope: %v", err)
+	}
+
+	if err := eventConsumer.HandleEvent(context.Background(), env); err != nil {
+		t.Fatalf("expected COD OrderConfirmed with PENDING payment_status to succeed, got: %v", err)
+	}
+}
+
 func TestOrderConfirmed_UnpaidPaymentStatus_ReturnsError(t *testing.T) {
 	repo := newMemoryDeliveryRepo()
 	svc := service.NewDeliveryService(repo)

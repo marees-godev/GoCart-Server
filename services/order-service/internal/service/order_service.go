@@ -484,6 +484,12 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			idempKeyFirst = false
 		}
 
+		orderType := model.NormalizeOrderType(input.OrderType)
+		initialStatus := model.OrderStatusCreated
+		if orderType == model.OrderTypeCOD {
+			initialStatus = model.OrderStatusConfirmed
+		}
+
 		ord := &model.Order{
 			ID:                orderID,
 			OrderNumber:       orderNumber,
@@ -498,7 +504,8 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			TotalAmount:       totalAmount,
 			Currency:          currency,
 			PaymentStatus:     model.PaymentStatusPending,
-			Status:            model.OrderStatusCreated,
+			Status:            initialStatus,
+			OrderType:         orderType,
 			ShippingAddress:   input.ShippingAddress,
 			ShippingAddressID: shipAddrIDPtr,
 			BillingAddressID:  billAddrIDPtr,
@@ -553,6 +560,27 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 
 		orders = append(orders, ord)
 		envelopes = append(envelopes, envelope)
+
+		if ord.OrderType == model.OrderTypeCOD {
+			confirmedEvt := events.OrderConfirmedEvent{
+				OrderID:           ord.ID,
+				UserID:            ord.UserID,
+				OrderType:         string(ord.OrderType),
+				ShippingAddressID: input.ShippingAddressID,
+				PaymentStatus:     string(ord.PaymentStatus),
+				ConfirmedAt:       now,
+			}
+			if confirmedEnv, cErr := events.NewEventEnvelopeWithAggregate(
+				events.EventTypeOrderConfirmed,
+				"order-service",
+				ord.ID,
+				confirmedEvt,
+			); cErr == nil {
+				confirmedEnv.CorrelationID = envelope.CorrelationID
+				confirmedEnv.TraceID = envelope.TraceID
+				envelopes = append(envelopes, confirmedEnv)
+			}
+		}
 	}
 
 	// 4. Persist orders and transactional outbox events in a single database transaction
@@ -713,8 +741,12 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 
 	expectedPaymentStatus := order.PaymentStatus
 	switch orderStatus {
-	case model.OrderStatusPaid, model.OrderStatusConfirmed:
+	case model.OrderStatusPaid:
 		expectedPaymentStatus = model.PaymentStatusPaid
+	case model.OrderStatusConfirmed:
+		if order.OrderType != model.OrderTypeCOD {
+			expectedPaymentStatus = model.PaymentStatusPaid
+		}
 	case model.OrderStatusPaymentFailed:
 		expectedPaymentStatus = model.PaymentStatusFailed
 	case model.OrderStatusRefunded:
@@ -732,7 +764,7 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 	}
 
 	if orderStatus == model.OrderStatusConfirmed {
-		if order.PaymentStatus != model.PaymentStatusPaid {
+		if order.OrderType != model.OrderTypeCOD && order.PaymentStatus != model.PaymentStatusPaid {
 			return nil, appErrors.FailedPrecondition(fmt.Sprintf("cannot confirm order: payment status must be PAID (current payment status: %s)", order.PaymentStatus))
 		}
 	}
@@ -764,6 +796,7 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 		payload := events.OrderConfirmedEvent{
 			OrderID:       order.ID,
 			UserID:        order.UserID,
+			OrderType:     string(order.OrderType),
 			PaymentStatus: string(model.PaymentStatusPaid),
 			ConfirmedAt:   now,
 		}
