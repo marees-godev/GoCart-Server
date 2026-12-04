@@ -118,3 +118,39 @@ func MapStoreAppeal(a *storepb.StoreAppeal) *model.StoreAppeal {
 		UpdatedAt:    a.UpdatedAt,
 	}
 }
+
+func MapCoupon(c *storepb.Coupon) *model.Coupon {
+	if c == nil {
+		return nil
+	}
+	res := &model.Coupon{
+		ID:             c.Id,
+		StoreID:        c.StoreId,
+		Code:           c.Code,
+		Description:    c.Description,
+		DiscountType:   model.CouponDiscountType(c.DiscountType),
+		DiscountValue:  c.DiscountValue,
+		MinOrderAmount: c.MinOrderAmount,
+		UsedCount:      int(c.UsedCount),
+		IsActive:       c.IsActive,
+		CreatedAt:      c.CreatedAt,
+		UpdatedAt:      c.UpdatedAt,
+	}
+	if c.MaxDiscountAmount != nil {
+		v := *c.MaxDiscountAmount
+		res.MaxDiscountAmount = &v
+	}
+	if c.UsageLimit != nil {
+		v := int(*c.UsageLimit)
+		res.UsageLimit = &v
+	}
+	if c.StartsAt != "" {
+		v := c.StartsAt
+		res.StartsAt = &v
+	}
+	if c.ExpiresAt != "" {
+		v := c.ExpiresAt
+		res.ExpiresAt = &v
+	}
+	return res
+}

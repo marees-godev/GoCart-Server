@@ -455,6 +455,53 @@ func (r *queryResolver) Orders(ctx context.Context, userID string, limit *int, o
 	}, nil
 }
 
+// StoreOrders is the resolver for the storeOrders field.
+func (r *queryResolver) StoreOrders(ctx context.Context, storeID string, status *string, limit *int, offset *int) (*model.OrderList, error) {
+	client, err := r.getOrderClient()
+	if err != nil {
+		return nil, err
+	}
+
+	var storeClient = r.Clients.StoreClient
+	if _, err := verifyStoreOwnership(ctx, storeClient, storeID); err != nil {
+		return nil, err
+	}
+
+	var statusStr string
+	if status != nil {
+		statusStr = strings.TrimSpace(*status)
+	}
+	var l, o int32
+	if limit != nil && *limit > 0 {
+		l = int32(*limit)
+	}
+	if offset != nil && *offset >= 0 {
+		o = int32(*offset)
+	}
+
+	resp, err := client.ListStoreOrders(ctx, &orderpb.ListStoreOrdersRequest{
+		StoreId: storeID,
+		Status:  statusStr,
+		Limit:   l,
+		Offset:  o,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	orders := make([]*model.Order, 0, len(resp.GetOrders()))
+	for _, ordPB := range resp.GetOrders() {
+		ord := mapProtoOrderToGraphQL(ordPB)
+		r.enrichOrderPaymentStatus(ctx, ord)
+		orders = append(orders, ord)
+	}
+
+	return &model.OrderList{
+		Orders: orders,
+		Total:  int(resp.GetTotal()),
+	}, nil
+}
+
 // !!! WARNING !!!
 // The code below was going to be deleted when updating resolvers. It has been copied here so you have
 // one last chance to move it out of harms way if you want. There are two reasons this happens:

@@ -19,22 +19,28 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	StoreService_GetStore_FullMethodName        = "/gocart.store.v1.StoreService/GetStore"
-	StoreService_ListStores_FullMethodName      = "/gocart.store.v1.StoreService/ListStores"
-	StoreService_CreateStore_FullMethodName     = "/gocart.store.v1.StoreService/CreateStore"
-	StoreService_UpdateStore_FullMethodName     = "/gocart.store.v1.StoreService/UpdateStore"
-	StoreService_GetUploadUrl_FullMethodName    = "/gocart.store.v1.StoreService/GetUploadUrl"
-	StoreService_SubmitStore_FullMethodName     = "/gocart.store.v1.StoreService/SubmitStore"
-	StoreService_ApproveStore_FullMethodName    = "/gocart.store.v1.StoreService/ApproveStore"
-	StoreService_RejectStore_FullMethodName     = "/gocart.store.v1.StoreService/RejectStore"
-	StoreService_SubmitKYC_FullMethodName       = "/gocart.store.v1.StoreService/SubmitKYC"
-	StoreService_PublishStore_FullMethodName    = "/gocart.store.v1.StoreService/PublishStore"
-	StoreService_UnpublishStore_FullMethodName  = "/gocart.store.v1.StoreService/UnpublishStore"
-	StoreService_SuspendStore_FullMethodName    = "/gocart.store.v1.StoreService/SuspendStore"
-	StoreService_UnsuspendStore_FullMethodName  = "/gocart.store.v1.StoreService/UnsuspendStore"
-	StoreService_AppealStore_FullMethodName     = "/gocart.store.v1.StoreService/AppealStore"
-	StoreService_GetStoreAppeals_FullMethodName = "/gocart.store.v1.StoreService/GetStoreAppeals"
-	StoreService_CloseStore_FullMethodName      = "/gocart.store.v1.StoreService/CloseStore"
+	StoreService_GetStore_FullMethodName         = "/gocart.store.v1.StoreService/GetStore"
+	StoreService_ListStores_FullMethodName       = "/gocart.store.v1.StoreService/ListStores"
+	StoreService_CreateStore_FullMethodName      = "/gocart.store.v1.StoreService/CreateStore"
+	StoreService_UpdateStore_FullMethodName      = "/gocart.store.v1.StoreService/UpdateStore"
+	StoreService_GetUploadUrl_FullMethodName     = "/gocart.store.v1.StoreService/GetUploadUrl"
+	StoreService_SubmitStore_FullMethodName      = "/gocart.store.v1.StoreService/SubmitStore"
+	StoreService_ApproveStore_FullMethodName     = "/gocart.store.v1.StoreService/ApproveStore"
+	StoreService_RejectStore_FullMethodName      = "/gocart.store.v1.StoreService/RejectStore"
+	StoreService_SubmitKYC_FullMethodName        = "/gocart.store.v1.StoreService/SubmitKYC"
+	StoreService_PublishStore_FullMethodName     = "/gocart.store.v1.StoreService/PublishStore"
+	StoreService_UnpublishStore_FullMethodName   = "/gocart.store.v1.StoreService/UnpublishStore"
+	StoreService_SuspendStore_FullMethodName     = "/gocart.store.v1.StoreService/SuspendStore"
+	StoreService_UnsuspendStore_FullMethodName   = "/gocart.store.v1.StoreService/UnsuspendStore"
+	StoreService_AppealStore_FullMethodName      = "/gocart.store.v1.StoreService/AppealStore"
+	StoreService_GetStoreAppeals_FullMethodName  = "/gocart.store.v1.StoreService/GetStoreAppeals"
+	StoreService_CloseStore_FullMethodName       = "/gocart.store.v1.StoreService/CloseStore"
+	StoreService_CreateCoupon_FullMethodName     = "/gocart.store.v1.StoreService/CreateCoupon"
+	StoreService_UpdateCoupon_FullMethodName     = "/gocart.store.v1.StoreService/UpdateCoupon"
+	StoreService_DeleteCoupon_FullMethodName     = "/gocart.store.v1.StoreService/DeleteCoupon"
+	StoreService_GetCoupon_FullMethodName        = "/gocart.store.v1.StoreService/GetCoupon"
+	StoreService_ListStoreCoupons_FullMethodName = "/gocart.store.v1.StoreService/ListStoreCoupons"
+	StoreService_ValidateCoupon_FullMethodName   = "/gocart.store.v1.StoreService/ValidateCoupon"
 )
 
 // StoreServiceClient is the client API for StoreService service.
@@ -57,6 +63,12 @@ type StoreServiceClient interface {
 	AppealStore(ctx context.Context, in *AppealStoreRequest, opts ...grpc.CallOption) (*AppealStoreResponse, error)
 	GetStoreAppeals(ctx context.Context, in *GetStoreAppealsRequest, opts ...grpc.CallOption) (*GetStoreAppealsResponse, error)
 	CloseStore(ctx context.Context, in *CloseStoreRequest, opts ...grpc.CallOption) (*CloseStoreResponse, error)
+	CreateCoupon(ctx context.Context, in *CreateCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error)
+	UpdateCoupon(ctx context.Context, in *UpdateCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error)
+	DeleteCoupon(ctx context.Context, in *DeleteCouponRequest, opts ...grpc.CallOption) (*DeleteCouponResponse, error)
+	GetCoupon(ctx context.Context, in *GetCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error)
+	ListStoreCoupons(ctx context.Context, in *ListStoreCouponsRequest, opts ...grpc.CallOption) (*ListStoreCouponsResponse, error)
+	ValidateCoupon(ctx context.Context, in *ValidateCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error)
 }
 
 type storeServiceClient struct {
@@ -227,6 +239,66 @@ func (c *storeServiceClient) CloseStore(ctx context.Context, in *CloseStoreReque
 	return out, nil
 }
 
+func (c *storeServiceClient) CreateCoupon(ctx context.Context, in *CreateCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_CreateCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) UpdateCoupon(ctx context.Context, in *UpdateCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_UpdateCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) DeleteCoupon(ctx context.Context, in *DeleteCouponRequest, opts ...grpc.CallOption) (*DeleteCouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteCouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_DeleteCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) GetCoupon(ctx context.Context, in *GetCouponRequest, opts ...grpc.CallOption) (*CouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_GetCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) ListStoreCoupons(ctx context.Context, in *ListStoreCouponsRequest, opts ...grpc.CallOption) (*ListStoreCouponsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStoreCouponsResponse)
+	err := c.cc.Invoke(ctx, StoreService_ListStoreCoupons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) ValidateCoupon(ctx context.Context, in *ValidateCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateCouponResponse)
+	err := c.cc.Invoke(ctx, StoreService_ValidateCoupon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StoreServiceServer is the server API for StoreService service.
 // All implementations must embed UnimplementedStoreServiceServer
 // for forward compatibility.
@@ -247,6 +319,12 @@ type StoreServiceServer interface {
 	AppealStore(context.Context, *AppealStoreRequest) (*AppealStoreResponse, error)
 	GetStoreAppeals(context.Context, *GetStoreAppealsRequest) (*GetStoreAppealsResponse, error)
 	CloseStore(context.Context, *CloseStoreRequest) (*CloseStoreResponse, error)
+	CreateCoupon(context.Context, *CreateCouponRequest) (*CouponResponse, error)
+	UpdateCoupon(context.Context, *UpdateCouponRequest) (*CouponResponse, error)
+	DeleteCoupon(context.Context, *DeleteCouponRequest) (*DeleteCouponResponse, error)
+	GetCoupon(context.Context, *GetCouponRequest) (*CouponResponse, error)
+	ListStoreCoupons(context.Context, *ListStoreCouponsRequest) (*ListStoreCouponsResponse, error)
+	ValidateCoupon(context.Context, *ValidateCouponRequest) (*ValidateCouponResponse, error)
 	mustEmbedUnimplementedStoreServiceServer()
 }
 
@@ -304,6 +382,24 @@ func (UnimplementedStoreServiceServer) GetStoreAppeals(context.Context, *GetStor
 }
 func (UnimplementedStoreServiceServer) CloseStore(context.Context, *CloseStoreRequest) (*CloseStoreResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CloseStore not implemented")
+}
+func (UnimplementedStoreServiceServer) CreateCoupon(context.Context, *CreateCouponRequest) (*CouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) UpdateCoupon(context.Context, *UpdateCouponRequest) (*CouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) DeleteCoupon(context.Context, *DeleteCouponRequest) (*DeleteCouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) GetCoupon(context.Context, *GetCouponRequest) (*CouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) ListStoreCoupons(context.Context, *ListStoreCouponsRequest) (*ListStoreCouponsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListStoreCoupons not implemented")
+}
+func (UnimplementedStoreServiceServer) ValidateCoupon(context.Context, *ValidateCouponRequest) (*ValidateCouponResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ValidateCoupon not implemented")
 }
 func (UnimplementedStoreServiceServer) mustEmbedUnimplementedStoreServiceServer() {}
 func (UnimplementedStoreServiceServer) testEmbeddedByValue()                      {}
@@ -614,6 +710,114 @@ func _StoreService_CloseStore_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StoreService_CreateCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).CreateCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_CreateCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).CreateCoupon(ctx, req.(*CreateCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_UpdateCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).UpdateCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_UpdateCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).UpdateCoupon(ctx, req.(*UpdateCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_DeleteCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).DeleteCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_DeleteCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).DeleteCoupon(ctx, req.(*DeleteCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_GetCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).GetCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_GetCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).GetCoupon(ctx, req.(*GetCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_ListStoreCoupons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStoreCouponsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).ListStoreCoupons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_ListStoreCoupons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).ListStoreCoupons(ctx, req.(*ListStoreCouponsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_ValidateCoupon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ValidateCouponRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).ValidateCoupon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_ValidateCoupon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).ValidateCoupon(ctx, req.(*ValidateCouponRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StoreService_ServiceDesc is the grpc.ServiceDesc for StoreService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -684,6 +888,30 @@ var StoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CloseStore",
 			Handler:    _StoreService_CloseStore_Handler,
+		},
+		{
+			MethodName: "CreateCoupon",
+			Handler:    _StoreService_CreateCoupon_Handler,
+		},
+		{
+			MethodName: "UpdateCoupon",
+			Handler:    _StoreService_UpdateCoupon_Handler,
+		},
+		{
+			MethodName: "DeleteCoupon",
+			Handler:    _StoreService_DeleteCoupon_Handler,
+		},
+		{
+			MethodName: "GetCoupon",
+			Handler:    _StoreService_GetCoupon_Handler,
+		},
+		{
+			MethodName: "ListStoreCoupons",
+			Handler:    _StoreService_ListStoreCoupons_Handler,
+		},
+		{
+			MethodName: "ValidateCoupon",
+			Handler:    _StoreService_ValidateCoupon_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

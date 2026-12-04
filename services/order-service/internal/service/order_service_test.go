@@ -141,6 +141,29 @@ func (m *mockOrderRepo) ListOrdersByUserID(ctx context.Context, userID string, l
 	return res[offset:end], total, nil
 }
 
+func (m *mockOrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	res := make([]*model.Order, 0)
+	for _, o := range m.orders {
+		if o.StoreID == storeID && (status == "" || string(o.Status) == status) {
+			cp := *o
+			cp.Items = make([]model.OrderItem, len(o.Items))
+			copy(cp.Items, o.Items)
+			res = append(res, &cp)
+		}
+	}
+	return res, len(res), nil
+}
+
+func (m *mockOrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
+	return &dto.StoreOrderAnalytics{
+		StoreID:        storeID,
+		OrdersByStatus: make([]dto.OrderStatusCount, 0),
+		TopProducts:    make([]dto.TopSellingProduct, 0),
+	}, nil
+}
+
 func (m *mockOrderRepo) UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

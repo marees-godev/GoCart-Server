@@ -6,7 +6,10 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
+	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
+	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
@@ -446,6 +449,131 @@ func (r *mutationResolver) CloseStore(ctx context.Context, id string, reason *st
 	return maps.MapStore(res.Store), nil
 }
 
+// CreateCoupon is the resolver for the createCoupon field.
+func (r *mutationResolver) CreateCoupon(ctx context.Context, input model.CreateCouponInput) (*model.Coupon, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+	if _, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, input.StoreID); err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	req := &storepb.CreateCouponRequest{
+		StoreId:           input.StoreID,
+		MerchantId:        merchantID,
+		Code:              input.Code,
+		DiscountType:      string(input.DiscountType),
+		DiscountValue:     input.DiscountValue,
+		MaxDiscountAmount: input.MaxDiscountAmount,
+		IsActive:          true,
+	}
+	if input.Description != nil {
+		req.Description = *input.Description
+	}
+	if input.MinOrderAmount != nil {
+		req.MinOrderAmount = *input.MinOrderAmount
+	}
+	if input.UsageLimit != nil {
+		v := int32(*input.UsageLimit)
+		req.UsageLimit = &v
+	}
+	if input.StartsAt != nil {
+		req.StartsAt = *input.StartsAt
+	}
+	if input.ExpiresAt != nil {
+		req.ExpiresAt = *input.ExpiresAt
+	}
+	if input.IsActive != nil {
+		req.IsActive = *input.IsActive
+	}
+
+	res, err := r.Clients.StoreClient.CreateCoupon(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapCoupon(res.GetCoupon()), nil
+}
+
+// UpdateCoupon is the resolver for the updateCoupon field.
+func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateCouponInput) (*model.Coupon, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+
+	storeID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, input.StoreID)
+	if err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	req := &storepb.UpdateCouponRequest{
+		Id:                input.ID,
+		StoreId:           storeID,
+		MerchantId:        merchantID,
+		Code:              input.Code,
+		Description:       input.Description,
+		DiscountValue:     input.DiscountValue,
+		MinOrderAmount:    input.MinOrderAmount,
+		MaxDiscountAmount: input.MaxDiscountAmount,
+		StartsAt:          input.StartsAt,
+		ExpiresAt:         input.ExpiresAt,
+		IsActive:          input.IsActive,
+	}
+	if input.DiscountType != nil {
+		dt := string(*input.DiscountType)
+		req.DiscountType = &dt
+	}
+	if input.UsageLimit != nil {
+		v := int32(*input.UsageLimit)
+		req.UsageLimit = &v
+	}
+
+	res, err := r.Clients.StoreClient.UpdateCoupon(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapCoupon(res.GetCoupon()), nil
+}
+
+// DeleteCoupon is the resolver for the deleteCoupon field.
+func (r *mutationResolver) DeleteCoupon(ctx context.Context, id string, storeID *string) (*model.DeleteCouponResponse, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+
+	sID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, storeID)
+	if err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	res, err := r.Clients.StoreClient.DeleteCoupon(ctx, &storepb.DeleteCouponRequest{
+		Id:         id,
+		StoreId:    sID,
+		MerchantId: merchantID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return &model.DeleteCouponResponse{
+		Success: res.GetSuccess(),
+		Message: res.GetMessage(),
+	}, nil
+}
+
 // Store is the resolver for the store field.
 func (r *queryResolver) Store(ctx context.Context, id string) (*model.Store, error) {
 	if r.Clients == nil || r.Clients.StoreClient == nil {
@@ -548,4 +676,185 @@ func (r *queryResolver) StoreAppeals(ctx context.Context, storeID string) ([]*mo
 	}
 
 	return appeals, nil
+}
+
+// Coupon is the resolver for the coupon field.
+func (r *queryResolver) Coupon(ctx context.Context, id string, storeID *string) (*model.Coupon, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+
+	sID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, storeID)
+	if err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	res, err := r.Clients.StoreClient.GetCoupon(ctx, &storepb.GetCouponRequest{
+		Id:         id,
+		StoreId:    sID,
+		MerchantId: merchantID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapCoupon(res.GetCoupon()), nil
+}
+
+// StoreCoupons is the resolver for the storeCoupons field.
+func (r *queryResolver) StoreCoupons(ctx context.Context, storeID string, activeOnly *bool, limit *int, offset *int) (*model.CouponList, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+	if _, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, storeID); err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	req := &storepb.ListStoreCouponsRequest{
+		StoreId:    storeID,
+		MerchantId: merchantID,
+		Limit:      20,
+	}
+	if activeOnly != nil {
+		req.ActiveOnly = *activeOnly
+	}
+	if limit != nil && *limit > 0 {
+		req.Limit = int32(*limit)
+	}
+	if offset != nil && *offset >= 0 {
+		req.Offset = int32(*offset)
+	}
+
+	res, err := r.Clients.StoreClient.ListStoreCoupons(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	coupons := make([]*model.Coupon, 0, len(res.GetCoupons()))
+	for _, c := range res.GetCoupons() {
+		coupons = append(coupons, maps.MapCoupon(c))
+	}
+
+	return &model.CouponList{
+		Coupons: coupons,
+		Total:   int(res.GetTotal()),
+	}, nil
+}
+
+// ValidateCoupon is the resolver for the validateCoupon field.
+func (r *queryResolver) ValidateCoupon(ctx context.Context, storeID string, code string, orderAmount float64) (*model.ValidateCouponPayload, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil {
+		return nil, appErrors.Internal(nil, "store service client unavailable")
+	}
+
+	res, err := r.Clients.StoreClient.ValidateCoupon(ctx, &storepb.ValidateCouponRequest{
+		StoreId:     storeID,
+		Code:        code,
+		OrderAmount: orderAmount,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return &model.ValidateCouponPayload{
+		Valid:          res.GetValid(),
+		DiscountAmount: res.GetDiscountAmount(),
+		Message:        res.GetMessage(),
+		Coupon:         maps.MapCoupon(res.GetCoupon()),
+	}, nil
+}
+
+// StoreAnalytics is the resolver for the storeAnalytics field.
+func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, startDate *string, endDate *string) (*model.StoreAnalytics, error) {
+	if r.Clients == nil || r.Clients.StoreClient == nil || r.Clients.OrderClient == nil {
+		return nil, appErrors.Internal(nil, "required service clients unavailable")
+	}
+
+	store, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, storeID)
+	if err != nil {
+		return nil, err
+	}
+
+	var startStr, endStr string
+	if startDate != nil {
+		startStr = strings.TrimSpace(*startDate)
+	}
+	if endDate != nil {
+		endStr = strings.TrimSpace(*endDate)
+	}
+
+	orderAnalytics, err := r.Clients.OrderClient.GetStoreOrderAnalytics(ctx, &orderpb.GetStoreOrderAnalyticsRequest{
+		StoreId:   storeID,
+		StartDate: startStr,
+		EndDate:   endStr,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	totalProducts := 0
+	if r.Clients.ProductClient != nil {
+		prodRes, prodErr := r.Clients.ProductClient.ListProducts(ctx, &productpb.ListProductsRequest{
+			StoreId: storeID,
+			Limit:   1,
+			Offset:  0,
+		})
+		if prodErr == nil && prodRes != nil {
+			totalProducts = int(prodRes.GetTotal())
+		}
+	}
+
+	activeCoupons := 0
+	couponRes, couponErr := r.Clients.StoreClient.ListStoreCoupons(ctx, &storepb.ListStoreCouponsRequest{
+		StoreId:    storeID,
+		MerchantId: store.MerchantId,
+		ActiveOnly: true,
+		Limit:      1,
+		Offset:     0,
+	})
+	if couponErr == nil && couponRes != nil {
+		activeCoupons = int(couponRes.GetTotal())
+	}
+
+	statusBreakdown := make([]*model.OrderStatusCount, 0, len(orderAnalytics.GetOrdersByStatus()))
+	for _, sc := range orderAnalytics.GetOrdersByStatus() {
+		statusBreakdown = append(statusBreakdown, &model.OrderStatusCount{
+			Status: sc.GetStatus(),
+			Count:  int(sc.GetCount()),
+		})
+	}
+
+	topProducts := make([]*model.TopSellingProduct, 0, len(orderAnalytics.GetTopProducts()))
+	for _, tp := range orderAnalytics.GetTopProducts() {
+		topProducts = append(topProducts, &model.TopSellingProduct{
+			ProductID:     tp.GetProductId(),
+			ProductName:   tp.GetProductName(),
+			TotalQuantity: int(tp.GetTotalQuantity()),
+			TotalRevenue:  tp.GetTotalRevenue(),
+		})
+	}
+
+	return &model.StoreAnalytics{
+		StoreID:           storeID,
+		TotalOrders:       int(orderAnalytics.GetTotalOrders()),
+		CompletedOrders:   int(orderAnalytics.GetCompletedOrders()),
+		CancelledOrders:   int(orderAnalytics.GetCancelledOrders()),
+		PendingOrders:     int(orderAnalytics.GetPendingOrders()),
+		TotalRevenue:      orderAnalytics.GetTotalRevenue(),
+		AverageOrderValue: orderAnalytics.GetAverageOrderValue(),
+		TotalProducts:     totalProducts,
+		ActiveCoupons:     activeCoupons,
+		AvgStoreRating:    store.AvgStoreRating,
+		OrdersByStatus:    statusBreakdown,
+		TopProducts:       topProducts,
+	}, nil
 }

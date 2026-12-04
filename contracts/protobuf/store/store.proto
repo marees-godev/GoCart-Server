@@ -21,6 +21,12 @@ service StoreService {
   rpc AppealStore (AppealStoreRequest) returns (AppealStoreResponse);
   rpc GetStoreAppeals (GetStoreAppealsRequest) returns (GetStoreAppealsResponse);
   rpc CloseStore (CloseStoreRequest) returns (CloseStoreResponse);
+  rpc CreateCoupon (CreateCouponRequest) returns (CouponResponse);
+  rpc UpdateCoupon (UpdateCouponRequest) returns (CouponResponse);
+  rpc DeleteCoupon (DeleteCouponRequest) returns (DeleteCouponResponse);
+  rpc GetCoupon (GetCouponRequest) returns (CouponResponse);
+  rpc ListStoreCoupons (ListStoreCouponsRequest) returns (ListStoreCouponsResponse);
+  rpc ValidateCoupon (ValidateCouponRequest) returns (ValidateCouponResponse);
 }
 
 message Store {
@@ -232,6 +238,102 @@ message CloseStoreRequest {
 
 message CloseStoreResponse {
   Store store = 1;
+}
+
+message Coupon {
+  string id = 1;
+  string store_id = 2;
+  string code = 3;
+  string description = 4;
+  string discount_type = 5;
+  double discount_value = 6;
+  double min_order_amount = 7;
+  optional double max_discount_amount = 8;
+  optional int32 usage_limit = 9;
+  int32 used_count = 10;
+  string starts_at = 11;
+  string expires_at = 12;
+  bool is_active = 13;
+  string created_at = 14;
+  string updated_at = 15;
+}
+
+message CreateCouponRequest {
+  string store_id = 1;
+  string merchant_id = 2;
+  string code = 3;
+  string description = 4;
+  string discount_type = 5;
+  double discount_value = 6;
+  double min_order_amount = 7;
+  optional double max_discount_amount = 8;
+  optional int32 usage_limit = 9;
+  string starts_at = 10;
+  string expires_at = 11;
+  bool is_active = 12;
+}
+
+message UpdateCouponRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+  optional string code = 4;
+  optional string description = 5;
+  optional string discount_type = 6;
+  optional double discount_value = 7;
+  optional double min_order_amount = 8;
+  optional double max_discount_amount = 9;
+  optional int32 usage_limit = 10;
+  optional string starts_at = 11;
+  optional string expires_at = 12;
+  optional bool is_active = 13;
+}
+
+message DeleteCouponRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+}
+
+message DeleteCouponResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message GetCouponRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+}
+
+message ListStoreCouponsRequest {
+  string store_id = 1;
+  string merchant_id = 2;
+  bool active_only = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message ListStoreCouponsResponse {
+  repeated Coupon coupons = 1;
+  int32 total = 2;
+}
+
+message CouponResponse {
+  Coupon coupon = 1;
+}
+
+message ValidateCouponRequest {
+  string store_id = 1;
+  string code = 2;
+  double order_amount = 3;
+}
+
+message ValidateCouponResponse {
+  bool valid = 1;
+  double discount_amount = 2;
+  string message = 3;
+  Coupon coupon = 4;
 }
 
 

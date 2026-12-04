@@ -127,7 +127,6 @@ func toModelMerchantAppeal(a *merchantpb.MerchantAppealData) *model.MerchantAppe
 	return res
 }
 
-
 func toModelAddress(a *userpb.Address) *model.Address {
 	if a == nil {
 		return nil
@@ -451,6 +450,3 @@ func toModelLocationDetails(loc *userpb.LocationInfo) *model.LocationDetails {
 		PostOffices: postOffices,
 	}
 }
-
-
-
