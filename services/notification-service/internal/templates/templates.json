@@ -226,5 +226,17 @@
     "subject_template": "🔥 Today's Top Deals & Flash Drops on GoCart!",
     "body_template": "Check out today's exclusive discounts on GoCart! Unsubscribe: {{.UnsubscribeURL}}",
     "template_file": "emails/daily_newsletter.html"
+  },
+  {
+    "event_type": "ProductReported",
+    "channel": "EMAIL",
+    "subject_template": "Product Report Notice - Product #{{.ProductID}}",
+    "body_template": "A report has been submitted for product #{{.ProductID}}. Reason: {{.Reason}}. Description: {{.Description}}."
+  },
+  {
+    "event_type": "ProductReported",
+    "channel": "PUSH",
+    "subject_template": "Product Reported",
+    "body_template": "A report was submitted for product #{{.ProductID}}."
   }
 ]
