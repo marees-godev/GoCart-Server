@@ -187,11 +187,11 @@ type CreateInventoryInput struct {
 }
 
 type CreateOrderInput struct {
-	DeliveryPartnerID string   `json:"deliveryPartnerId"`
 	UserID            *string  `json:"userId,omitempty"`
 	CartID            *string  `json:"cartId,omitempty"`
 	ShippingAddress   *string  `json:"shippingAddress,omitempty"`
 	ShippingAddressID *string  `json:"shippingAddressId,omitempty"`
+	ContactNumber     *string  `json:"contactNumber,omitempty"`
 	BillingAddressID  *string  `json:"billingAddressId,omitempty"`
 	Currency          *string  `json:"currency,omitempty"`
 	IdempotencyKey    *string  `json:"idempotencyKey,omitempty"`
