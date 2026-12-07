@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/logger"
 	"github.com/marees-godev/GoCart-Server/pkg/utils"
@@ -125,16 +126,37 @@ func (s *inventoryService) CreateInventory(ctx context.Context, input dto.Create
 		if err != nil {
 			return nil, appErrors.BadRequest("invalid warehouse id: must be a valid UUID")
 		}
-		if s.whRepo != nil {
-			wh, err := s.whRepo.GetWarehouseByID(ctx, uuid.Nil, whUUID)
-			if err != nil {
-				return nil, err
+		if s.whRepo == nil {
+			return nil, appErrors.Internal(nil, "warehouse repository is not configured")
+		}
+		wh, err := s.whRepo.GetWarehouseByID(ctx, uuid.Nil, whUUID)
+		if err != nil {
+			return nil, err
+		}
+		if !wh.IsActive {
+			return nil, appErrors.BadRequest("cannot create inventory in an inactive warehouse")
+		}
+
+		user, hasUser := auth.UserFromContext(ctx)
+		isAdmin := hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleAdmin)
+		merchantID := strings.TrimSpace(input.MerchantID)
+		if merchantID == "" && hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleMerchant) {
+			merchantID = strings.TrimSpace(user.UserID)
+		}
+		isMerchant := merchantID != "" || (hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleMerchant))
+
+		if !isAdmin {
+			if isMerchant && wh.StoreID == uuid.Nil {
+				return nil, appErrors.Forbidden("merchant cannot create inventory in a delivery partner warehouse")
 			}
-			if !wh.IsActive {
-				return nil, appErrors.BadRequest("cannot create inventory in an inactive warehouse")
-			}
-			if wh.StoreID != uuid.Nil && input.MerchantID != "" && s.productClient != nil {
-				owned, err := s.productClient.VerifyStoreMerchant(ctx, input.MerchantID, wh.StoreID.String())
+			if wh.StoreID != uuid.Nil {
+				if merchantID == "" {
+					return nil, appErrors.Forbidden("merchant identity is required to verify warehouse ownership")
+				}
+				if s.productClient == nil {
+					return nil, appErrors.Internal(nil, "store verification client unavailable")
+				}
+				owned, err := s.productClient.VerifyStoreMerchant(ctx, merchantID, wh.StoreID.String())
 				if err != nil {
 					return nil, err
 				}

@@ -482,4 +482,42 @@ func TestInventoryGRPCServer_MerchantStoreWarehouseCRUDAndConstraints(t *testing
 	if delResp, err := server.DeleteWarehouse(ctxB, &inventorypb.DeleteWarehouseRequest{Id: whB.Warehouse.Id, StoreId: storeB}); err != nil || !delResp.Success {
 		t.Fatalf("expected empty warehouse deletion to succeed, got err=%v", err)
 	}
+
+	// 12. Merchant cannot use a delivery-partner warehouse for inventory creation
+	partnerWh, err := server.CreateWarehouse(context.Background(), &inventorypb.CreateWarehouseRequest{
+		DeliveryPartnerId: uuid.NewString(), Name: "DP Hub", Code: "DP-01", City: "Austin", State: "TX", IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateWarehouse for delivery partner failed: %v", err)
+	}
+	if _, err := server.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId: merchantA, ProductId: prodA2, WarehouseId: partnerWh.Warehouse.Id, InitialQuantity: 5, Sku: "SKU-DP-REJECT",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied when merchant creates inventory in delivery-partner warehouse, got %v", err)
+	}
+
+	// 13. Fail closed when merchant identity is missing for a store warehouse
+	if _, err := server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prodA2, WarehouseId: whA.Warehouse.Id, InitialQuantity: 5, Sku: "SKU-NO-MERCH",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied when merchant identity is missing for store warehouse, got %v", err)
+	}
+
+	// 14. Fail closed when productClient is nil for a store warehouse
+	svcNoClient := service.NewInventoryService(invRepo, nil, whRepo)
+	serverNoClient := inventoryGRPC.NewInventoryGRPCServer(svcNoClient)
+	if _, err := serverNoClient.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId: merchantA, ProductId: prodA2, WarehouseId: whA.Warehouse.Id, InitialQuantity: 5, Sku: "SKU-NO-CLIENT",
+	}); status.Code(err) != codes.Internal {
+		t.Fatalf("expected Internal when store verification client is nil, got %v", err)
+	}
+
+	// 15. Fail closed when whRepo is nil and WarehouseId is provided
+	svcNoWhRepo := service.NewInventoryService(invRepo, mockCli)
+	serverNoWhRepo := inventoryGRPC.NewInventoryGRPCServer(svcNoWhRepo)
+	if _, err := serverNoWhRepo.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId: merchantA, ProductId: prodA2, WarehouseId: whA.Warehouse.Id, InitialQuantity: 5, Sku: "SKU-NO-WHREPO",
+	}); status.Code(err) != codes.Internal {
+		t.Fatalf("expected Internal when warehouse repository is nil, got %v", err)
+	}
 }
