@@ -183,3 +183,93 @@ func (r *queryResolver) CategoryPreferences(ctx context.Context, sessionID *stri
 
 	return result, nil
 }
+
+// PurchasedProducts is the resolver for the purchasedProducts field.
+func (r *queryResolver) PurchasedProducts(ctx context.Context, sessionID *string, limit *int, offset *int) (*model.PurchasedProductList, error) {
+	if r.ClientMgr == nil || r.ClientMgr.PersonalizationClient == nil {
+		return nil, appErrors.Internal(nil, "personalization service client unavailable")
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+
+	sess := ""
+	if sessionID != nil {
+		sess = *sessionID
+	}
+
+	var lim int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+
+	var off int32
+	if offset != nil {
+		off = int32(*offset)
+	}
+
+	req := &personalizationpb.GetPurchaseProductsRequest{
+		UserId:    userID,
+		SessionId: sess,
+		Limit:     lim,
+		Offset:    off,
+	}
+
+	resp, err := r.ClientMgr.PersonalizationClient.GetPurchasedProducts(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	result := make([]*model.PurchasedProduct, len(resp.GetProducts()))
+	for i, p := range resp.GetProducts() {
+		result[i] = &model.PurchasedProduct{
+			ProductID:       p.GetProductId(),
+			LastPurchasedAt: p.GetLastPurchasedAt(),
+			PurchaseCount:   int(p.GetPurchaseCount()),
+		}
+	}
+
+	return &model.PurchasedProductList{
+		Products: result,
+		Total:    int(resp.GetTotal()),
+	}, nil
+}
+
+// PopularProducts is the resolver for the popularProducts field.
+func (r *queryResolver) PopularProducts(ctx context.Context, limit *int, offset *int) (*model.PopularProductList, error) {
+	if r.ClientMgr == nil || r.ClientMgr.PersonalizationClient == nil {
+		return nil, appErrors.Internal(nil, "personalization service client unavailable")
+	}
+
+	var lim int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+
+	var off int32
+	if offset != nil {
+		off = int32(*offset)
+	}
+
+	req := &personalizationpb.GetPopularProductsRequest{
+		Limit:  lim,
+		Offset: off,
+	}
+
+	resp, err := r.ClientMgr.PersonalizationClient.GetPopularProducts(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	result := make([]*model.PopularProduct, len(resp.GetProducts()))
+	for i, p := range resp.GetProducts() {
+		result[i] = &model.PopularProduct{
+			ProductID:       p.GetProductId(),
+			PopularityScore: p.GetPopularityScore(),
+		}
+	}
+
+	return &model.PopularProductList{
+		Products: result,
+		Total:    int(resp.GetTotal()),
+	}, nil
+}

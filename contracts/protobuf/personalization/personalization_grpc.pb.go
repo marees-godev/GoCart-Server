@@ -23,6 +23,8 @@ const (
 	PersonalizationService_GetCustomerActivities_FullMethodName     = "/personalization.PersonalizationService/GetCustomerActivities"
 	PersonalizationService_GetRecentlyViewedProducts_FullMethodName = "/personalization.PersonalizationService/GetRecentlyViewedProducts"
 	PersonalizationService_GetCategoryPreferences_FullMethodName    = "/personalization.PersonalizationService/GetCategoryPreferences"
+	PersonalizationService_GetPurchasedProducts_FullMethodName      = "/personalization.PersonalizationService/GetPurchasedProducts"
+	PersonalizationService_GetPopularProducts_FullMethodName        = "/personalization.PersonalizationService/GetPopularProducts"
 )
 
 // PersonalizationServiceClient is the client API for PersonalizationService service.
@@ -33,6 +35,8 @@ type PersonalizationServiceClient interface {
 	GetCustomerActivities(ctx context.Context, in *GetCustomerActivitiesRequest, opts ...grpc.CallOption) (*GetCustomerActivitiesResponse, error)
 	GetRecentlyViewedProducts(ctx context.Context, in *GetRecentlyViewedProductsRequest, opts ...grpc.CallOption) (*GetRecentlyViewedProductsResponse, error)
 	GetCategoryPreferences(ctx context.Context, in *GetCategoryPreferenceRequest, opts ...grpc.CallOption) (*GetCategoryPreferenceResponse, error)
+	GetPurchasedProducts(ctx context.Context, in *GetPurchaseProductsRequest, opts ...grpc.CallOption) (*GetPurchasedProductsResponse, error)
+	GetPopularProducts(ctx context.Context, in *GetPopularProductsRequest, opts ...grpc.CallOption) (*GetPopularProductsResponse, error)
 }
 
 type personalizationServiceClient struct {
@@ -83,6 +87,26 @@ func (c *personalizationServiceClient) GetCategoryPreferences(ctx context.Contex
 	return out, nil
 }
 
+func (c *personalizationServiceClient) GetPurchasedProducts(ctx context.Context, in *GetPurchaseProductsRequest, opts ...grpc.CallOption) (*GetPurchasedProductsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPurchasedProductsResponse)
+	err := c.cc.Invoke(ctx, PersonalizationService_GetPurchasedProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *personalizationServiceClient) GetPopularProducts(ctx context.Context, in *GetPopularProductsRequest, opts ...grpc.CallOption) (*GetPopularProductsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPopularProductsResponse)
+	err := c.cc.Invoke(ctx, PersonalizationService_GetPopularProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PersonalizationServiceServer is the server API for PersonalizationService service.
 // All implementations must embed UnimplementedPersonalizationServiceServer
 // for forward compatibility.
@@ -91,6 +115,8 @@ type PersonalizationServiceServer interface {
 	GetCustomerActivities(context.Context, *GetCustomerActivitiesRequest) (*GetCustomerActivitiesResponse, error)
 	GetRecentlyViewedProducts(context.Context, *GetRecentlyViewedProductsRequest) (*GetRecentlyViewedProductsResponse, error)
 	GetCategoryPreferences(context.Context, *GetCategoryPreferenceRequest) (*GetCategoryPreferenceResponse, error)
+	GetPurchasedProducts(context.Context, *GetPurchaseProductsRequest) (*GetPurchasedProductsResponse, error)
+	GetPopularProducts(context.Context, *GetPopularProductsRequest) (*GetPopularProductsResponse, error)
 	mustEmbedUnimplementedPersonalizationServiceServer()
 }
 
@@ -112,6 +138,12 @@ func (UnimplementedPersonalizationServiceServer) GetRecentlyViewedProducts(conte
 }
 func (UnimplementedPersonalizationServiceServer) GetCategoryPreferences(context.Context, *GetCategoryPreferenceRequest) (*GetCategoryPreferenceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCategoryPreferences not implemented")
+}
+func (UnimplementedPersonalizationServiceServer) GetPurchasedProducts(context.Context, *GetPurchaseProductsRequest) (*GetPurchasedProductsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPurchasedProducts not implemented")
+}
+func (UnimplementedPersonalizationServiceServer) GetPopularProducts(context.Context, *GetPopularProductsRequest) (*GetPopularProductsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPopularProducts not implemented")
 }
 func (UnimplementedPersonalizationServiceServer) mustEmbedUnimplementedPersonalizationServiceServer() {
 }
@@ -207,6 +239,42 @@ func _PersonalizationService_GetCategoryPreferences_Handler(srv interface{}, ctx
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PersonalizationService_GetPurchasedProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPurchaseProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PersonalizationServiceServer).GetPurchasedProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PersonalizationService_GetPurchasedProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PersonalizationServiceServer).GetPurchasedProducts(ctx, req.(*GetPurchaseProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PersonalizationService_GetPopularProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPopularProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PersonalizationServiceServer).GetPopularProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PersonalizationService_GetPopularProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PersonalizationServiceServer).GetPopularProducts(ctx, req.(*GetPopularProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PersonalizationService_ServiceDesc is the grpc.ServiceDesc for PersonalizationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -229,6 +297,14 @@ var PersonalizationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCategoryPreferences",
 			Handler:    _PersonalizationService_GetCategoryPreferences_Handler,
+		},
+		{
+			MethodName: "GetPurchasedProducts",
+			Handler:    _PersonalizationService_GetPurchasedProducts_Handler,
+		},
+		{
+			MethodName: "GetPopularProducts",
+			Handler:    _PersonalizationService_GetPopularProducts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
