@@ -330,15 +330,22 @@ func toModelWarehouse(w *inventorypb.Warehouse) *model.Warehouse {
 		return nil
 	}
 	res := &model.Warehouse{
-		ID:                w.Id,
-		DeliveryPartnerID: w.DeliveryPartnerId,
-		Name:              w.Name,
-		Code:              w.Code,
-		Street:            w.Street,
-		City:              w.City,
-		State:             w.State,
-		PostalCode:        w.PostalCode,
-		IsActive:          w.IsActive,
+		ID:         w.Id,
+		Name:       w.Name,
+		Code:       w.Code,
+		Street:     w.Street,
+		City:       w.City,
+		State:      w.State,
+		PostalCode: w.PostalCode,
+		IsActive:   w.IsActive,
+	}
+	if w.DeliveryPartnerId != "" {
+		dpID := w.DeliveryPartnerId
+		res.DeliveryPartnerID = &dpID
+	}
+	if w.StoreId != "" {
+		sID := w.StoreId
+		res.StoreID = &sID
 	}
 	if w.CreatedAt != "" {
 		res.CreatedAt = &w.CreatedAt

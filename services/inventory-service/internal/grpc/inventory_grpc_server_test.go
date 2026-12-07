@@ -510,6 +510,16 @@ func (s *mockProductClient) VerifyProductMerchant(ctx context.Context, merchantI
 	return true, nil
 }
 
+func (s *mockProductClient) VerifyStoreMerchant(ctx context.Context, merchantID, storeID string) (bool, error) {
+	if merchantID == "" {
+		return true, nil
+	}
+	if expectedMerchant, ok := s.merchantOwnership[storeID]; ok {
+		return expectedMerchant == merchantID, nil
+	}
+	return true, nil
+}
+
 func setupTestServer() (*inventoryGRPC.InventoryGRPCServer, *mockProductClient) {
 	mockCli := newMockProductClient()
 	repo := newMemoryInventoryRepo()
