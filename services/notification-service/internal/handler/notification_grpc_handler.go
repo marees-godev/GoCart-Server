@@ -16,20 +16,28 @@ import (
 
 type NotificationGRPCHandler struct {
 	notificationpb.UnimplementedNotificationServiceServer
-	notifSvc service.NotificationService
-	subSvc   service.PushSubscriptionService
-	prefSvc  service.PreferenceService
+	notifSvc      service.NotificationService
+	subSvc        service.PushSubscriptionService
+	prefSvc       service.PreferenceService
+	newsletterSvc service.NewsletterService
 }
 
 func NewNotificationGRPCHandler(
 	notifSvc service.NotificationService,
 	subSvc service.PushSubscriptionService,
 	prefSvc service.PreferenceService,
+	newsletterSvc ...service.NewsletterService,
 ) *NotificationGRPCHandler {
+	var ns service.NewsletterService
+	if len(newsletterSvc) > 0 {
+		ns = newsletterSvc[0]
+	}
+
 	return &NotificationGRPCHandler{
-		notifSvc: notifSvc,
-		subSvc:   subSvc,
-		prefSvc:  prefSvc,
+		notifSvc:      notifSvc,
+		subSvc:        subSvc,
+		prefSvc:       prefSvc,
+		newsletterSvc: ns,
 	}
 }
 
@@ -424,6 +432,53 @@ func (h *NotificationGRPCHandler) UpdateUserPreference(ctx context.Context, req 
 			Category:  pref.Category,
 			IsEnabled: pref.IsEnabled,
 		},
+	}, nil
+}
+
+func (h *NotificationGRPCHandler) SubscribeNewsletter(ctx context.Context, req *notificationpb.SubscribeNewsletterRequest) (*notificationpb.SubscriberNewsletterResponse, error) {
+	if req == nil || strings.TrimSpace(req.GetEmail()) == "" {
+		return nil, appErrors.BadRequest("eamil is required")
+	}
+
+	var userID *string
+	if req.UserId != nil && strings.TrimSpace(*req.UserId) != "" {
+		uid := strings.TrimSpace(*req.UserId)
+		userID = &uid
+	}
+
+	if h.newsletterSvc == nil {
+		return nil, appErrors.Internal(nil, "newsletter service not configured")
+	}
+
+	message, alreadySubscribed, err := h.newsletterSvc.Subscribe(ctx, req.GetEmail(), userID)
+	if err != nil {
+		return nil, appErrors.BadRequest(err.Error())
+	}
+
+	return &notificationpb.SubscriberNewsletterResponse{
+		Success: true,
+		Message: message,
+		AlreadySubscribed: alreadySubscribed,
+	}, nil
+}
+
+func (h *NotificationGRPCHandler) UnsubscribeNewsletter(ctx context.Context, req *notificationpb.UnsubscribeNewsletterRequest) (*notificationpb.UnsubscribeNewsletterResponse, error) {
+	if req == nil || strings.TrimSpace(req.GetToken()) == "" {
+		return nil, appErrors.BadRequest("token is required")
+	}
+
+	if h.newsletterSvc == nil {
+		return nil, appErrors.Internal(nil, "newsletter service not configured")
+	}
+
+	message, err := h.newsletterSvc.Unsubscribe(ctx, req.GetToken())
+	if err != nil {
+		return nil, appErrors.BadRequest(err.Error())
+	}
+
+	return &notificationpb.UnsubscribeNewsletterResponse{
+		Success: true,
+		Message: message,
 	}, nil
 }
 

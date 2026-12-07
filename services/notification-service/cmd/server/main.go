@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/adaptor"
@@ -132,11 +133,17 @@ func main() {
 	notifSvc := service.NewNotificationService(repo, repo, repo, repo, tmplSvc, pushClient, log, localNotifier)
 	pipelineSvc := service.NewPushNotificationPipelineService(tmplSvc, prefSvc, repo, repo, notifSvc, orderLookup, log, userLookup)
 	eventConsumer := consumer.NewNotificationEventConsumer(pipelineSvc, log)
-	grpcHandler := handler.NewNotificationGRPCHandler(notifSvc, subSvc, prefSvc)
+	baseURL := os.Getenv("API_GATEWAY_URL")
+	if baseURL == "" {
+		baseURL = "http://localhost:8080"
+	}
+	newsletterSvc := service.NewNewsletterService(repo, tmplSvc, baseURL, log)
+	grpcHandler := handler.NewNotificationGRPCHandler(notifSvc, subSvc, prefSvc, newsletterSvc)
 
 	// 6. Start Asynchronous Notification Job Worker with Provider Registry
 	providerRegistry := provider.NewRegistryFromConfig(cfg.Providers, log)
 	jobWorker := service.NewJobWorker(repo, providerRegistry, log, 5*time.Second)
+	jobWorker.SetBaseURL(baseURL)
 	go jobWorker.Start(ctx)
 
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 {
@@ -216,6 +223,40 @@ func main() {
 			}
 		}()
 	}
+
+	// 7. Start Daily Newsletter Scheduler (Runs daily at 10:00 AM)
+	go func() {
+		loc, err := time.LoadLocation(cfg.NewsletterCron.Timezone)
+		if err != nil {
+			loc = time.Local
+		}
+
+		targetHour := cfg.NewsletterCron.Hour
+		targetMinute := cfg.NewsletterCron.Minute
+
+		for {
+			now := time.Now().In(loc)
+			next := time.Date(now.Year(), now.Month(), now.Day(), targetHour, targetMinute, 0, 0, loc)
+			if !now.Before(next) {
+				next = next.AddDate(0, 0, 1)
+			}
+
+			log.Info("Daily newsletter blast scheduled", "target_time", fmt.Sprintf("%02d:%02d", targetHour, targetMinute), "next_run", next.Format("2006-01-02 15:04:05 MST"))
+
+			timer := time.NewTimer(time.Until(next))
+			select {
+			case <-timer.C:
+				log.Info("Daily newsletter cron triggered, sending blast to active subscribers...")
+				if err := newsletterSvc.SendDailyNewsletter(ctx); err != nil {
+					log.Error("Daily newsletter blast failed", "error", err)
+				}
+				time.Sleep(2 * time.Second)
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			}
+		}
+	}()
 
 	grpcServer := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(

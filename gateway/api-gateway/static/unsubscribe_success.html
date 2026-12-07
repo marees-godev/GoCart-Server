@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unsubscribed - GoCart VIP Club</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        body {
+            background-color: #f3f4f6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+            max-width: 460px;
+            width: 100%;
+            padding: 40px 32px;
+            text-align: center;
+        }
+        .icon-circle {
+            width: 72px;
+            height: 72px;
+            background-color: #ecfdf5;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 24px auto;
+        }
+        .icon-circle svg {
+            width: 36px;
+            height: 36px;
+            stroke: #00A651;
+        }
+        h1 {
+            font-size: 24px;
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 12px;
+        }
+        p {
+            font-size: 15px;
+            line-height: 1.6;
+            color: #4b5563;
+            margin-bottom: 24px;
+        }
+        .countdown-badge {
+            display: inline-block;
+            background-color: #f9fafb;
+            border: 1px solid #e5e7eb;
+            color: #6b7280;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 8px 16px;
+            border-radius: 20px;
+            margin-bottom: 24px;
+        }
+        .countdown-badge strong {
+            color: #111827;
+        }
+        .btn-close {
+            display: inline-block;
+            width: 100%;
+            background-color: #00A651;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 600;
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.15s ease-in-out;
+            text-decoration: none;
+        }
+        .btn-close:hover {
+            background-color: #008742;
+        }
+        .footer {
+            margin-top: 24px;
+            font-size: 12px;
+            color: #9ca3af;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="icon-circle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+        </div>
+        <h1>{{.Title}}</h1>
+        <p>{{.Message}}</p>
+        <div class="countdown-badge">
+            This window will close in <strong id="seconds">15</strong> seconds...
+        </div>
+        <div>
+            <button class="btn-close" onclick="closeWindow()">Close Tab Now</button>
+        </div>
+        <div class="footer">
+            GoCart VIP Club • We're sorry to see you go!
+        </div>
+    </div>
+
+    <script>
+        let timeLeft = 15;
+        const countdownEl = document.getElementById('seconds');
+
+        function closeWindow() {
+            window.opener = null;
+            window.open('', '_self');
+            window.close();
+            // If browser blocks window.close() (e.g. opened directly instead of via popup), show gentle notice
+            setTimeout(() => {
+                const badge = document.querySelector('.countdown-badge');
+                if (badge) {
+                    badge.innerHTML = "You can safely close this browser tab now.";
+                }
+            }, 500);
+        }
+
+        const interval = setInterval(() => {
+            timeLeft--;
+            if (countdownEl) {
+                countdownEl.textContent = timeLeft;
+            }
+            if (timeLeft <= 0) {
+                clearInterval(interval);
+                closeWindow();
+            }
+        }, 1000);
+    </script>
+</body>
+</html>
