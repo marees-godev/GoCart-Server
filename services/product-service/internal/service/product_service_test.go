@@ -44,10 +44,12 @@ func (m *mockNotificationClient) SendNotification(ctx context.Context, in *notif
 }
 
 type mockRepo struct {
-	counter  int64
-	products map[string]*model.Product
-	skus     map[string]*model.Product // key: storeID + ":" + sku
-	reports  map[string]*model.ProductReport
+	counter        int64
+	products       map[string]*model.Product
+	skus           map[string]*model.Product // key: storeID + ":" + sku
+	reports        map[string]*model.ProductReport
+	rsMu           sync.Mutex
+	recentSearches []*model.RecentSearch
 }
 
 func newMockRepo() *mockRepo {
@@ -702,6 +704,92 @@ func (m *mockRepo) GetProductReportByUserAndProduct(ctx context.Context, product
 }
 
 func (m *mockRepo) EnsureProductReportsTable(ctx context.Context) error {
+	return nil
+}
+
+func (m *mockRepo) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
+	m.rsMu.Lock()
+	defer m.rsMu.Unlock()
+
+	var filtered []*model.RecentSearch
+	for _, rec := range m.recentSearches {
+		if userID != "" && rec.UserID != nil && *rec.UserID == userID {
+			filtered = append(filtered, rec)
+		} else if userID == "" && sessionID != "" && rec.UserID == nil && rec.SessionID != nil && *rec.SessionID == sessionID {
+			filtered = append(filtered, rec)
+		}
+	}
+	sort.Slice(filtered, func(i, j int) bool {
+		return filtered[i].SearchedAt.After(filtered[j].SearchedAt)
+	})
+	if limit > 0 && len(filtered) > limit {
+		filtered = filtered[:limit]
+	}
+	return filtered, nil
+}
+
+func (m *mockRepo) RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error) {
+	m.rsMu.Lock()
+	defer m.rsMu.Unlock()
+
+	now := time.Now().UTC()
+	for _, rec := range m.recentSearches {
+		sameUser := userID != "" && rec.UserID != nil && *rec.UserID == userID
+		sameSess := userID == "" && sessionID != "" && rec.UserID == nil && rec.SessionID != nil && *rec.SessionID == sessionID
+		if (sameUser || sameSess) && rec.SearchQuery == query {
+			rec.SearchedAt = now
+			return rec, nil
+		}
+	}
+
+	idNum := atomic.AddInt64(&m.counter, 1)
+	rec := &model.RecentSearch{
+		ID:          fmt.Sprintf("44444444-4444-4444-4444-%012d", idNum),
+		SearchQuery: query,
+		SearchedAt:  now,
+	}
+	if userID != "" {
+		uid := userID
+		rec.UserID = &uid
+	} else if sessionID != "" {
+		sid := sessionID
+		rec.SessionID = &sid
+	}
+	m.recentSearches = append(m.recentSearches, rec)
+	return rec, nil
+}
+
+func (m *mockRepo) DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error) {
+	m.rsMu.Lock()
+	defer m.rsMu.Unlock()
+
+	for i, rec := range m.recentSearches {
+		if rec.ID != id {
+			continue
+		}
+		sameUser := userID != "" && rec.UserID != nil && *rec.UserID == userID
+		sameSess := userID == "" && sessionID != "" && rec.UserID == nil && rec.SessionID != nil && *rec.SessionID == sessionID
+		if sameUser || sameSess {
+			m.recentSearches = append(m.recentSearches[:i], m.recentSearches[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockRepo) ClearRecentSearches(ctx context.Context, userID, sessionID string) error {
+	m.rsMu.Lock()
+	defer m.rsMu.Unlock()
+
+	var kept []*model.RecentSearch
+	for _, rec := range m.recentSearches {
+		sameUser := userID != "" && rec.UserID != nil && *rec.UserID == userID
+		sameSess := userID == "" && sessionID != "" && rec.UserID == nil && rec.SessionID != nil && *rec.SessionID == sessionID
+		if !sameUser && !sameSess {
+			kept = append(kept, rec)
+		}
+	}
+	m.recentSearches = kept
 	return nil
 }
 
@@ -2803,5 +2891,81 @@ func TestProductService_SearchProducts_PaginatesCategoriesBeyond100(t *testing.T
 	}
 	if len(prods) != 1 || prods[0].CategoryID != "cat-target" {
 		t.Fatalf("expected product with CategoryID cat-target matched via page 2 category, got %+v", prods)
+	}
+}
+
+func TestProductService_RecentSearches(t *testing.T) {
+	repo := newMockRepo()
+	svc := service.NewProductService(repo, nil, nil, nil)
+	ctx := context.Background()
+
+	user1 := "11111111-1111-1111-1111-111111111111"
+	user2 := "22222222-2222-2222-2222-222222222222"
+	sessionID := "guest-session-1"
+
+	if _, err := svc.RecordRecentSearch(ctx, "", "", "shoes"); err == nil {
+		t.Fatal("expected unauthorized error when both userID and sessionID are empty")
+	}
+	if _, err := svc.RecordRecentSearch(ctx, user1, "", "   "); err == nil {
+		t.Fatal("expected error for empty search query")
+	}
+
+	first, err := svc.RecordRecentSearch(ctx, user1, "", "  iPhone   15 Pro ")
+	if err != nil {
+		t.Fatalf("RecordRecentSearch failed: %v", err)
+	}
+	if first.SearchQuery != "iphone 15 pro" {
+		t.Fatalf("expected normalized query %q, got %q", "iphone 15 pro", first.SearchQuery)
+	}
+
+	time.Sleep(5 * time.Millisecond)
+	second, err := svc.RecordRecentSearch(ctx, user1, "", "IPHONE 15 PRO")
+	if err != nil {
+		t.Fatalf("duplicate RecordRecentSearch failed: %v", err)
+	}
+	if second.ID != first.ID {
+		t.Fatalf("expected existing record ID %s, got %s", first.ID, second.ID)
+	}
+
+	for i := 0; i < 16; i++ {
+		if _, err := svc.RecordRecentSearch(ctx, user1, "", fmt.Sprintf("item %d", i)); err != nil {
+			t.Fatalf("record item %d failed: %v", i, err)
+		}
+	}
+	listed, err := svc.ListRecentSearches(ctx, user1, "", 50)
+	if err != nil {
+		t.Fatalf("ListRecentSearches failed: %v", err)
+	}
+	if len(listed) != 15 {
+		t.Fatalf("expected limit capped at 15, got %d", len(listed))
+	}
+
+	deletedByOther, err := svc.DeleteRecentSearch(ctx, first.ID, user2, "")
+	if err != nil {
+		t.Fatalf("DeleteRecentSearch unexpected error: %v", err)
+	}
+	if deletedByOther {
+		t.Fatal("expected user2 not to delete user1's recent search")
+	}
+
+	deleted, err := svc.DeleteRecentSearch(ctx, listed[0].ID, user1, "")
+	if err != nil || !deleted {
+		t.Fatalf("expected user1 delete to succeed, got deleted=%v err=%v", deleted, err)
+	}
+
+	if err := svc.ClearRecentSearches(ctx, user1, ""); err != nil {
+		t.Fatalf("ClearRecentSearches failed: %v", err)
+	}
+	afterClear, err := svc.ListRecentSearches(ctx, user1, "", 10)
+	if err != nil || len(afterClear) != 0 {
+		t.Fatalf("expected 0 searches after clear, got %d (err=%v)", len(afterClear), err)
+	}
+
+	if _, err := svc.RecordRecentSearch(ctx, "", sessionID, "Running Shoes"); err != nil {
+		t.Fatalf("anonymous RecordRecentSearch failed: %v", err)
+	}
+	anonList, err := svc.ListRecentSearches(ctx, "", sessionID, 0)
+	if err != nil || len(anonList) != 1 || anonList[0].SearchQuery != "running shoes" {
+		t.Fatalf("unexpected anonymous ListRecentSearches result: %+v, err=%v", anonList, err)
 	}
 }

@@ -513,6 +513,7 @@ type ComplexityRoot struct {
 		ChangePassword                 func(childComplexity int, input model.ChangePasswordInput) int
 		Checkout                       func(childComplexity int, input model.CreateOrderInput) int
 		ClearCart                      func(childComplexity int, userID *string) int
+		ClearMyRecentSearches          func(childComplexity int, sessionID *string) int
 		CloseStore                     func(childComplexity int, id string, reason *string) int
 		ConfirmOrder                   func(childComplexity int, id string) int
 		CreateCategory                 func(childComplexity int, input model.CreateCategoryInput) int
@@ -539,6 +540,7 @@ type ComplexityRoot struct {
 		DeleteProductVariant           func(childComplexity int, productID string, id string) int
 		DeleteRating                   func(childComplexity int, id string) int
 		DeleteRatingImage              func(childComplexity int, imageID string) int
+		DeleteRecentSearch             func(childComplexity int, id string, sessionID *string) int
 		DeleteUserAddress              func(childComplexity int, id string) int
 		DeleteWarehouse                func(childComplexity int, id string, deliveryPartnerID *string, storeID *string) int
 		Empty                          func(childComplexity int) int
@@ -558,6 +560,7 @@ type ComplexityRoot struct {
 		PublishStore                   func(childComplexity int, id string) int
 		ReactivateAccount              func(childComplexity int) int
 		ReactivateDeliveryPartner      func(childComplexity int) int
+		RecordRecentSearch             func(childComplexity int, searchQuery string, sessionID *string) int
 		RefreshToken                   func(childComplexity int, input model.RefreshTokenInput) int
 		Register                       func(childComplexity int, input model.RegisterInput) int
 		RegisterPushSubscription       func(childComplexity int, input model.RegisterPushSubscriptionInput) int
@@ -893,6 +896,7 @@ type ComplexityRoot struct {
 		MerchantAppeals               func(childComplexity int, merchantID string) int
 		Merchants                     func(childComplexity int, status *model.MerchantStatus, lifecycleStatus *model.MerchantLifecycleStatus, reactivatedOnly *bool, limit *int, offset *int) int
 		MyNotificationPreferences     func(childComplexity int) int
+		MyRecentSearches              func(childComplexity int, sessionID *string, limit *int) int
 		MyStore                       func(childComplexity int) int
 		MyWarehouses                  func(childComplexity int, deliveryPartnerID *string, storeID *string) int
 		Notifications                 func(childComplexity int, userID *string, filter *model.NotificationFilterInput, limit *int, offset *int) int
@@ -964,6 +968,12 @@ type ComplexityRoot struct {
 		ID        func(childComplexity int) int
 		RatingID  func(childComplexity int) int
 		URL       func(childComplexity int) int
+	}
+
+	RecentSearch struct {
+		ID          func(childComplexity int) int
+		SearchQuery func(childComplexity int) int
+		SearchedAt  func(childComplexity int) int
 	}
 
 	RecentlyViewedProduct struct {
@@ -1238,6 +1248,9 @@ type MutationResolver interface {
 	DeleteProduct(ctx context.Context, id string) (*model.DeleteProductResponse, error)
 	DeleteProductVariant(ctx context.Context, productID string, id string) (*model.DeleteProductVariantResponse, error)
 	ReportProduct(ctx context.Context, input model.ReportProductInput) (*model.ReportProductResponse, error)
+	RecordRecentSearch(ctx context.Context, searchQuery string, sessionID *string) (*model.RecentSearch, error)
+	DeleteRecentSearch(ctx context.Context, id string, sessionID *string) (bool, error)
+	ClearMyRecentSearches(ctx context.Context, sessionID *string) (bool, error)
 	CreateRating(ctx context.Context, input model.CreateRatingInput) (*model.Rating, error)
 	UpdateRating(ctx context.Context, input model.UpdateRatingInput) (*model.Rating, error)
 	DeleteRating(ctx context.Context, id string) (*model.DeleteRatingResponse, error)
@@ -1326,6 +1339,7 @@ type QueryResolver interface {
 	Products(ctx context.Context, filter *model.ProductFilterInput) (*model.ProductList, error)
 	SearchProducts(ctx context.Context, query string, filter *model.ProductFilterInput) (*model.ProductList, error)
 	ProductReports(ctx context.Context, productID *string, limit *int, offset *int, status *model.ProductReportStatus) (*model.ProductReportList, error)
+	MyRecentSearches(ctx context.Context, sessionID *string, limit *int) ([]*model.RecentSearch, error)
 	ProductRatings(ctx context.Context, productID string, limit *int, offset *int) (*model.ProductRatings, error)
 	GetRating(ctx context.Context, id string) (*model.Rating, error)
 	GetFlaggedRating(ctx context.Context, limit *int, offset *int) (*model.FlaggedRatingsResponse, error)
@@ -3560,6 +3574,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Mutation.ClearCart(childComplexity, args["userId"].(*string)), true
 
+	case "Mutation.clearMyRecentSearches":
+		if e.complexity.Mutation.ClearMyRecentSearches == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_clearMyRecentSearches_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.ClearMyRecentSearches(childComplexity, args["session_id"].(*string)), true
+
 	case "Mutation.closeStore":
 		if e.complexity.Mutation.CloseStore == nil {
 			break
@@ -3872,6 +3898,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Mutation.DeleteRatingImage(childComplexity, args["imageId"].(string)), true
 
+	case "Mutation.deleteRecentSearch":
+		if e.complexity.Mutation.DeleteRecentSearch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteRecentSearch_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.DeleteRecentSearch(childComplexity, args["id"].(string), args["session_id"].(*string)), true
+
 	case "Mutation.deleteUserAddress":
 		if e.complexity.Mutation.DeleteUserAddress == nil {
 			break
@@ -4074,6 +4112,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Mutation.ReactivateDeliveryPartner(childComplexity), true
+
+	case "Mutation.recordRecentSearch":
+		if e.complexity.Mutation.RecordRecentSearch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_recordRecentSearch_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.RecordRecentSearch(childComplexity, args["searchQuery"].(string), args["sessionId"].(*string)), true
 
 	case "Mutation.refreshToken":
 		if e.complexity.Mutation.RefreshToken == nil {
@@ -6244,6 +6294,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Query.MyNotificationPreferences(childComplexity), true
 
+	case "Query.myRecentSearches":
+		if e.complexity.Query.MyRecentSearches == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myRecentSearches_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.MyRecentSearches(childComplexity, args["sessionId"].(*string), args["limit"].(*int)), true
+
 	case "Query.myStore":
 		if e.complexity.Query.MyStore == nil {
 			break
@@ -6811,6 +6873,27 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.RatingImage.URL(childComplexity), true
+
+	case "RecentSearch.id":
+		if e.complexity.RecentSearch.ID == nil {
+			break
+		}
+
+		return e.complexity.RecentSearch.ID(childComplexity), true
+
+	case "RecentSearch.searchQuery":
+		if e.complexity.RecentSearch.SearchQuery == nil {
+			break
+		}
+
+		return e.complexity.RecentSearch.SearchQuery(childComplexity), true
+
+	case "RecentSearch.searchedAt":
+		if e.complexity.RecentSearch.SearchedAt == nil {
+			break
+		}
+
+		return e.complexity.RecentSearch.SearchedAt(childComplexity), true
 
 	case "RecentlyViewedProduct.lastViewedAt":
 		if e.complexity.RecentlyViewedProduct.LastViewedAt == nil {
@@ -9061,11 +9144,18 @@ input ProductFilterInput {
   sortOrder: SortOrder
 }
 
+type RecentSearch {
+  id: ID!
+  searchQuery: String!
+  searchedAt: String!
+}
+
 extend type Query {
   product(id: ID!): Product
   products(filter: ProductFilterInput): ProductList!
   searchProducts(query: String!, filter: ProductFilterInput): ProductList!
   productReports(productId: ID, limit: Int, offset: Int, status: ProductReportStatus): ProductReportList! @auth(requires: [ADMIN, MERCHANT])
+  myRecentSearches(sessionId: String, limit: Int): [RecentSearch!]!
 }
 
 extend type Mutation {
@@ -9074,6 +9164,9 @@ extend type Mutation {
   deleteProduct(id: ID!): DeleteProductResponse! @auth(requires: [ADMIN, MERCHANT])
   deleteProductVariant(productId: ID!, id: ID!): DeleteProductVariantResponse! @auth(requires: [ADMIN, MERCHANT])
   reportProduct(input: ReportProductInput!): ReportProductResponse! @auth
+  recordRecentSearch(searchQuery: String!, sessionId: String): RecentSearch!
+  deleteRecentSearch(id: ID!, session_id: String): Boolean!
+  clearMyRecentSearches(session_id: String): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/rating/rating.graphql", Input: `enum FlagCategory {
@@ -10163,6 +10256,21 @@ func (ec *executionContext) field_Mutation_clearCart_args(ctx context.Context, r
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_clearMyRecentSearches_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 *string
+	if tmp, ok := rawArgs["session_id"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("session_id"))
+		arg0, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["session_id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_closeStore_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
 	var err error
 	args := map[string]interface{}{}
@@ -10616,6 +10724,30 @@ func (ec *executionContext) field_Mutation_deleteRating_args(ctx context.Context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteRecentSearch_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["id"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["id"] = arg0
+	var arg1 *string
+	if tmp, ok := rawArgs["session_id"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("session_id"))
+		arg1, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["session_id"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteUserAddress_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
 	var err error
 	args := map[string]interface{}{}
@@ -10859,6 +10991,30 @@ func (ec *executionContext) field_Mutation_publishStore_args(ctx context.Context
 		}
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_recordRecentSearch_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["searchQuery"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("searchQuery"))
+		arg0, err = ec.unmarshalNString2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["searchQuery"] = arg0
+	var arg1 *string
+	if tmp, ok := rawArgs["sessionId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionId"))
+		arg1, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["sessionId"] = arg1
 	return args, nil
 }
 
@@ -12443,6 +12599,30 @@ func (ec *executionContext) field_Query_merchants_args(ctx context.Context, rawA
 		}
 	}
 	args["offset"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_myRecentSearches_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 *string
+	if tmp, ok := rawArgs["sessionId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionId"))
+		arg0, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["sessionId"] = arg0
+	var arg1 *int
+	if tmp, ok := rawArgs["limit"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("limit"))
+		arg1, err = ec.unmarshalOInt2ᚖint(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["limit"] = arg1
 	return args, nil
 }
 
@@ -31679,6 +31859,179 @@ func (ec *executionContext) fieldContext_Mutation_reportProduct(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_recordRecentSearch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_recordRecentSearch(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().RecordRecentSearch(rctx, fc.Args["searchQuery"].(string), fc.Args["sessionId"].(*string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.RecentSearch)
+	fc.Result = res
+	return ec.marshalNRecentSearch2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearch(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_recordRecentSearch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_RecentSearch_id(ctx, field)
+			case "searchQuery":
+				return ec.fieldContext_RecentSearch_searchQuery(ctx, field)
+			case "searchedAt":
+				return ec.fieldContext_RecentSearch_searchedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RecentSearch", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_recordRecentSearch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteRecentSearch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_deleteRecentSearch(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().DeleteRecentSearch(rctx, fc.Args["id"].(string), fc.Args["session_id"].(*string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteRecentSearch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteRecentSearch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_clearMyRecentSearches(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_clearMyRecentSearches(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().ClearMyRecentSearches(rctx, fc.Args["session_id"].(*string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_clearMyRecentSearches(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_clearMyRecentSearches_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createRating(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Mutation_createRating(ctx, field)
 	if err != nil {
@@ -47614,6 +47967,69 @@ func (ec *executionContext) fieldContext_Query_productReports(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_myRecentSearches(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_myRecentSearches(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Query().MyRecentSearches(rctx, fc.Args["sessionId"].(*string), fc.Args["limit"].(*int))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.RecentSearch)
+	fc.Result = res
+	return ec.marshalNRecentSearch2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearchᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_myRecentSearches(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_RecentSearch_id(ctx, field)
+			case "searchQuery":
+				return ec.fieldContext_RecentSearch_searchQuery(ctx, field)
+			case "searchedAt":
+				return ec.fieldContext_RecentSearch_searchedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RecentSearch", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_myRecentSearches_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_productRatings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Query_productRatings(ctx, field)
 	if err != nil {
@@ -50850,6 +51266,138 @@ func (ec *executionContext) _RatingImage_createdAt(ctx context.Context, field gr
 func (ec *executionContext) fieldContext_RatingImage_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "RatingImage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecentSearch_id(ctx context.Context, field graphql.CollectedField, obj *model.RecentSearch) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_RecentSearch_id(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.ID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_RecentSearch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecentSearch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecentSearch_searchQuery(ctx context.Context, field graphql.CollectedField, obj *model.RecentSearch) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_RecentSearch_searchQuery(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.SearchQuery, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_RecentSearch_searchQuery(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecentSearch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecentSearch_searchedAt(ctx context.Context, field graphql.CollectedField, obj *model.RecentSearch) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_RecentSearch_searchedAt(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.SearchedAt, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_RecentSearch_searchedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecentSearch",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -65974,6 +66522,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "recordRecentSearch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_recordRecentSearch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteRecentSearch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteRecentSearch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "clearMyRecentSearches":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_clearMyRecentSearches(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createRating":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createRating(ctx, field)
@@ -68684,6 +69253,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "myRecentSearches":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_myRecentSearches(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "productRatings":
 			field := field
 
@@ -69384,6 +69975,55 @@ func (ec *executionContext) _RatingImage(ctx context.Context, sel ast.SelectionS
 			}
 		case "createdAt":
 			out.Values[i] = ec._RatingImage_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var recentSearchImplementors = []string{"RecentSearch"}
+
+func (ec *executionContext) _RecentSearch(ctx context.Context, sel ast.SelectionSet, obj *model.RecentSearch) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, recentSearchImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RecentSearch")
+		case "id":
+			out.Values[i] = ec._RecentSearch_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "searchQuery":
+			out.Values[i] = ec._RecentSearch_searchQuery(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "searchedAt":
+			out.Values[i] = ec._RecentSearch_searchedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -73764,6 +74404,64 @@ func (ec *executionContext) marshalNRatingImage2ᚖgithubᚗcomᚋmareesᚑgodev
 		return graphql.Null
 	}
 	return ec._RatingImage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRecentSearch2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearch(ctx context.Context, sel ast.SelectionSet, v model.RecentSearch) graphql.Marshaler {
+	return ec._RecentSearch(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRecentSearch2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearchᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RecentSearch) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNRecentSearch2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearch(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRecentSearch2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentSearch(ctx context.Context, sel ast.SelectionSet, v *model.RecentSearch) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RecentSearch(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNRecentlyViewedProduct2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRecentlyViewedProductᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RecentlyViewedProduct) graphql.Marshaler {

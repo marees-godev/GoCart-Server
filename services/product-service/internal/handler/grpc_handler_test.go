@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
@@ -13,9 +14,10 @@ import (
 )
 
 type mockProductService struct {
-	products      map[string]*model.Product
-	lastListReq   *dto.ListProductsRequest
-	lastSearchReq *dto.SearchProductsRequest
+	products       map[string]*model.Product
+	recentSearches []*model.RecentSearch
+	lastListReq    *dto.ListProductsRequest
+	lastSearchReq  *dto.SearchProductsRequest
 }
 
 func newMockProductService() *mockProductService {
@@ -161,6 +163,64 @@ func (m *mockProductService) ListProductReports(ctx context.Context, req dto.Lis
 	return reports, int32(len(reports)), nil
 }
 
+func (m *mockProductService) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
+	var out []*model.RecentSearch
+	for _, rs := range m.recentSearches {
+		if userID != "" && rs.UserID != nil && *rs.UserID == userID {
+			out = append(out, rs)
+		} else if userID == "" && sessionID != "" && rs.SessionID != nil && *rs.SessionID == sessionID {
+			out = append(out, rs)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *mockProductService) RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error) {
+	if query == "" {
+		return nil, appErrors.BadRequest("search_query cannot be empty")
+	}
+	rec := &model.RecentSearch{
+		ID:          "rs-1",
+		SearchQuery: query,
+		SearchedAt:  time.Now().UTC(),
+	}
+	if userID != "" {
+		u := userID
+		rec.UserID = &u
+	} else if sessionID != "" {
+		s := sessionID
+		rec.SessionID = &s
+	}
+	m.recentSearches = append(m.recentSearches, rec)
+	return rec, nil
+}
+
+func (m *mockProductService) DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error) {
+	for i, rs := range m.recentSearches {
+		if rs.ID == id {
+			m.recentSearches = append(m.recentSearches[:i], m.recentSearches[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockProductService) ClearRecentSearches(ctx context.Context, userID, sessionID string) error {
+	var kept []*model.RecentSearch
+	for _, rs := range m.recentSearches {
+		sameUser := userID != "" && rs.UserID != nil && *rs.UserID == userID
+		sameSess := userID == "" && sessionID != "" && rs.SessionID != nil && *rs.SessionID == sessionID
+		if !sameUser && !sameSess {
+			kept = append(kept, rs)
+		}
+	}
+	m.recentSearches = kept
+	return nil
+}
+
 func TestProductGRPCHandler(t *testing.T) {
 	svc := newMockProductService()
 	h := handler.NewProductGRPCHandler(svc)
@@ -244,6 +304,43 @@ func TestProductGRPCHandler(t *testing.T) {
 		}
 		if resp.Total != 1 || len(resp.Reports) != 1 {
 			t.Errorf("expected 1 report, got %d", resp.Total)
+		}
+	})
+
+	t.Run("RecentSearches RPCs", func(t *testing.T) {
+		recResp, err := h.RecordRecentSearch(ctx, &productpb.RecordRecentSearchRequest{
+			UserId:      "user-1",
+			SearchQuery: "headphones",
+		})
+		if err != nil || recResp.GetRecentSearch() == nil || recResp.GetRecentSearch().GetSearchQuery() != "headphones" {
+			t.Fatalf("RecordRecentSearch failed: resp=%v err=%v", recResp, err)
+		}
+
+		listResp, err := h.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
+			UserId: "user-1",
+			Limit:  10,
+		})
+		if err != nil || len(listResp.GetRecentSearches()) != 1 {
+			t.Fatalf("ListRecentSearches failed: resp=%v err=%v", listResp, err)
+		}
+
+		delResp, err := h.DeleteRecentSearch(ctx, &productpb.DeleteRecentSearchRequest{
+			Id:     recResp.GetRecentSearch().GetId(),
+			UserId: "user-1",
+		})
+		if err != nil || !delResp.GetSuccess() {
+			t.Fatalf("DeleteRecentSearch failed: resp=%v err=%v", delResp, err)
+		}
+
+		_, _ = h.RecordRecentSearch(ctx, &productpb.RecordRecentSearchRequest{
+			SessionId:   "sess-1",
+			SearchQuery: "laptop",
+		})
+		clrResp, err := h.ClearRecentSearches(ctx, &productpb.ClearRecentSearchesRequest{
+			SessionId: "sess-1",
+		})
+		if err != nil || !clrResp.GetSuccess() {
+			t.Fatalf("ClearRecentSearches failed: resp=%v err=%v", clrResp, err)
 		}
 	})
 

@@ -29,9 +29,50 @@ type mockProductClient struct {
 	reportErr  error
 	listRepResp   *productpb.ListProductReportsResponse
 	listRepErr    error
-	searchResp    *productpb.SearchProductsResponse
-	searchErr     error
-	lastSearchReq *productpb.SearchProductsRequest
+	searchResp          *productpb.SearchProductsResponse
+	searchErr           error
+	lastSearchReq       *productpb.SearchProductsRequest
+	recentListResp      *productpb.ListRecentSearchesResponse
+	recentRecordResp    *productpb.RecordRecentSearchResponse
+	recentDeleteResp    *productpb.DeleteRecentSearchResponse
+	recentClearResp     *productpb.ClearRecentSearchesResponse
+	recentErr           error
+	lastRecentListReq   *productpb.ListRecentSearchesRequest
+	lastRecentRecordReq *productpb.RecordRecentSearchRequest
+	lastRecentDeleteReq *productpb.DeleteRecentSearchRequest
+	lastRecentClearReq  *productpb.ClearRecentSearchesRequest
+}
+
+func (m *mockProductClient) ListRecentSearches(ctx context.Context, in *productpb.ListRecentSearchesRequest, opts ...grpcPkg.CallOption) (*productpb.ListRecentSearchesResponse, error) {
+	m.lastRecentListReq = in
+	if m.recentErr != nil {
+		return nil, m.recentErr
+	}
+	return m.recentListResp, nil
+}
+
+func (m *mockProductClient) RecordRecentSearch(ctx context.Context, in *productpb.RecordRecentSearchRequest, opts ...grpcPkg.CallOption) (*productpb.RecordRecentSearchResponse, error) {
+	m.lastRecentRecordReq = in
+	if m.recentErr != nil {
+		return nil, m.recentErr
+	}
+	return m.recentRecordResp, nil
+}
+
+func (m *mockProductClient) DeleteRecentSearch(ctx context.Context, in *productpb.DeleteRecentSearchRequest, opts ...grpcPkg.CallOption) (*productpb.DeleteRecentSearchResponse, error) {
+	m.lastRecentDeleteReq = in
+	if m.recentErr != nil {
+		return nil, m.recentErr
+	}
+	return m.recentDeleteResp, nil
+}
+
+func (m *mockProductClient) ClearRecentSearches(ctx context.Context, in *productpb.ClearRecentSearchesRequest, opts ...grpcPkg.CallOption) (*productpb.ClearRecentSearchesResponse, error) {
+	m.lastRecentClearReq = in
+	if m.recentErr != nil {
+		return nil, m.recentErr
+	}
+	return m.recentClearResp, nil
 }
 
 func (m *mockProductClient) CreateProduct(ctx context.Context, in *productpb.CreateProductRequest, opts ...grpcPkg.CallOption) (*productpb.CreateProductResponse, error) {
@@ -709,5 +750,60 @@ func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
 	}
 	if mockClient.lastSearchReq == nil || mockClient.lastSearchReq.GetSortBy() != "BESTSELLING" {
 		t.Errorf("expected sortBy BESTSELLING forwarded via Products search delegation")
+	}
+}
+
+func TestProductResolvers_RecentSearches(t *testing.T) {
+	mockClient := &mockProductClient{
+		recentListResp: &productpb.ListRecentSearchesResponse{
+			RecentSearches: []*productpb.RecentSearch{
+				{Id: "rs-1", SearchQuery: "iphone 15", SearchedAt: "2026-12-05T10:00:00Z"},
+			},
+		},
+		recentRecordResp: &productpb.RecordRecentSearchResponse{
+			RecentSearch: &productpb.RecentSearch{
+				Id: "rs-2", SearchQuery: "wireless earbuds", SearchedAt: "2026-12-05T10:05:00Z",
+			},
+		},
+		recentDeleteResp: &productpb.DeleteRecentSearchResponse{Success: true},
+		recentClearResp:  &productpb.ClearRecentSearchesResponse{Success: true},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	q := &queryResolver{Resolver: &Resolver{Clients: clients}}
+	m := &mutationResolver{Resolver: &Resolver{Clients: clients}}
+
+	// Authenticated user
+	authCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "user-123",
+		Role:   auth.RoleCustomer,
+	})
+	limit := 10
+	listed, err := q.MyRecentSearches(authCtx, nil, &limit)
+	if err != nil || len(listed) != 1 || listed[0].SearchQuery != "iphone 15" {
+		t.Fatalf("MyRecentSearches failed: res=%+v err=%v", listed, err)
+	}
+	if mockClient.lastRecentListReq.GetUserId() != "user-123" {
+		t.Errorf("expected UserId user-123, got %q", mockClient.lastRecentListReq.GetUserId())
+	}
+
+	// Anonymous session
+	sess := "sess-abc"
+	rec, err := m.RecordRecentSearch(context.Background(), "Wireless Earbuds", &sess)
+	if err != nil || rec == nil || rec.SearchQuery != "wireless earbuds" {
+		t.Fatalf("RecordRecentSearch failed: rec=%+v err=%v", rec, err)
+	}
+	if mockClient.lastRecentRecordReq.GetSessionId() != sess {
+		t.Errorf("expected SessionId %q, got %q", sess, mockClient.lastRecentRecordReq.GetSessionId())
+	}
+
+	deleted, err := m.DeleteRecentSearch(authCtx, "rs-1", nil)
+	if err != nil || !deleted {
+		t.Fatalf("DeleteRecentSearch failed: deleted=%v err=%v", deleted, err)
+	}
+
+	cleared, err := m.ClearMyRecentSearches(context.Background(), &sess)
+	if err != nil || !cleared {
+		t.Fatalf("ClearMyRecentSearches failed: cleared=%v err=%v", cleared, err)
 	}
 }

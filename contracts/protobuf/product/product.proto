@@ -14,6 +14,10 @@ service ProductService {
   rpc ReportProduct (ReportProductRequest) returns (ReportProductResponse);
   rpc ListProductReports (ListProductReportsRequest) returns (ListProductReportsResponse);
   rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
+  rpc ListRecentSearches (ListRecentSearchesRequest) returns (ListRecentSearchesResponse);
+  rpc RecordRecentSearch (RecordRecentSearchRequest) returns (RecordRecentSearchResponse);
+  rpc DeleteRecentSearch (DeleteRecentSearchRequest) returns (DeleteRecentSearchResponse);
+  rpc ClearRecentSearches (ClearRecentSearchesRequest) returns (ClearRecentSearchesResponse);
 }
 
 message ProductVariant {
@@ -302,4 +306,49 @@ message SearchProductsResponse {
   repeated Product products = 1;
   int32 total = 2;
   optional ProductSearchFacets facets = 3;
+}
+
+message RecentSearch {
+  string id = 1;
+  string search_query = 2;
+  string searched_at = 3;
+}
+
+message ListRecentSearchesRequest {
+  string user_id = 1;
+  string session_id = 2;
+  int32 limit = 3;
+}
+
+message ListRecentSearchesResponse {
+  repeated RecentSearch recent_searches = 1;
+}
+
+message RecordRecentSearchRequest {
+  string user_id = 1;
+  string session_id = 2;
+  string search_query = 3;
+}
+
+message RecordRecentSearchResponse {
+  RecentSearch recent_search = 1;
+}
+
+message DeleteRecentSearchRequest {
+  string id = 1;
+  string user_id = 2;
+  string session_id = 3;
+}
+
+message DeleteRecentSearchResponse {
+  bool success = 1;
+}
+
+message ClearRecentSearchesRequest {
+  string user_id = 1;
+  string session_id = 2;
+}
+
+message ClearRecentSearchesResponse {
+  bool success = 1;
 }

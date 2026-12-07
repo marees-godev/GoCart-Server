@@ -1055,6 +1055,12 @@ type RatingImage struct {
 	CreatedAt string `json:"createdAt"`
 }
 
+type RecentSearch struct {
+	ID          string `json:"id"`
+	SearchQuery string `json:"searchQuery"`
+	SearchedAt  string `json:"searchedAt"`
+}
+
 type RecentlyViewedProduct struct {
 	ProductID    string `json:"productId"`
 	LastViewedAt string `json:"lastViewedAt"`

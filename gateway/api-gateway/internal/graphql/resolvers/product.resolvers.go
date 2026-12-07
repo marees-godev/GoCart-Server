@@ -331,6 +331,90 @@ func (r *mutationResolver) ReportProduct(ctx context.Context, input model.Report
 	}, nil
 }
 
+// RecordRecentSearch is the resolver for the recordRecentSearch field.
+func (r *mutationResolver) RecordRecentSearch(ctx context.Context, searchQuery string, sessionID *string) (*model.RecentSearch, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	resp, err := client.RecordRecentSearch(ctx, &productpb.RecordRecentSearchRequest{
+		UserId:      userID,
+		SessionId:   sess,
+		SearchQuery: searchQuery,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	rs := resp.GetRecentSearch()
+	if rs == nil {
+		return nil, nil
+	}
+
+	return &model.RecentSearch{
+		ID:          rs.GetId(),
+		SearchQuery: rs.GetSearchQuery(),
+		SearchedAt:  rs.GetSearchedAt(),
+	}, nil
+}
+
+// DeleteRecentSearch is the resolver for the deleteRecentSearch field.
+func (r *mutationResolver) DeleteRecentSearch(ctx context.Context, id string, sessionID *string) (bool, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return false, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	resp, err := client.DeleteRecentSearch(ctx, &productpb.DeleteRecentSearchRequest{
+		Id:        id,
+		UserId:    userID,
+		SessionId: sess,
+	})
+	if err != nil {
+		return false, grpcclient.TranslateGRPCError(err)
+	}
+
+	return resp.GetSuccess(), nil
+}
+
+// ClearMyRecentSearches is the resolver for the clearMyRecentSearches field.
+func (r *mutationResolver) ClearMyRecentSearches(ctx context.Context, sessionID *string) (bool, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return false, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	resp, err := client.ClearRecentSearches(ctx, &productpb.ClearRecentSearchesRequest{
+		UserId:    userID,
+		SessionId: sess,
+	})
+	if err != nil {
+		return false, grpcclient.TranslateGRPCError(err)
+	}
+
+	return resp.GetSuccess(), nil
+}
+
 // Product is the resolver for the product field.
 func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product, error) {
 	client, err := r.getProductClient()
@@ -572,4 +656,43 @@ func (r *queryResolver) ProductReports(ctx context.Context, productID *string, l
 		Reports: maps.MapProductReports(resp.GetReports()),
 		Total:   int(resp.GetTotal()),
 	}, nil
+}
+
+// MyRecentSearches is the resolver for the myRecentSearches field.
+func (r *queryResolver) MyRecentSearches(ctx context.Context, sessionID *string, limit *int) ([]*model.RecentSearch, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	var lim int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+
+	resp, err := client.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
+		UserId:    userID,
+		SessionId: sess,
+		Limit:     lim,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	results := make([]*model.RecentSearch, 0, len(resp.GetRecentSearches()))
+	for _, rs := range resp.GetRecentSearches() {
+		results = append(results, &model.RecentSearch{
+			ID:          rs.GetId(),
+			SearchQuery: rs.GetSearchQuery(),
+			SearchedAt:  rs.GetSearchedAt(),
+		})
+	}
+	return results, nil
 }
