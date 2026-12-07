@@ -180,3 +180,95 @@ func MapProductReports(reports []*productpb.ProductReport) []*model.ProductRepor
 	}
 	return res
 }
+
+func MapProductSearchFacets(f *productpb.ProductSearchFacets) *model.ProductSearchFacets {
+	if f == nil {
+		return nil
+	}
+
+	categories := make([]*model.CategoryFacetCount, 0, len(f.GetCategories()))
+	for _, c := range f.GetCategories() {
+		if c != nil {
+			categories = append(categories, &model.CategoryFacetCount{
+				CategoryID: c.GetCategoryId(),
+				Count:      int(c.GetCount()),
+			})
+		}
+	}
+
+	brands := make([]*model.BrandFacetCount, 0, len(f.GetBrands()))
+	for _, b := range f.GetBrands() {
+		if b != nil {
+			brands = append(brands, &model.BrandFacetCount{
+				Brand: b.GetBrand(),
+				Count: int(b.GetCount()),
+			})
+		}
+	}
+
+	ratings := make([]*model.RatingFacetCount, 0, len(f.GetRatings()))
+	for _, r := range f.GetRatings() {
+		if r != nil {
+			ratings = append(ratings, &model.RatingFacetCount{
+				MinRating: int(r.GetMinRating()),
+				Label:     r.GetLabel(),
+				Count:     int(r.GetCount()),
+			})
+		}
+	}
+
+	discounts := make([]*model.DiscountFacetCount, 0, len(f.GetDiscounts()))
+	for _, d := range f.GetDiscounts() {
+		if d != nil {
+			discounts = append(discounts, &model.DiscountFacetCount{
+				MinDiscount: int(d.GetMinDiscount()),
+				Label:       d.GetLabel(),
+				Count:       int(d.GetCount()),
+			})
+		}
+	}
+
+	av := &model.AvailabilityFacetCounts{}
+	if f.GetAvailability() != nil {
+		av.InStock = int(f.GetAvailability().GetInStock())
+		av.OutOfStock = int(f.GetAvailability().GetOutOfStock())
+		av.LowStock = int(f.GetAvailability().GetLowStock())
+	}
+
+	pr := &model.PriceRangeFacet{}
+	if f.GetPriceRange() != nil {
+		pr.MinPrice = f.GetPriceRange().GetMinPrice()
+		pr.MaxPrice = f.GetPriceRange().GetMaxPrice()
+	}
+
+	attrs := make([]*model.AttributeFacet, 0, len(f.GetAttributes()))
+	for _, a := range f.GetAttributes() {
+		if a == nil {
+			continue
+		}
+		vals := make([]*model.AttributeValueFacetCount, 0, len(a.GetValues()))
+		for _, v := range a.GetValues() {
+			if v != nil {
+				vals = append(vals, &model.AttributeValueFacetCount{
+					Value: v.GetValue(),
+					Count: int(v.GetCount()),
+				})
+			}
+		}
+		attrs = append(attrs, &model.AttributeFacet{
+			Key:    a.GetKey(),
+			Values: vals,
+		})
+	}
+
+	return &model.ProductSearchFacets{
+		Categories:            categories,
+		Brands:                brands,
+		Ratings:               ratings,
+		Discounts:             discounts,
+		Availability:          av,
+		ExchangeEligibleCount: int(f.GetExchangeEligibleCount()),
+		PriceRange:            pr,
+		Attributes:            attrs,
+	}
+}

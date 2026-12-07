@@ -106,20 +106,52 @@ func (h *ProductGRPCHandler) GetProduct(ctx context.Context, req *productpb.GetP
 	}, nil
 }
 
+func mapProtoAttributes(attrs []*productpb.ProductAttributeFilter) ([]dto.AttributeFilter, error) {
+	if len(attrs) == 0 {
+		return nil, nil
+	}
+	out := make([]dto.AttributeFilter, 0, len(attrs))
+	for _, attr := range attrs {
+		if attr == nil {
+			return nil, status.Error(codes.InvalidArgument, "attribute filter cannot be nil")
+		}
+		out = append(out, dto.AttributeFilter{
+			Key:   attr.GetKey(),
+			Value: attr.GetValue(),
+		})
+	}
+	return out, nil
+}
+
 func (h *ProductGRPCHandler) ListProducts(ctx context.Context, req *productpb.ListProductsRequest) (*productpb.ListProductsResponse, error) {
 	if req == nil {
 		req = &productpb.ListProductsRequest{}
 	}
 
-	listReq := dto.ListProductsRequest{
-		Limit:      req.Limit,
-		Offset:     req.Offset,
-		CategoryID: req.CategoryId,
-		StoreID:    req.StoreId,
-		Status:     req.Status,
+	attrs, err := mapProtoAttributes(req.Attributes)
+	if err != nil {
+		return nil, err
 	}
 
-	products, total, err := h.productService.ListProducts(ctx, listReq)
+	listReq := dto.ListProductsRequest{
+		Limit:              req.Limit,
+		Offset:             req.Offset,
+		CategoryID:         req.CategoryId,
+		StoreID:            req.StoreId,
+		Status:             req.Status,
+		Brand:              req.Brand,
+		MinPrice:           req.MinPrice,
+		MaxPrice:           req.MaxPrice,
+		MinRating:          req.MinRating,
+		MinDiscount:        req.MinDiscount,
+		Availability:       req.Availability,
+		IsExchangeEligible: req.IsExchangeEligible,
+		Attributes:         attrs,
+		SortBy:             req.SortBy,
+		SortOrder:          req.SortOrder,
+	}
+
+	res, err := h.productService.ListProductsWithFacets(ctx, listReq)
 	if err != nil {
 		if h.logger != nil {
 			h.logger.Error("ListProducts failed", "error", err)
@@ -128,8 +160,9 @@ func (h *ProductGRPCHandler) ListProducts(ctx context.Context, req *productpb.Li
 	}
 
 	return &productpb.ListProductsResponse{
-		Products: dto.ToProductListPB(products),
-		Total:    total,
+		Products: dto.ToProductListPB(res.Products),
+		Total:    res.Total,
+		Facets:   dto.ToProductSearchFacetsPB(res.Facets),
 	}, nil
 }
 
@@ -138,15 +171,31 @@ func (h *ProductGRPCHandler) SearchProducts(ctx context.Context, req *productpb.
 		return nil, status.Error(codes.InvalidArgument, "request is required")
 	}
 
-	searchReq := dto.SearchProductsRequest{
-		Query:      req.GetQuery(),
-		Limit:      req.GetLimit(),
-		Offset:     req.GetOffset(),
-		CategoryID: req.GetCategoryId(),
-		StoreID:    req.GetStoreId(),
+	attrs, err := mapProtoAttributes(req.Attributes)
+	if err != nil {
+		return nil, err
 	}
 
-	products, total, err := h.productService.SearchProducts(ctx, searchReq)
+	searchReq := dto.SearchProductsRequest{
+		Query:              req.GetQuery(),
+		Limit:              req.GetLimit(),
+		Offset:             req.GetOffset(),
+		CategoryID:         req.GetCategoryId(),
+		StoreID:            req.GetStoreId(),
+		Brand:              req.Brand,
+		MinPrice:           req.MinPrice,
+		MaxPrice:           req.MaxPrice,
+		MinRating:          req.MinRating,
+		MinDiscount:        req.MinDiscount,
+		Availability:       req.Availability,
+		Status:             req.Status,
+		IsExchangeEligible: req.IsExchangeEligible,
+		Attributes:         attrs,
+		SortBy:             req.SortBy,
+		SortOrder:          req.SortOrder,
+	}
+
+	res, err := h.productService.SearchProductsWithFacets(ctx, searchReq)
 	if err != nil {
 		if h.logger != nil {
 			h.logger.Error("SearchProducts failed", "error", err, "query", req.GetQuery())
@@ -155,8 +204,9 @@ func (h *ProductGRPCHandler) SearchProducts(ctx context.Context, req *productpb.
 	}
 
 	return &productpb.SearchProductsResponse{
-		Products: dto.ToProductListPB(products),
-		Total:    total,
+		Products: dto.ToProductListPB(res.Products),
+		Total:    res.Total,
+		Facets:   dto.ToProductSearchFacetsPB(res.Facets),
 	}, nil
 }
 

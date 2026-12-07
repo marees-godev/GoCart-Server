@@ -84,11 +84,22 @@ message ListProductsRequest {
   string category_id = 3;
   string store_id = 4;
   string status = 5;
+  optional string brand = 6;
+  optional double min_price = 7;
+  optional double max_price = 8;
+  optional double min_rating = 9;
+  optional double min_discount = 10;
+  optional string availability = 11;
+  optional bool is_exchange_eligible = 12;
+  repeated ProductAttributeFilter attributes = 13;
+  optional string sort_by = 14;
+  optional string sort_order = 15;
 }
 
 message ListProductsResponse {
   repeated Product products = 1;
   int32 total = 2;
+  optional ProductSearchFacets facets = 3;
 }
 
 message CreateProductVariantInput {
@@ -258,15 +269,86 @@ message ListProductReportsResponse {
   int32 total = 2;
 }
 
+message ProductAttributeFilter {
+  string key = 1;
+  string value = 2;
+}
+
+message CategoryFacetCount {
+  string category_id = 1;
+  int32 count = 2;
+}
+
+message BrandFacetCount {
+  string brand = 1;
+  int32 count = 2;
+}
+
+message RatingFacetCount {
+  int32 min_rating = 1;
+  string label = 2;
+  int32 count = 3;
+}
+
+message DiscountFacetCount {
+  int32 min_discount = 1;
+  string label = 2;
+  int32 count = 3;
+}
+
+message AvailabilityFacetCounts {
+  int32 in_stock = 1;
+  int32 out_of_stock = 2;
+  int32 low_stock = 3;
+}
+
+message PriceRangeFacet {
+  double min_price = 1;
+  double max_price = 2;
+}
+
+message AttributeValueFacetCount {
+  string value = 1;
+  int32 count = 2;
+}
+
+message AttributeFacet {
+  string key = 1;
+  repeated AttributeValueFacetCount values = 2;
+}
+
+message ProductSearchFacets {
+  repeated CategoryFacetCount categories = 1;
+  repeated BrandFacetCount brands = 2;
+  repeated RatingFacetCount ratings = 3;
+  repeated DiscountFacetCount discounts = 4;
+  AvailabilityFacetCounts availability = 5;
+  int32 exchange_eligible_count = 6;
+  PriceRangeFacet price_range = 7;
+  repeated AttributeFacet attributes = 8;
+}
+
 message SearchProductsRequest {
   string query = 1;
   int32 limit = 2;
   int32 offset = 3;
   optional string category_id = 4;
   optional string store_id = 5;
+  optional string brand = 6;
+  optional double min_price = 7;
+  optional double max_price = 8;
+  optional string availability = 9;
+  repeated ProductAttributeFilter attributes = 10;
+  optional double min_rating = 11;
+  optional double min_discount = 12;
+  optional string status = 13;
+  optional bool is_exchange_eligible = 14;
+  optional string sort_by = 15;
+  optional string sort_order = 16;
 }
 
 message SearchProductsResponse {
   repeated Product products = 1;
   int32 total = 2;
+  optional ProductSearchFacets facets = 3;
 }

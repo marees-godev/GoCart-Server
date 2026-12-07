@@ -2,6 +2,7 @@ package dto
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"time"
 
@@ -250,20 +251,210 @@ func (r *UpdateProductRequest) Validate() error {
 	return nil
 }
 
+const (
+	AvailabilityInStock    = "IN_STOCK"
+	AvailabilityOutOfStock = "OUT_OF_STOCK"
+	AvailabilityLowStock   = "LOW_STOCK"
+
+	SortByRelevance   = "RELEVANCE"
+	SortByPrice       = "PRICE"
+	SortByPriceAsc    = "PRICE_ASC"
+	SortByPriceDesc   = "PRICE_DESC"
+	SortByRating      = "RATING"
+	SortByRatingDesc  = "RATING_DESC"
+	SortByNewest      = "NEWEST"
+	SortByBestselling = "BESTSELLING"
+
+	SortOrderAsc  = "ASC"
+	SortOrderDesc = "DESC"
+)
+
+type AttributeFilter struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
 type ListProductsRequest struct {
-	Limit      int32  `json:"limit"`
-	Offset     int32  `json:"offset"`
-	CategoryID string `json:"category_id"`
-	StoreID    string `json:"store_id"`
-	Status     string `json:"status"`
+	Limit              int32             `json:"limit"`
+	Offset             int32             `json:"offset"`
+	CategoryID         string            `json:"category_id"`
+	StoreID            string            `json:"store_id"`
+	Status             string            `json:"status"`
+	Brand              *string           `json:"brand,omitempty"`
+	MinPrice           *float64          `json:"min_price,omitempty"`
+	MaxPrice           *float64          `json:"max_price,omitempty"`
+	MinRating          *float64          `json:"min_rating,omitempty"`
+	MinDiscount        *float64          `json:"min_discount,omitempty"`
+	Availability       *string           `json:"availability,omitempty"`
+	IsExchangeEligible *bool             `json:"is_exchange_eligible,omitempty"`
+	Attributes         []AttributeFilter `json:"attributes,omitempty"`
+	SortBy             *string           `json:"sort_by,omitempty"`
+	SortOrder          *string           `json:"sort_order,omitempty"`
 }
 
 type SearchProductsRequest struct {
-	Query      string `json:"query"`
-	Limit      int32  `json:"limit"`
-	Offset     int32  `json:"offset"`
-	CategoryID string `json:"category_id"`
-	StoreID    string `json:"store_id"`
+	Query              string            `json:"query"`
+	Limit              int32             `json:"limit"`
+	Offset             int32             `json:"offset"`
+	CategoryID         string            `json:"category_id"`
+	StoreID            string            `json:"store_id"`
+	Brand              *string           `json:"brand,omitempty"`
+	MinPrice           *float64          `json:"min_price,omitempty"`
+	MaxPrice           *float64          `json:"max_price,omitempty"`
+	MinRating          *float64          `json:"min_rating,omitempty"`
+	MinDiscount        *float64          `json:"min_discount,omitempty"`
+	Availability       *string           `json:"availability,omitempty"`
+	Status             *string           `json:"status,omitempty"`
+	IsExchangeEligible *bool             `json:"is_exchange_eligible,omitempty"`
+	Attributes         []AttributeFilter `json:"attributes,omitempty"`
+	SortBy             *string           `json:"sort_by,omitempty"`
+	SortOrder          *string           `json:"sort_order,omitempty"`
+}
+
+type filterValidationParams struct {
+	categoryID   *string
+	storeID      *string
+	brand        **string
+	minPrice     *float64
+	maxPrice     *float64
+	minRating    *float64
+	minDiscount  *float64
+	availability **string
+	attributes   *[]AttributeFilter
+	sortBy       **string
+	sortOrder    **string
+	limit        *int32
+	offset       *int32
+}
+
+func validateCommonProductFilters(p filterValidationParams) error {
+	*p.categoryID = strings.TrimSpace(*p.categoryID)
+	if *p.categoryID != "" {
+		if _, err := uuid.Parse(*p.categoryID); err != nil {
+			return appErrors.InvalidArgument("category_id must be a valid UUID")
+		}
+	}
+	*p.storeID = strings.TrimSpace(*p.storeID)
+	if *p.storeID != "" {
+		if _, err := uuid.Parse(*p.storeID); err != nil {
+			return appErrors.InvalidArgument("store_id must be a valid UUID")
+		}
+	}
+	if *p.brand != nil {
+		b := strings.TrimSpace(**p.brand)
+		if b == "" {
+			return appErrors.InvalidArgument("brand filter cannot be empty")
+		}
+		if len(b) > 100 {
+			return appErrors.InvalidArgument("brand filter cannot exceed 100 characters")
+		}
+		*p.brand = &b
+	}
+	if p.minPrice != nil {
+		if math.IsNaN(*p.minPrice) || math.IsInf(*p.minPrice, 0) || *p.minPrice < 0 {
+			return appErrors.InvalidArgument("min_price must be a non-negative finite number")
+		}
+	}
+	if p.maxPrice != nil {
+		if math.IsNaN(*p.maxPrice) || math.IsInf(*p.maxPrice, 0) || *p.maxPrice < 0 {
+			return appErrors.InvalidArgument("max_price must be a non-negative finite number")
+		}
+	}
+	if p.minPrice != nil && p.maxPrice != nil && *p.minPrice > *p.maxPrice {
+		return appErrors.InvalidArgument("min_price cannot be greater than max_price")
+	}
+	if p.minRating != nil {
+		if math.IsNaN(*p.minRating) || math.IsInf(*p.minRating, 0) || *p.minRating < 0 || *p.minRating > 5 {
+			return appErrors.InvalidArgument("min_rating must be between 0 and 5")
+		}
+	}
+	if p.minDiscount != nil {
+		if math.IsNaN(*p.minDiscount) || math.IsInf(*p.minDiscount, 0) || *p.minDiscount < 0 || *p.minDiscount > 100 {
+			return appErrors.InvalidArgument("min_discount must be between 0 and 100")
+		}
+	}
+	if *p.availability != nil {
+		av := strings.ToUpper(strings.TrimSpace(**p.availability))
+		switch av {
+		case AvailabilityInStock, AvailabilityOutOfStock, AvailabilityLowStock:
+			*p.availability = &av
+		default:
+			return appErrors.InvalidArgument("invalid availability filter: allowed values are IN_STOCK, OUT_OF_STOCK, LOW_STOCK")
+		}
+	}
+	if len(*p.attributes) > 20 {
+		return appErrors.InvalidArgument("too many attribute filters (maximum 20)")
+	}
+	seenKeys := make(map[string]bool, len(*p.attributes))
+	for i, attr := range *p.attributes {
+		k := strings.TrimSpace(attr.Key)
+		v := strings.TrimSpace(attr.Value)
+		if k == "" || v == "" {
+			return appErrors.InvalidArgument("attribute filter key and value cannot be empty")
+		}
+		if len(k) > 64 || len(v) > 255 {
+			return appErrors.InvalidArgument("attribute filter key or value exceeds maximum length")
+		}
+		lowerK := strings.ToLower(k)
+		if seenKeys[lowerK] {
+			return appErrors.InvalidArgument("duplicate attribute filter key: " + k)
+		}
+		seenKeys[lowerK] = true
+		(*p.attributes)[i] = AttributeFilter{Key: k, Value: v}
+	}
+	if *p.sortBy != nil {
+		sb := strings.ToUpper(strings.TrimSpace(**p.sortBy))
+		switch sb {
+		case SortByRelevance, SortByPrice, SortByPriceAsc, SortByPriceDesc, SortByRating, SortByRatingDesc, SortByNewest, SortByBestselling:
+			*p.sortBy = &sb
+		default:
+			return appErrors.InvalidArgument("invalid sort_by: allowed values are RELEVANCE, PRICE, PRICE_ASC, PRICE_DESC, RATING, RATING_DESC, NEWEST, BESTSELLING")
+		}
+	}
+	if *p.sortOrder != nil {
+		so := strings.ToUpper(strings.TrimSpace(**p.sortOrder))
+		switch so {
+		case SortOrderAsc, SortOrderDesc:
+			*p.sortOrder = &so
+		default:
+			return appErrors.InvalidArgument("invalid sort_order: allowed values are ASC, DESC")
+		}
+	}
+	if *p.limit <= 0 {
+		*p.limit = 50
+	} else if *p.limit > 100 {
+		*p.limit = 100
+	}
+	if *p.offset < 0 {
+		*p.offset = 0
+	}
+	return nil
+}
+
+func (r *ListProductsRequest) Validate() error {
+	r.Status = strings.TrimSpace(r.Status)
+	if r.Status != "" {
+		st := model.ProductStatus(strings.ToUpper(r.Status))
+		if !st.IsValid() {
+			return appErrors.InvalidArgument("invalid product status")
+		}
+		r.Status = string(st)
+	}
+	return validateCommonProductFilters(filterValidationParams{
+		categoryID:   &r.CategoryID,
+		storeID:      &r.StoreID,
+		brand:        &r.Brand,
+		minPrice:     r.MinPrice,
+		maxPrice:     r.MaxPrice,
+		minRating:    r.MinRating,
+		minDiscount:  r.MinDiscount,
+		availability: &r.Availability,
+		attributes:   &r.Attributes,
+		sortBy:       &r.SortBy,
+		sortOrder:    &r.SortOrder,
+		limit:        &r.Limit,
+		offset:       &r.Offset,
+	})
 }
 
 func (r *SearchProductsRequest) Validate() error {
@@ -274,27 +465,33 @@ func (r *SearchProductsRequest) Validate() error {
 	if len(r.Query) > 255 {
 		return appErrors.InvalidArgument("search query cannot exceed 255 characters")
 	}
-	r.CategoryID = strings.TrimSpace(r.CategoryID)
-	if r.CategoryID != "" {
-		if _, err := uuid.Parse(r.CategoryID); err != nil {
-			return appErrors.InvalidArgument("category_id must be a valid UUID")
+	if r.Status != nil {
+		st := model.ProductStatus(strings.ToUpper(strings.TrimSpace(*r.Status)))
+		if !st.IsValid() {
+			return appErrors.InvalidArgument("invalid product status")
 		}
-	}
-	r.StoreID = strings.TrimSpace(r.StoreID)
-	if r.StoreID != "" {
-		if _, err := uuid.Parse(r.StoreID); err != nil {
-			return appErrors.InvalidArgument("store_id must be a valid UUID")
+		switch st {
+		case model.StatusDraft, model.StatusPendingReview, model.StatusUnpublished, model.StatusSuspended, model.StatusDeleted:
+			return appErrors.InvalidArgument("search status filter cannot include non-public status")
 		}
+		sStr := string(st)
+		r.Status = &sStr
 	}
-	if r.Limit <= 0 {
-		r.Limit = 50
-	} else if r.Limit > 100 {
-		r.Limit = 100
-	}
-	if r.Offset < 0 {
-		r.Offset = 0
-	}
-	return nil
+	return validateCommonProductFilters(filterValidationParams{
+		categoryID:   &r.CategoryID,
+		storeID:      &r.StoreID,
+		brand:        &r.Brand,
+		minPrice:     r.MinPrice,
+		maxPrice:     r.MaxPrice,
+		minRating:    r.MinRating,
+		minDiscount:  r.MinDiscount,
+		availability: &r.Availability,
+		attributes:   &r.Attributes,
+		sortBy:       &r.SortBy,
+		sortOrder:    &r.SortOrder,
+		limit:        &r.Limit,
+		offset:       &r.Offset,
+	})
 }
 
 func ToProductPB(p *model.Product) *productpb.Product {
@@ -349,6 +546,79 @@ func ToProductListPB(products []*model.Product) []*productpb.Product {
 		res = append(res, ToProductPB(p))
 	}
 	return res
+}
+
+func ToProductSearchFacetsPB(f *model.ProductSearchFacets) *productpb.ProductSearchFacets {
+	if f == nil {
+		return nil
+	}
+
+	cats := make([]*productpb.CategoryFacetCount, 0, len(f.Categories))
+	for _, c := range f.Categories {
+		cats = append(cats, &productpb.CategoryFacetCount{
+			CategoryId: c.CategoryID,
+			Count:      c.Count,
+		})
+	}
+
+	brands := make([]*productpb.BrandFacetCount, 0, len(f.Brands))
+	for _, b := range f.Brands {
+		brands = append(brands, &productpb.BrandFacetCount{
+			Brand: b.Brand,
+			Count: b.Count,
+		})
+	}
+
+	ratings := make([]*productpb.RatingFacetCount, 0, len(f.Ratings))
+	for _, r := range f.Ratings {
+		ratings = append(ratings, &productpb.RatingFacetCount{
+			MinRating: r.MinRating,
+			Label:     r.Label,
+			Count:     r.Count,
+		})
+	}
+
+	discounts := make([]*productpb.DiscountFacetCount, 0, len(f.Discounts))
+	for _, d := range f.Discounts {
+		discounts = append(discounts, &productpb.DiscountFacetCount{
+			MinDiscount: d.MinDiscount,
+			Label:       d.Label,
+			Count:       d.Count,
+		})
+	}
+
+	attrs := make([]*productpb.AttributeFacet, 0, len(f.Attributes))
+	for _, a := range f.Attributes {
+		vals := make([]*productpb.AttributeValueFacetCount, 0, len(a.Values))
+		for _, v := range a.Values {
+			vals = append(vals, &productpb.AttributeValueFacetCount{
+				Value: v.Value,
+				Count: v.Count,
+			})
+		}
+		attrs = append(attrs, &productpb.AttributeFacet{
+			Key:    a.Key,
+			Values: vals,
+		})
+	}
+
+	return &productpb.ProductSearchFacets{
+		Categories: cats,
+		Brands:     brands,
+		Ratings:    ratings,
+		Discounts:  discounts,
+		Availability: &productpb.AvailabilityFacetCounts{
+			InStock:    f.Availability.InStock,
+			OutOfStock: f.Availability.OutOfStock,
+			LowStock:   f.Availability.LowStock,
+		},
+		ExchangeEligibleCount: f.ExchangeEligibleCount,
+		PriceRange: &productpb.PriceRangeFacet{
+			MinPrice: f.PriceRange.MinPrice,
+			MaxPrice: f.PriceRange.MaxPrice,
+		},
+		Attributes: attrs,
+	}
 }
 
 func ToProductVariantPB(v *model.ProductVariant) *productpb.ProductVariant {

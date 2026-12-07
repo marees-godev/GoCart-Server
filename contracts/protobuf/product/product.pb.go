@@ -546,14 +546,24 @@ func (x *GetProductResponse) GetProduct() *Product {
 }
 
 type ListProductsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
-	Offset        int32                  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
-	CategoryId    string                 `protobuf:"bytes,3,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"`
-	StoreId       string                 `protobuf:"bytes,4,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
-	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState    `protogen:"open.v1"`
+	Limit              int32                     `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset             int32                     `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	CategoryId         string                    `protobuf:"bytes,3,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"`
+	StoreId            string                    `protobuf:"bytes,4,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	Status             string                    `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
+	Brand              *string                   `protobuf:"bytes,6,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
+	MinPrice           *float64                  `protobuf:"fixed64,7,opt,name=min_price,json=minPrice,proto3,oneof" json:"min_price,omitempty"`
+	MaxPrice           *float64                  `protobuf:"fixed64,8,opt,name=max_price,json=maxPrice,proto3,oneof" json:"max_price,omitempty"`
+	MinRating          *float64                  `protobuf:"fixed64,9,opt,name=min_rating,json=minRating,proto3,oneof" json:"min_rating,omitempty"`
+	MinDiscount        *float64                  `protobuf:"fixed64,10,opt,name=min_discount,json=minDiscount,proto3,oneof" json:"min_discount,omitempty"`
+	Availability       *string                   `protobuf:"bytes,11,opt,name=availability,proto3,oneof" json:"availability,omitempty"`
+	IsExchangeEligible *bool                     `protobuf:"varint,12,opt,name=is_exchange_eligible,json=isExchangeEligible,proto3,oneof" json:"is_exchange_eligible,omitempty"`
+	Attributes         []*ProductAttributeFilter `protobuf:"bytes,13,rep,name=attributes,proto3" json:"attributes,omitempty"`
+	SortBy             *string                   `protobuf:"bytes,14,opt,name=sort_by,json=sortBy,proto3,oneof" json:"sort_by,omitempty"`
+	SortOrder          *string                   `protobuf:"bytes,15,opt,name=sort_order,json=sortOrder,proto3,oneof" json:"sort_order,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListProductsRequest) Reset() {
@@ -621,10 +631,81 @@ func (x *ListProductsRequest) GetStatus() string {
 	return ""
 }
 
+func (x *ListProductsRequest) GetBrand() string {
+	if x != nil && x.Brand != nil {
+		return *x.Brand
+	}
+	return ""
+}
+
+func (x *ListProductsRequest) GetMinPrice() float64 {
+	if x != nil && x.MinPrice != nil {
+		return *x.MinPrice
+	}
+	return 0
+}
+
+func (x *ListProductsRequest) GetMaxPrice() float64 {
+	if x != nil && x.MaxPrice != nil {
+		return *x.MaxPrice
+	}
+	return 0
+}
+
+func (x *ListProductsRequest) GetMinRating() float64 {
+	if x != nil && x.MinRating != nil {
+		return *x.MinRating
+	}
+	return 0
+}
+
+func (x *ListProductsRequest) GetMinDiscount() float64 {
+	if x != nil && x.MinDiscount != nil {
+		return *x.MinDiscount
+	}
+	return 0
+}
+
+func (x *ListProductsRequest) GetAvailability() string {
+	if x != nil && x.Availability != nil {
+		return *x.Availability
+	}
+	return ""
+}
+
+func (x *ListProductsRequest) GetIsExchangeEligible() bool {
+	if x != nil && x.IsExchangeEligible != nil {
+		return *x.IsExchangeEligible
+	}
+	return false
+}
+
+func (x *ListProductsRequest) GetAttributes() []*ProductAttributeFilter {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+func (x *ListProductsRequest) GetSortBy() string {
+	if x != nil && x.SortBy != nil {
+		return *x.SortBy
+	}
+	return ""
+}
+
+func (x *ListProductsRequest) GetSortOrder() string {
+	if x != nil && x.SortOrder != nil {
+		return *x.SortOrder
+	}
+	return ""
+}
+
 type ListProductsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Products      []*Product             `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
 	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Facets        *ProductSearchFacets   `protobuf:"bytes,3,opt,name=facets,proto3,oneof" json:"facets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -671,6 +752,13 @@ func (x *ListProductsResponse) GetTotal() int32 {
 		return x.Total
 	}
 	return 0
+}
+
+func (x *ListProductsResponse) GetFacets() *ProductSearchFacets {
+	if x != nil {
+		return x.Facets
+	}
+	return nil
 }
 
 type CreateProductVariantInput struct {
@@ -2297,20 +2385,623 @@ func (x *ListProductReportsResponse) GetTotal() int32 {
 	return 0
 }
 
-type SearchProductsRequest struct {
+type ProductAttributeFilter struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
-	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
-	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
-	CategoryId    *string                `protobuf:"bytes,4,opt,name=category_id,json=categoryId,proto3,oneof" json:"category_id,omitempty"`
-	StoreId       *string                `protobuf:"bytes,5,opt,name=store_id,json=storeId,proto3,oneof" json:"store_id,omitempty"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *ProductAttributeFilter) Reset() {
+	*x = ProductAttributeFilter{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProductAttributeFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProductAttributeFilter) ProtoMessage() {}
+
+func (x *ProductAttributeFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProductAttributeFilter.ProtoReflect.Descriptor instead.
+func (*ProductAttributeFilter) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ProductAttributeFilter) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ProductAttributeFilter) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type CategoryFacetCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CategoryId    string                 `protobuf:"bytes,1,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"`
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CategoryFacetCount) Reset() {
+	*x = CategoryFacetCount{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CategoryFacetCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CategoryFacetCount) ProtoMessage() {}
+
+func (x *CategoryFacetCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CategoryFacetCount.ProtoReflect.Descriptor instead.
+func (*CategoryFacetCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *CategoryFacetCount) GetCategoryId() string {
+	if x != nil {
+		return x.CategoryId
+	}
+	return ""
+}
+
+func (x *CategoryFacetCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type BrandFacetCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Brand         string                 `protobuf:"bytes,1,opt,name=brand,proto3" json:"brand,omitempty"`
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrandFacetCount) Reset() {
+	*x = BrandFacetCount{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrandFacetCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrandFacetCount) ProtoMessage() {}
+
+func (x *BrandFacetCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrandFacetCount.ProtoReflect.Descriptor instead.
+func (*BrandFacetCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *BrandFacetCount) GetBrand() string {
+	if x != nil {
+		return x.Brand
+	}
+	return ""
+}
+
+func (x *BrandFacetCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type RatingFacetCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MinRating     int32                  `protobuf:"varint,1,opt,name=min_rating,json=minRating,proto3" json:"min_rating,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Count         int32                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RatingFacetCount) Reset() {
+	*x = RatingFacetCount{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RatingFacetCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RatingFacetCount) ProtoMessage() {}
+
+func (x *RatingFacetCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RatingFacetCount.ProtoReflect.Descriptor instead.
+func (*RatingFacetCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *RatingFacetCount) GetMinRating() int32 {
+	if x != nil {
+		return x.MinRating
+	}
+	return 0
+}
+
+func (x *RatingFacetCount) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *RatingFacetCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type DiscountFacetCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MinDiscount   int32                  `protobuf:"varint,1,opt,name=min_discount,json=minDiscount,proto3" json:"min_discount,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Count         int32                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiscountFacetCount) Reset() {
+	*x = DiscountFacetCount{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiscountFacetCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiscountFacetCount) ProtoMessage() {}
+
+func (x *DiscountFacetCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiscountFacetCount.ProtoReflect.Descriptor instead.
+func (*DiscountFacetCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *DiscountFacetCount) GetMinDiscount() int32 {
+	if x != nil {
+		return x.MinDiscount
+	}
+	return 0
+}
+
+func (x *DiscountFacetCount) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *DiscountFacetCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type AvailabilityFacetCounts struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	InStock       int32                  `protobuf:"varint,1,opt,name=in_stock,json=inStock,proto3" json:"in_stock,omitempty"`
+	OutOfStock    int32                  `protobuf:"varint,2,opt,name=out_of_stock,json=outOfStock,proto3" json:"out_of_stock,omitempty"`
+	LowStock      int32                  `protobuf:"varint,3,opt,name=low_stock,json=lowStock,proto3" json:"low_stock,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AvailabilityFacetCounts) Reset() {
+	*x = AvailabilityFacetCounts{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AvailabilityFacetCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AvailabilityFacetCounts) ProtoMessage() {}
+
+func (x *AvailabilityFacetCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AvailabilityFacetCounts.ProtoReflect.Descriptor instead.
+func (*AvailabilityFacetCounts) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *AvailabilityFacetCounts) GetInStock() int32 {
+	if x != nil {
+		return x.InStock
+	}
+	return 0
+}
+
+func (x *AvailabilityFacetCounts) GetOutOfStock() int32 {
+	if x != nil {
+		return x.OutOfStock
+	}
+	return 0
+}
+
+func (x *AvailabilityFacetCounts) GetLowStock() int32 {
+	if x != nil {
+		return x.LowStock
+	}
+	return 0
+}
+
+type PriceRangeFacet struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MinPrice      float64                `protobuf:"fixed64,1,opt,name=min_price,json=minPrice,proto3" json:"min_price,omitempty"`
+	MaxPrice      float64                `protobuf:"fixed64,2,opt,name=max_price,json=maxPrice,proto3" json:"max_price,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PriceRangeFacet) Reset() {
+	*x = PriceRangeFacet{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PriceRangeFacet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PriceRangeFacet) ProtoMessage() {}
+
+func (x *PriceRangeFacet) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PriceRangeFacet.ProtoReflect.Descriptor instead.
+func (*PriceRangeFacet) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *PriceRangeFacet) GetMinPrice() float64 {
+	if x != nil {
+		return x.MinPrice
+	}
+	return 0
+}
+
+func (x *PriceRangeFacet) GetMaxPrice() float64 {
+	if x != nil {
+		return x.MaxPrice
+	}
+	return 0
+}
+
+type AttributeValueFacetCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttributeValueFacetCount) Reset() {
+	*x = AttributeValueFacetCount{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttributeValueFacetCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttributeValueFacetCount) ProtoMessage() {}
+
+func (x *AttributeValueFacetCount) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttributeValueFacetCount.ProtoReflect.Descriptor instead.
+func (*AttributeValueFacetCount) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *AttributeValueFacetCount) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *AttributeValueFacetCount) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type AttributeFacet struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Key           string                      `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Values        []*AttributeValueFacetCount `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttributeFacet) Reset() {
+	*x = AttributeFacet{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttributeFacet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttributeFacet) ProtoMessage() {}
+
+func (x *AttributeFacet) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttributeFacet.ProtoReflect.Descriptor instead.
+func (*AttributeFacet) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *AttributeFacet) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *AttributeFacet) GetValues() []*AttributeValueFacetCount {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type ProductSearchFacets struct {
+	state                 protoimpl.MessageState   `protogen:"open.v1"`
+	Categories            []*CategoryFacetCount    `protobuf:"bytes,1,rep,name=categories,proto3" json:"categories,omitempty"`
+	Brands                []*BrandFacetCount       `protobuf:"bytes,2,rep,name=brands,proto3" json:"brands,omitempty"`
+	Ratings               []*RatingFacetCount      `protobuf:"bytes,3,rep,name=ratings,proto3" json:"ratings,omitempty"`
+	Discounts             []*DiscountFacetCount    `protobuf:"bytes,4,rep,name=discounts,proto3" json:"discounts,omitempty"`
+	Availability          *AvailabilityFacetCounts `protobuf:"bytes,5,opt,name=availability,proto3" json:"availability,omitempty"`
+	ExchangeEligibleCount int32                    `protobuf:"varint,6,opt,name=exchange_eligible_count,json=exchangeEligibleCount,proto3" json:"exchange_eligible_count,omitempty"`
+	PriceRange            *PriceRangeFacet         `protobuf:"bytes,7,opt,name=price_range,json=priceRange,proto3" json:"price_range,omitempty"`
+	Attributes            []*AttributeFacet        `protobuf:"bytes,8,rep,name=attributes,proto3" json:"attributes,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *ProductSearchFacets) Reset() {
+	*x = ProductSearchFacets{}
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProductSearchFacets) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProductSearchFacets) ProtoMessage() {}
+
+func (x *ProductSearchFacets) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProductSearchFacets.ProtoReflect.Descriptor instead.
+func (*ProductSearchFacets) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ProductSearchFacets) GetCategories() []*CategoryFacetCount {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetBrands() []*BrandFacetCount {
+	if x != nil {
+		return x.Brands
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetRatings() []*RatingFacetCount {
+	if x != nil {
+		return x.Ratings
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetDiscounts() []*DiscountFacetCount {
+	if x != nil {
+		return x.Discounts
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetAvailability() *AvailabilityFacetCounts {
+	if x != nil {
+		return x.Availability
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetExchangeEligibleCount() int32 {
+	if x != nil {
+		return x.ExchangeEligibleCount
+	}
+	return 0
+}
+
+func (x *ProductSearchFacets) GetPriceRange() *PriceRangeFacet {
+	if x != nil {
+		return x.PriceRange
+	}
+	return nil
+}
+
+func (x *ProductSearchFacets) GetAttributes() []*AttributeFacet {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+type SearchProductsRequest struct {
+	state              protoimpl.MessageState    `protogen:"open.v1"`
+	Query              string                    `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Limit              int32                     `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset             int32                     `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	CategoryId         *string                   `protobuf:"bytes,4,opt,name=category_id,json=categoryId,proto3,oneof" json:"category_id,omitempty"`
+	StoreId            *string                   `protobuf:"bytes,5,opt,name=store_id,json=storeId,proto3,oneof" json:"store_id,omitempty"`
+	Brand              *string                   `protobuf:"bytes,6,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
+	MinPrice           *float64                  `protobuf:"fixed64,7,opt,name=min_price,json=minPrice,proto3,oneof" json:"min_price,omitempty"`
+	MaxPrice           *float64                  `protobuf:"fixed64,8,opt,name=max_price,json=maxPrice,proto3,oneof" json:"max_price,omitempty"`
+	Availability       *string                   `protobuf:"bytes,9,opt,name=availability,proto3,oneof" json:"availability,omitempty"`
+	Attributes         []*ProductAttributeFilter `protobuf:"bytes,10,rep,name=attributes,proto3" json:"attributes,omitempty"`
+	MinRating          *float64                  `protobuf:"fixed64,11,opt,name=min_rating,json=minRating,proto3,oneof" json:"min_rating,omitempty"`
+	MinDiscount        *float64                  `protobuf:"fixed64,12,opt,name=min_discount,json=minDiscount,proto3,oneof" json:"min_discount,omitempty"`
+	Status             *string                   `protobuf:"bytes,13,opt,name=status,proto3,oneof" json:"status,omitempty"`
+	IsExchangeEligible *bool                     `protobuf:"varint,14,opt,name=is_exchange_eligible,json=isExchangeEligible,proto3,oneof" json:"is_exchange_eligible,omitempty"`
+	SortBy             *string                   `protobuf:"bytes,15,opt,name=sort_by,json=sortBy,proto3,oneof" json:"sort_by,omitempty"`
+	SortOrder          *string                   `protobuf:"bytes,16,opt,name=sort_order,json=sortOrder,proto3,oneof" json:"sort_order,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
 func (x *SearchProductsRequest) Reset() {
 	*x = SearchProductsRequest{}
-	mi := &file_contracts_protobuf_product_product_proto_msgTypes[31]
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2322,7 +3013,7 @@ func (x *SearchProductsRequest) String() string {
 func (*SearchProductsRequest) ProtoMessage() {}
 
 func (x *SearchProductsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_product_product_proto_msgTypes[31]
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2335,7 +3026,7 @@ func (x *SearchProductsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchProductsRequest.ProtoReflect.Descriptor instead.
 func (*SearchProductsRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{31}
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SearchProductsRequest) GetQuery() string {
@@ -2373,17 +3064,95 @@ func (x *SearchProductsRequest) GetStoreId() string {
 	return ""
 }
 
+func (x *SearchProductsRequest) GetBrand() string {
+	if x != nil && x.Brand != nil {
+		return *x.Brand
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetMinPrice() float64 {
+	if x != nil && x.MinPrice != nil {
+		return *x.MinPrice
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetMaxPrice() float64 {
+	if x != nil && x.MaxPrice != nil {
+		return *x.MaxPrice
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetAvailability() string {
+	if x != nil && x.Availability != nil {
+		return *x.Availability
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetAttributes() []*ProductAttributeFilter {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+func (x *SearchProductsRequest) GetMinRating() float64 {
+	if x != nil && x.MinRating != nil {
+		return *x.MinRating
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetMinDiscount() float64 {
+	if x != nil && x.MinDiscount != nil {
+		return *x.MinDiscount
+	}
+	return 0
+}
+
+func (x *SearchProductsRequest) GetStatus() string {
+	if x != nil && x.Status != nil {
+		return *x.Status
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetIsExchangeEligible() bool {
+	if x != nil && x.IsExchangeEligible != nil {
+		return *x.IsExchangeEligible
+	}
+	return false
+}
+
+func (x *SearchProductsRequest) GetSortBy() string {
+	if x != nil && x.SortBy != nil {
+		return *x.SortBy
+	}
+	return ""
+}
+
+func (x *SearchProductsRequest) GetSortOrder() string {
+	if x != nil && x.SortOrder != nil {
+		return *x.SortOrder
+	}
+	return ""
+}
+
 type SearchProductsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Products      []*Product             `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
 	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Facets        *ProductSearchFacets   `protobuf:"bytes,3,opt,name=facets,proto3,oneof" json:"facets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SearchProductsResponse) Reset() {
 	*x = SearchProductsResponse{}
-	mi := &file_contracts_protobuf_product_product_proto_msgTypes[32]
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +3164,7 @@ func (x *SearchProductsResponse) String() string {
 func (*SearchProductsResponse) ProtoMessage() {}
 
 func (x *SearchProductsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_product_product_proto_msgTypes[32]
+	mi := &file_contracts_protobuf_product_product_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +3177,7 @@ func (x *SearchProductsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchProductsResponse.ProtoReflect.Descriptor instead.
 func (*SearchProductsResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{32}
+	return file_contracts_protobuf_product_product_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SearchProductsResponse) GetProducts() []*Product {
@@ -2423,6 +3192,13 @@ func (x *SearchProductsResponse) GetTotal() int32 {
 		return x.Total
 	}
 	return 0
+}
+
+func (x *SearchProductsResponse) GetFacets() *ProductSearchFacets {
+	if x != nil {
+		return x.Facets
+	}
+	return nil
 }
 
 var File_contracts_protobuf_product_product_proto protoreflect.FileDescriptor
@@ -2490,17 +3266,46 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x11GetProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"J\n" +
 	"\x12GetProductResponse\x124\n" +
-	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"\x97\x01\n" +
+	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"\xba\x05\n" +
 	"\x13ListProductsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x05R\x06offset\x12\x1f\n" +
 	"\vcategory_id\x18\x03 \x01(\tR\n" +
 	"categoryId\x12\x19\n" +
 	"\bstore_id\x18\x04 \x01(\tR\astoreId\x12\x16\n" +
-	"\x06status\x18\x05 \x01(\tR\x06status\"d\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x19\n" +
+	"\x05brand\x18\x06 \x01(\tH\x00R\x05brand\x88\x01\x01\x12 \n" +
+	"\tmin_price\x18\a \x01(\x01H\x01R\bminPrice\x88\x01\x01\x12 \n" +
+	"\tmax_price\x18\b \x01(\x01H\x02R\bmaxPrice\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"min_rating\x18\t \x01(\x01H\x03R\tminRating\x88\x01\x01\x12&\n" +
+	"\fmin_discount\x18\n" +
+	" \x01(\x01H\x04R\vminDiscount\x88\x01\x01\x12'\n" +
+	"\favailability\x18\v \x01(\tH\x05R\favailability\x88\x01\x01\x125\n" +
+	"\x14is_exchange_eligible\x18\f \x01(\bH\x06R\x12isExchangeEligible\x88\x01\x01\x12I\n" +
+	"\n" +
+	"attributes\x18\r \x03(\v2).gocart.product.v1.ProductAttributeFilterR\n" +
+	"attributes\x12\x1c\n" +
+	"\asort_by\x18\x0e \x01(\tH\aR\x06sortBy\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"sort_order\x18\x0f \x01(\tH\bR\tsortOrder\x88\x01\x01B\b\n" +
+	"\x06_brandB\f\n" +
+	"\n" +
+	"_min_priceB\f\n" +
+	"\n" +
+	"_max_priceB\r\n" +
+	"\v_min_ratingB\x0f\n" +
+	"\r_min_discountB\x0f\n" +
+	"\r_availabilityB\x17\n" +
+	"\x15_is_exchange_eligibleB\n" +
+	"\n" +
+	"\b_sort_byB\r\n" +
+	"\v_sort_order\"\xb4\x01\n" +
 	"\x14ListProductsResponse\x126\n" +
 	"\bproducts\x18\x01 \x03(\v2\x1a.gocart.product.v1.ProductR\bproducts\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total\"\xa8\x01\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x12C\n" +
+	"\x06facets\x18\x03 \x01(\v2&.gocart.product.v1.ProductSearchFacetsH\x00R\x06facets\x88\x01\x01B\t\n" +
+	"\a_facets\"\xa8\x01\n" +
 	"\x19CreateProductVariantInput\x12\x10\n" +
 	"\x03sku\x18\x01 \x01(\tR\x03sku\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -2656,19 +3461,98 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\a_status\"n\n" +
 	"\x1aListProductReportsResponse\x12:\n" +
 	"\areports\x18\x01 \x03(\v2 .gocart.product.v1.ProductReportR\areports\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total\"\xbe\x01\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"@\n" +
+	"\x16ProductAttributeFilter\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"K\n" +
+	"\x12CategoryFacetCount\x12\x1f\n" +
+	"\vcategory_id\x18\x01 \x01(\tR\n" +
+	"categoryId\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"=\n" +
+	"\x0fBrandFacetCount\x12\x14\n" +
+	"\x05brand\x18\x01 \x01(\tR\x05brand\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
+	"\x10RatingFacetCount\x12\x1d\n" +
+	"\n" +
+	"min_rating\x18\x01 \x01(\x05R\tminRating\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\x05R\x05count\"c\n" +
+	"\x12DiscountFacetCount\x12!\n" +
+	"\fmin_discount\x18\x01 \x01(\x05R\vminDiscount\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\x05R\x05count\"s\n" +
+	"\x17AvailabilityFacetCounts\x12\x19\n" +
+	"\bin_stock\x18\x01 \x01(\x05R\ainStock\x12 \n" +
+	"\fout_of_stock\x18\x02 \x01(\x05R\n" +
+	"outOfStock\x12\x1b\n" +
+	"\tlow_stock\x18\x03 \x01(\x05R\blowStock\"K\n" +
+	"\x0fPriceRangeFacet\x12\x1b\n" +
+	"\tmin_price\x18\x01 \x01(\x01R\bminPrice\x12\x1b\n" +
+	"\tmax_price\x18\x02 \x01(\x01R\bmaxPrice\"F\n" +
+	"\x18AttributeValueFacetCount\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"g\n" +
+	"\x0eAttributeFacet\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12C\n" +
+	"\x06values\x18\x02 \x03(\v2+.gocart.product.v1.AttributeValueFacetCountR\x06values\"\xac\x04\n" +
+	"\x13ProductSearchFacets\x12E\n" +
+	"\n" +
+	"categories\x18\x01 \x03(\v2%.gocart.product.v1.CategoryFacetCountR\n" +
+	"categories\x12:\n" +
+	"\x06brands\x18\x02 \x03(\v2\".gocart.product.v1.BrandFacetCountR\x06brands\x12=\n" +
+	"\aratings\x18\x03 \x03(\v2#.gocart.product.v1.RatingFacetCountR\aratings\x12C\n" +
+	"\tdiscounts\x18\x04 \x03(\v2%.gocart.product.v1.DiscountFacetCountR\tdiscounts\x12N\n" +
+	"\favailability\x18\x05 \x01(\v2*.gocart.product.v1.AvailabilityFacetCountsR\favailability\x126\n" +
+	"\x17exchange_eligible_count\x18\x06 \x01(\x05R\x15exchangeEligibleCount\x12C\n" +
+	"\vprice_range\x18\a \x01(\v2\".gocart.product.v1.PriceRangeFacetR\n" +
+	"priceRange\x12A\n" +
+	"\n" +
+	"attributes\x18\b \x03(\v2!.gocart.product.v1.AttributeFacetR\n" +
+	"attributes\"\x89\x06\n" +
 	"\x15SearchProductsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x03 \x01(\x05R\x06offset\x12$\n" +
 	"\vcategory_id\x18\x04 \x01(\tH\x00R\n" +
 	"categoryId\x88\x01\x01\x12\x1e\n" +
-	"\bstore_id\x18\x05 \x01(\tH\x01R\astoreId\x88\x01\x01B\x0e\n" +
+	"\bstore_id\x18\x05 \x01(\tH\x01R\astoreId\x88\x01\x01\x12\x19\n" +
+	"\x05brand\x18\x06 \x01(\tH\x02R\x05brand\x88\x01\x01\x12 \n" +
+	"\tmin_price\x18\a \x01(\x01H\x03R\bminPrice\x88\x01\x01\x12 \n" +
+	"\tmax_price\x18\b \x01(\x01H\x04R\bmaxPrice\x88\x01\x01\x12'\n" +
+	"\favailability\x18\t \x01(\tH\x05R\favailability\x88\x01\x01\x12I\n" +
+	"\n" +
+	"attributes\x18\n" +
+	" \x03(\v2).gocart.product.v1.ProductAttributeFilterR\n" +
+	"attributes\x12\"\n" +
+	"\n" +
+	"min_rating\x18\v \x01(\x01H\x06R\tminRating\x88\x01\x01\x12&\n" +
+	"\fmin_discount\x18\f \x01(\x01H\aR\vminDiscount\x88\x01\x01\x12\x1b\n" +
+	"\x06status\x18\r \x01(\tH\bR\x06status\x88\x01\x01\x125\n" +
+	"\x14is_exchange_eligible\x18\x0e \x01(\bH\tR\x12isExchangeEligible\x88\x01\x01\x12\x1c\n" +
+	"\asort_by\x18\x0f \x01(\tH\n" +
+	"R\x06sortBy\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"sort_order\x18\x10 \x01(\tH\vR\tsortOrder\x88\x01\x01B\x0e\n" +
 	"\f_category_idB\v\n" +
-	"\t_store_id\"f\n" +
+	"\t_store_idB\b\n" +
+	"\x06_brandB\f\n" +
+	"\n" +
+	"_min_priceB\f\n" +
+	"\n" +
+	"_max_priceB\x0f\n" +
+	"\r_availabilityB\r\n" +
+	"\v_min_ratingB\x0f\n" +
+	"\r_min_discountB\t\n" +
+	"\a_statusB\x17\n" +
+	"\x15_is_exchange_eligibleB\n" +
+	"\n" +
+	"\b_sort_byB\r\n" +
+	"\v_sort_order\"\xb6\x01\n" +
 	"\x16SearchProductsResponse\x126\n" +
 	"\bproducts\x18\x01 \x03(\v2\x1a.gocart.product.v1.ProductR\bproducts\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total2\xfe\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x12C\n" +
+	"\x06facets\x18\x03 \x01(\v2&.gocart.product.v1.ProductSearchFacetsH\x00R\x06facets\x88\x01\x01B\t\n" +
+	"\a_facets2\xfe\n" +
 	"\n" +
 	"\x0eProductService\x12Y\n" +
 	"\n" +
@@ -2698,7 +3582,7 @@ func file_contracts_protobuf_product_product_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_product_product_proto_rawDescData
 }
 
-var file_contracts_protobuf_product_product_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_contracts_protobuf_product_product_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_contracts_protobuf_product_product_proto_goTypes = []any{
 	(*ProductVariant)(nil),               // 0: gocart.product.v1.ProductVariant
 	(*ProductImage)(nil),                 // 1: gocart.product.v1.ProductImage
@@ -2731,53 +3615,75 @@ var file_contracts_protobuf_product_product_proto_goTypes = []any{
 	(*ReportProductResponse)(nil),        // 28: gocart.product.v1.ReportProductResponse
 	(*ListProductReportsRequest)(nil),    // 29: gocart.product.v1.ListProductReportsRequest
 	(*ListProductReportsResponse)(nil),   // 30: gocart.product.v1.ListProductReportsResponse
-	(*SearchProductsRequest)(nil),        // 31: gocart.product.v1.SearchProductsRequest
-	(*SearchProductsResponse)(nil),       // 32: gocart.product.v1.SearchProductsResponse
+	(*ProductAttributeFilter)(nil),       // 31: gocart.product.v1.ProductAttributeFilter
+	(*CategoryFacetCount)(nil),           // 32: gocart.product.v1.CategoryFacetCount
+	(*BrandFacetCount)(nil),              // 33: gocart.product.v1.BrandFacetCount
+	(*RatingFacetCount)(nil),             // 34: gocart.product.v1.RatingFacetCount
+	(*DiscountFacetCount)(nil),           // 35: gocart.product.v1.DiscountFacetCount
+	(*AvailabilityFacetCounts)(nil),      // 36: gocart.product.v1.AvailabilityFacetCounts
+	(*PriceRangeFacet)(nil),              // 37: gocart.product.v1.PriceRangeFacet
+	(*AttributeValueFacetCount)(nil),     // 38: gocart.product.v1.AttributeValueFacetCount
+	(*AttributeFacet)(nil),               // 39: gocart.product.v1.AttributeFacet
+	(*ProductSearchFacets)(nil),          // 40: gocart.product.v1.ProductSearchFacets
+	(*SearchProductsRequest)(nil),        // 41: gocart.product.v1.SearchProductsRequest
+	(*SearchProductsResponse)(nil),       // 42: gocart.product.v1.SearchProductsResponse
 }
 var file_contracts_protobuf_product_product_proto_depIdxs = []int32{
 	0,  // 0: gocart.product.v1.Product.variants:type_name -> gocart.product.v1.ProductVariant
 	2,  // 1: gocart.product.v1.GetProductResponse.product:type_name -> gocart.product.v1.Product
-	2,  // 2: gocart.product.v1.ListProductsResponse.products:type_name -> gocart.product.v1.Product
-	7,  // 3: gocart.product.v1.CreateProductRequest.variants:type_name -> gocart.product.v1.CreateProductVariantInput
-	2,  // 4: gocart.product.v1.CreateProductResponse.product:type_name -> gocart.product.v1.Product
-	10, // 5: gocart.product.v1.UpdateProductRequest.variants:type_name -> gocart.product.v1.UpdateProductVariantInput
-	2,  // 6: gocart.product.v1.UpdateProductResponse.product:type_name -> gocart.product.v1.Product
-	17, // 7: gocart.product.v1.ListRecentSearchesResponse.recent_searches:type_name -> gocart.product.v1.RecentSearch
-	17, // 8: gocart.product.v1.RecordRecentSearchResponse.recent_search:type_name -> gocart.product.v1.RecentSearch
-	26, // 9: gocart.product.v1.ReportProductResponse.report:type_name -> gocart.product.v1.ProductReport
-	26, // 10: gocart.product.v1.ListProductReportsResponse.reports:type_name -> gocart.product.v1.ProductReport
-	2,  // 11: gocart.product.v1.SearchProductsResponse.products:type_name -> gocart.product.v1.Product
-	3,  // 12: gocart.product.v1.ProductService.GetProduct:input_type -> gocart.product.v1.GetProductRequest
-	5,  // 13: gocart.product.v1.ProductService.ListProducts:input_type -> gocart.product.v1.ListProductsRequest
-	8,  // 14: gocart.product.v1.ProductService.CreateProduct:input_type -> gocart.product.v1.CreateProductRequest
-	11, // 15: gocart.product.v1.ProductService.UpdateProduct:input_type -> gocart.product.v1.UpdateProductRequest
-	13, // 16: gocart.product.v1.ProductService.DeleteProduct:input_type -> gocart.product.v1.DeleteProductRequest
-	15, // 17: gocart.product.v1.ProductService.DeleteProductVariant:input_type -> gocart.product.v1.DeleteProductVariantRequest
-	18, // 18: gocart.product.v1.ProductService.ListRecentSearches:input_type -> gocart.product.v1.ListRecentSearchesRequest
-	20, // 19: gocart.product.v1.ProductService.RecordRecentSearch:input_type -> gocart.product.v1.RecordRecentSearchRequest
-	22, // 20: gocart.product.v1.ProductService.DeleteRecentSearch:input_type -> gocart.product.v1.DeleteRecentSearchRequest
-	24, // 21: gocart.product.v1.ProductService.ClearRecentSearches:input_type -> gocart.product.v1.ClearRecentSearchesRequest
-	27, // 22: gocart.product.v1.ProductService.ReportProduct:input_type -> gocart.product.v1.ReportProductRequest
-	29, // 23: gocart.product.v1.ProductService.ListProductReports:input_type -> gocart.product.v1.ListProductReportsRequest
-	31, // 24: gocart.product.v1.ProductService.SearchProducts:input_type -> gocart.product.v1.SearchProductsRequest
-	4,  // 25: gocart.product.v1.ProductService.GetProduct:output_type -> gocart.product.v1.GetProductResponse
-	6,  // 26: gocart.product.v1.ProductService.ListProducts:output_type -> gocart.product.v1.ListProductsResponse
-	9,  // 27: gocart.product.v1.ProductService.CreateProduct:output_type -> gocart.product.v1.CreateProductResponse
-	12, // 28: gocart.product.v1.ProductService.UpdateProduct:output_type -> gocart.product.v1.UpdateProductResponse
-	14, // 29: gocart.product.v1.ProductService.DeleteProduct:output_type -> gocart.product.v1.DeleteProductResponse
-	16, // 30: gocart.product.v1.ProductService.DeleteProductVariant:output_type -> gocart.product.v1.DeleteProductVariantResponse
-	19, // 31: gocart.product.v1.ProductService.ListRecentSearches:output_type -> gocart.product.v1.ListRecentSearchesResponse
-	21, // 32: gocart.product.v1.ProductService.RecordRecentSearch:output_type -> gocart.product.v1.RecordRecentSearchResponse
-	23, // 33: gocart.product.v1.ProductService.DeleteRecentSearch:output_type -> gocart.product.v1.DeleteRecentSearchResponse
-	25, // 34: gocart.product.v1.ProductService.ClearRecentSearches:output_type -> gocart.product.v1.ClearRecentSearchesResponse
-	28, // 35: gocart.product.v1.ProductService.ReportProduct:output_type -> gocart.product.v1.ReportProductResponse
-	30, // 36: gocart.product.v1.ProductService.ListProductReports:output_type -> gocart.product.v1.ListProductReportsResponse
-	32, // 37: gocart.product.v1.ProductService.SearchProducts:output_type -> gocart.product.v1.SearchProductsResponse
-	25, // [25:38] is the sub-list for method output_type
-	12, // [12:25] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	31, // 2: gocart.product.v1.ListProductsRequest.attributes:type_name -> gocart.product.v1.ProductAttributeFilter
+	2,  // 3: gocart.product.v1.ListProductsResponse.products:type_name -> gocart.product.v1.Product
+	40, // 4: gocart.product.v1.ListProductsResponse.facets:type_name -> gocart.product.v1.ProductSearchFacets
+	7,  // 5: gocart.product.v1.CreateProductRequest.variants:type_name -> gocart.product.v1.CreateProductVariantInput
+	2,  // 6: gocart.product.v1.CreateProductResponse.product:type_name -> gocart.product.v1.Product
+	10, // 7: gocart.product.v1.UpdateProductRequest.variants:type_name -> gocart.product.v1.UpdateProductVariantInput
+	2,  // 8: gocart.product.v1.UpdateProductResponse.product:type_name -> gocart.product.v1.Product
+	17, // 9: gocart.product.v1.ListRecentSearchesResponse.recent_searches:type_name -> gocart.product.v1.RecentSearch
+	17, // 10: gocart.product.v1.RecordRecentSearchResponse.recent_search:type_name -> gocart.product.v1.RecentSearch
+	26, // 11: gocart.product.v1.ReportProductResponse.report:type_name -> gocart.product.v1.ProductReport
+	26, // 12: gocart.product.v1.ListProductReportsResponse.reports:type_name -> gocart.product.v1.ProductReport
+	38, // 13: gocart.product.v1.AttributeFacet.values:type_name -> gocart.product.v1.AttributeValueFacetCount
+	32, // 14: gocart.product.v1.ProductSearchFacets.categories:type_name -> gocart.product.v1.CategoryFacetCount
+	33, // 15: gocart.product.v1.ProductSearchFacets.brands:type_name -> gocart.product.v1.BrandFacetCount
+	34, // 16: gocart.product.v1.ProductSearchFacets.ratings:type_name -> gocart.product.v1.RatingFacetCount
+	35, // 17: gocart.product.v1.ProductSearchFacets.discounts:type_name -> gocart.product.v1.DiscountFacetCount
+	36, // 18: gocart.product.v1.ProductSearchFacets.availability:type_name -> gocart.product.v1.AvailabilityFacetCounts
+	37, // 19: gocart.product.v1.ProductSearchFacets.price_range:type_name -> gocart.product.v1.PriceRangeFacet
+	39, // 20: gocart.product.v1.ProductSearchFacets.attributes:type_name -> gocart.product.v1.AttributeFacet
+	31, // 21: gocart.product.v1.SearchProductsRequest.attributes:type_name -> gocart.product.v1.ProductAttributeFilter
+	2,  // 22: gocart.product.v1.SearchProductsResponse.products:type_name -> gocart.product.v1.Product
+	40, // 23: gocart.product.v1.SearchProductsResponse.facets:type_name -> gocart.product.v1.ProductSearchFacets
+	3,  // 24: gocart.product.v1.ProductService.GetProduct:input_type -> gocart.product.v1.GetProductRequest
+	5,  // 25: gocart.product.v1.ProductService.ListProducts:input_type -> gocart.product.v1.ListProductsRequest
+	8,  // 26: gocart.product.v1.ProductService.CreateProduct:input_type -> gocart.product.v1.CreateProductRequest
+	11, // 27: gocart.product.v1.ProductService.UpdateProduct:input_type -> gocart.product.v1.UpdateProductRequest
+	13, // 28: gocart.product.v1.ProductService.DeleteProduct:input_type -> gocart.product.v1.DeleteProductRequest
+	15, // 29: gocart.product.v1.ProductService.DeleteProductVariant:input_type -> gocart.product.v1.DeleteProductVariantRequest
+	18, // 30: gocart.product.v1.ProductService.ListRecentSearches:input_type -> gocart.product.v1.ListRecentSearchesRequest
+	20, // 31: gocart.product.v1.ProductService.RecordRecentSearch:input_type -> gocart.product.v1.RecordRecentSearchRequest
+	22, // 32: gocart.product.v1.ProductService.DeleteRecentSearch:input_type -> gocart.product.v1.DeleteRecentSearchRequest
+	24, // 33: gocart.product.v1.ProductService.ClearRecentSearches:input_type -> gocart.product.v1.ClearRecentSearchesRequest
+	27, // 34: gocart.product.v1.ProductService.ReportProduct:input_type -> gocart.product.v1.ReportProductRequest
+	29, // 35: gocart.product.v1.ProductService.ListProductReports:input_type -> gocart.product.v1.ListProductReportsRequest
+	41, // 36: gocart.product.v1.ProductService.SearchProducts:input_type -> gocart.product.v1.SearchProductsRequest
+	4,  // 37: gocart.product.v1.ProductService.GetProduct:output_type -> gocart.product.v1.GetProductResponse
+	6,  // 38: gocart.product.v1.ProductService.ListProducts:output_type -> gocart.product.v1.ListProductsResponse
+	9,  // 39: gocart.product.v1.ProductService.CreateProduct:output_type -> gocart.product.v1.CreateProductResponse
+	12, // 40: gocart.product.v1.ProductService.UpdateProduct:output_type -> gocart.product.v1.UpdateProductResponse
+	14, // 41: gocart.product.v1.ProductService.DeleteProduct:output_type -> gocart.product.v1.DeleteProductResponse
+	16, // 42: gocart.product.v1.ProductService.DeleteProductVariant:output_type -> gocart.product.v1.DeleteProductVariantResponse
+	19, // 43: gocart.product.v1.ProductService.ListRecentSearches:output_type -> gocart.product.v1.ListRecentSearchesResponse
+	21, // 44: gocart.product.v1.ProductService.RecordRecentSearch:output_type -> gocart.product.v1.RecordRecentSearchResponse
+	23, // 45: gocart.product.v1.ProductService.DeleteRecentSearch:output_type -> gocart.product.v1.DeleteRecentSearchResponse
+	25, // 46: gocart.product.v1.ProductService.ClearRecentSearches:output_type -> gocart.product.v1.ClearRecentSearchesResponse
+	28, // 47: gocart.product.v1.ProductService.ReportProduct:output_type -> gocart.product.v1.ReportProductResponse
+	30, // 48: gocart.product.v1.ProductService.ListProductReports:output_type -> gocart.product.v1.ListProductReportsResponse
+	42, // 49: gocart.product.v1.ProductService.SearchProducts:output_type -> gocart.product.v1.SearchProductsResponse
+	37, // [37:50] is the sub-list for method output_type
+	24, // [24:37] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_product_product_proto_init() }
@@ -2785,18 +3691,21 @@ func file_contracts_protobuf_product_product_proto_init() {
 	if File_contracts_protobuf_product_product_proto != nil {
 		return
 	}
+	file_contracts_protobuf_product_product_proto_msgTypes[5].OneofWrappers = []any{}
+	file_contracts_protobuf_product_product_proto_msgTypes[6].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[8].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[11].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[27].OneofWrappers = []any{}
 	file_contracts_protobuf_product_product_proto_msgTypes[29].OneofWrappers = []any{}
-	file_contracts_protobuf_product_product_proto_msgTypes[31].OneofWrappers = []any{}
+	file_contracts_protobuf_product_product_proto_msgTypes[41].OneofWrappers = []any{}
+	file_contracts_protobuf_product_product_proto_msgTypes[42].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_product_product_proto_rawDesc), len(file_contracts_protobuf_product_product_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   33,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
