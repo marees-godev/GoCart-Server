@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/marees-godev/GoCart-Server/contracts/events"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/consumer"
+	"github.com/marees-godev/GoCart-Server/services/order-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/repository"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/service"
@@ -51,6 +52,14 @@ func (m *mockConsumerRepo) GetOrdersByIdempotencyKey(ctx context.Context, idempo
 
 func (m *mockConsumerRepo) ListOrdersByUserID(ctx context.Context, userID string, limit, offset int) ([]*model.Order, int, error) {
 	return nil, 0, nil
+}
+
+func (m *mockConsumerRepo) ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error) {
+	return nil, 0, nil
+}
+
+func (m *mockConsumerRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
+	return &dto.StoreOrderAnalytics{StoreID: storeID}, nil
 }
 
 func (m *mockConsumerRepo) UpdateOrderStatus(ctx context.Context, id string, status model.OrderStatus, reason ...string) (*model.Order, error) {

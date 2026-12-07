@@ -264,6 +264,34 @@ func (m *mockStoreClient) CloseStore(ctx context.Context, in *storepb.CloseStore
 	return &storepb.CloseStoreResponse{Store: s}, nil
 }
 
+func (m *mockStoreClient) CreateCoupon(ctx context.Context, in *storepb.CreateCouponRequest, opts ...grpc.CallOption) (*storepb.CouponResponse, error) {
+	return &storepb.CouponResponse{}, nil
+}
+
+func (m *mockStoreClient) UpdateCoupon(ctx context.Context, in *storepb.UpdateCouponRequest, opts ...grpc.CallOption) (*storepb.CouponResponse, error) {
+	return &storepb.CouponResponse{}, nil
+}
+
+func (m *mockStoreClient) DeleteCoupon(ctx context.Context, in *storepb.DeleteCouponRequest, opts ...grpc.CallOption) (*storepb.DeleteCouponResponse, error) {
+	return &storepb.DeleteCouponResponse{Success: true}, nil
+}
+
+func (m *mockStoreClient) GetCoupon(ctx context.Context, in *storepb.GetCouponRequest, opts ...grpc.CallOption) (*storepb.CouponResponse, error) {
+	return &storepb.CouponResponse{}, nil
+}
+
+func (m *mockStoreClient) ListStoreCoupons(ctx context.Context, in *storepb.ListStoreCouponsRequest, opts ...grpc.CallOption) (*storepb.ListStoreCouponsResponse, error) {
+	return &storepb.ListStoreCouponsResponse{}, nil
+}
+
+func (m *mockStoreClient) ValidateCoupon(ctx context.Context, in *storepb.ValidateCouponRequest, opts ...grpc.CallOption) (*storepb.ValidateCouponResponse, error) {
+	return &storepb.ValidateCouponResponse{}, nil
+}
+
+func (m *mockStoreClient) RedeemCoupon(ctx context.Context, in *storepb.RedeemCouponRequest, opts ...grpc.CallOption) (*storepb.ValidateCouponResponse, error) {
+	return &storepb.ValidateCouponResponse{Valid: true}, nil
+}
+
 func setupStoreTestApp(t *testing.T) (*fiber.App, string) {
 	app, _, token := setupStoreTestAppAndHandler(t)
 	return app, token

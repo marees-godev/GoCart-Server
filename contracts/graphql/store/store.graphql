@@ -3,6 +3,10 @@ extend type Query {
   myStore: Store @auth(requires: [MERCHANT])
   stores(merchantId: ID, limit: Int, offset: Int): StoreList!
   storeAppeals(storeId: ID!): [StoreAppeal!]! @auth(requires: [MERCHANT, ADMIN])
+  coupon(id: ID!, storeId: ID): Coupon @auth(requires: [MERCHANT, ADMIN])
+  storeCoupons(storeId: ID!, activeOnly: Boolean = false, limit: Int = 20, offset: Int = 0): CouponList! @auth(requires: [MERCHANT, ADMIN])
+  validateCoupon(storeId: ID!, code: String!, orderAmount: Float!): ValidateCouponPayload! @auth
+  storeAnalytics(storeId: ID!, startDate: String, endDate: String): StoreAnalytics! @auth(requires: [MERCHANT, ADMIN])
 }
 
 extend type Mutation {
@@ -19,6 +23,9 @@ extend type Mutation {
   unsuspendStore(id: ID!, reason: String): Store! @auth(requires: [ADMIN])
   appealStore(id: ID!, reason: String!): StoreAppeal! @auth(requires: [MERCHANT])
   closeStore(id: ID!, reason: String): Store! @auth(requires: [MERCHANT, ADMIN])
+  createCoupon(input: CreateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
+  updateCoupon(input: UpdateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
+  deleteCoupon(id: ID!, storeId: ID): DeleteCouponResponse! @auth(requires: [MERCHANT, ADMIN])
 }
 
 type StoreAppeal {
@@ -122,4 +129,100 @@ input UpdateStoreInput {
   address: String
   isVacationMode: Boolean
   bankAccount: BankAccountInput
+}
+
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+type Coupon {
+  id: ID!
+  storeId: ID!
+  code: String!
+  description: String!
+  discountType: CouponDiscountType!
+  discountValue: Float!
+  minOrderAmount: Float!
+  maxDiscountAmount: Float
+  usageLimit: Int
+  usedCount: Int!
+  startsAt: String
+  expiresAt: String
+  isActive: Boolean!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type CouponList {
+  coupons: [Coupon!]!
+  total: Int!
+}
+
+type DeleteCouponResponse {
+  success: Boolean!
+  message: String!
+}
+
+type ValidateCouponPayload {
+  valid: Boolean!
+  discountAmount: Float!
+  message: String!
+  coupon: Coupon
+}
+
+input CreateCouponInput {
+  storeId: ID!
+  code: String!
+  description: String
+  discountType: CouponDiscountType!
+  discountValue: Float!
+  minOrderAmount: Float
+  maxDiscountAmount: Float
+  usageLimit: Int
+  startsAt: String
+  expiresAt: String
+  isActive: Boolean = true
+}
+
+input UpdateCouponInput {
+  id: ID!
+  storeId: ID
+  code: String
+  description: String
+  discountType: CouponDiscountType
+  discountValue: Float
+  minOrderAmount: Float
+  maxDiscountAmount: Float
+  usageLimit: Int
+  startsAt: String
+  expiresAt: String
+  isActive: Boolean
+}
+
+type OrderStatusCount {
+  status: String!
+  count: Int!
+}
+
+type TopSellingProduct {
+  productId: ID!
+  productName: String!
+  totalQuantity: Int!
+  totalRevenue: Float!
+}
+
+type StoreAnalytics {
+  storeId: ID!
+  totalOrders: Int!
+  completedOrders: Int!
+  cancelledOrders: Int!
+  pendingOrders: Int!
+  totalRevenue: Float!
+  averageOrderValue: Float!
+  totalProducts: Int!
+  activeCoupons: Int!
+  avgStoreRating: Float!
+  ordersByStatus: [OrderStatusCount!]!
+  topProducts: [TopSellingProduct!]!
 }

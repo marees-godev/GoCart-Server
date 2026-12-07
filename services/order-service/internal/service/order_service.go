@@ -43,6 +43,8 @@ type OrderService interface {
 	CreateOrder(ctx context.Context, input dto.CreateOrderInput) (*dto.CreateOrderResult, error)
 	GetOrder(ctx context.Context, id string, userID ...string) (*model.Order, error)
 	ListOrders(ctx context.Context, input dto.ListOrdersInput) (*dto.ListOrdersResult, error)
+	ListStoreOrders(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error)
+	GetStoreOrderAnalytics(ctx context.Context, input dto.GetStoreOrderAnalyticsInput) (*dto.StoreOrderAnalytics, error)
 	UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error)
 	CancelOrder(ctx context.Context, id string, userID string, reason string) (*model.Order, error)
 	GetOrderStatusHistory(ctx context.Context, orderID string) ([]*model.OrderStatusHistory, error)
@@ -721,6 +723,70 @@ func (s *orderService) ListOrders(ctx context.Context, input dto.ListOrdersInput
 		Orders: orders,
 		Total:  total,
 	}, nil
+}
+
+func (s *orderService) ListStoreOrders(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error) {
+	storeID := strings.TrimSpace(input.StoreID)
+	if storeID == "" {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+	if _, err := uuid.Parse(storeID); err != nil {
+		return nil, appErrors.BadRequest("invalid store_id format: must be valid UUID")
+	}
+	if st := strings.TrimSpace(input.Status); st != "" && !model.OrderStatus(st).IsValid() {
+		return nil, appErrors.BadRequest(fmt.Sprintf("invalid order status: %s", st))
+	}
+
+	orders, total, err := s.repo.ListOrdersByStoreID(ctx, storeID, strings.TrimSpace(input.Status), input.Limit, input.Offset)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to list store orders")
+	}
+	return &dto.ListOrdersResult{
+		Orders: orders,
+		Total:  total,
+	}, nil
+}
+
+func (s *orderService) GetStoreOrderAnalytics(ctx context.Context, input dto.GetStoreOrderAnalyticsInput) (*dto.StoreOrderAnalytics, error) {
+	storeID := strings.TrimSpace(input.StoreID)
+	if storeID == "" {
+		return nil, appErrors.BadRequest("store_id is required")
+	}
+	if _, err := uuid.Parse(storeID); err != nil {
+		return nil, appErrors.BadRequest("invalid store_id format: must be valid UUID")
+	}
+
+	var startDate, endDate *time.Time
+	if sDate := strings.TrimSpace(input.StartDate); sDate != "" {
+		parsed, err := time.Parse(time.RFC3339, sDate)
+		if err != nil {
+			parsed, err = time.Parse("2006-01-02", sDate)
+			if err != nil {
+				return nil, appErrors.BadRequest("invalid start_date format: use RFC3339 or YYYY-MM-DD")
+			}
+		}
+		startDate = &parsed
+	}
+	if eDate := strings.TrimSpace(input.EndDate); eDate != "" {
+		parsed, err := time.Parse(time.RFC3339, eDate)
+		if err != nil {
+			parsed, err = time.Parse("2006-01-02", eDate)
+			if err != nil {
+				return nil, appErrors.BadRequest("invalid end_date format: use RFC3339 or YYYY-MM-DD")
+			}
+			parsed = parsed.Add(24*time.Hour - time.Nanosecond)
+		}
+		endDate = &parsed
+	}
+	if startDate != nil && endDate != nil && endDate.Before(*startDate) {
+		return nil, appErrors.BadRequest("end_date must be after start_date")
+	}
+
+	analytics, err := s.repo.GetStoreOrderAnalytics(ctx, storeID, startDate, endDate)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to get store order analytics")
+	}
+	return analytics, nil
 }
 
 func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error) {
