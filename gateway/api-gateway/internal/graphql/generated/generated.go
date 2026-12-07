@@ -815,7 +815,7 @@ type ComplexityRoot struct {
 		Product                       func(childComplexity int, id string) int
 		ProductRatings                func(childComplexity int, productID string, limit *int, offset *int) int
 		ProductReports                func(childComplexity int, productID *string, limit *int, offset *int, status *model.ProductReportStatus) int
-		Products                      func(childComplexity int, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus) int
+		Products                      func(childComplexity int, limit *int, offset *int, categoryID *string, storeID *string, status *model.ProductStatus, search *string) int
 		PurchasedProducts             func(childComplexity int, sessionID *string, limit *int, offset *int) int
 		PushSubscriptions             func(childComplexity int, activeOnly *bool) int
 		RecentlyViewedProducts        func(childComplexity int, sessionID *string, limit *int, offset *int) int
@@ -5899,7 +5899,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Query.Products(childComplexity, args["limit"].(*int), args["offset"].(*int), args["categoryId"].(*string), args["storeId"].(*string), args["status"].(*model.ProductStatus)), true
+		return e.complexity.Query.Products(childComplexity, args["limit"].(*int), args["offset"].(*int), args["categoryId"].(*string), args["storeId"].(*string), args["status"].(*model.ProductStatus), args["search"].(*string)), true
 
 	case "Query.purchasedProducts":
 		if e.complexity.Query.PurchasedProducts == nil {
@@ -11835,6 +11835,15 @@ func (ec *executionContext) field_Query_products_args(ctx context.Context, rawAr
 		}
 	}
 	args["status"] = arg4
+	var arg5 *string
+	if tmp, ok := rawArgs["search"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+		arg5, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["search"] = arg5
 	return args, nil
 }
 
