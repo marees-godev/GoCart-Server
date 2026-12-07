@@ -59894,7 +59894,7 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
+	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "orderType", "idempotencyKey", "couponCode", "storeId", "discountAmount", "platformFee", "shippingFee"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {

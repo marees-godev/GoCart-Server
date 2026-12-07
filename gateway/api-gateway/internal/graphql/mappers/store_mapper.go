@@ -76,10 +76,10 @@ func MapStore(s *storepb.Store) *model.Store {
 		IsPublished:     s.IsPublished,
 		KycStatus:       kycStat,
 		Gstin:           gstin,
-		BankAccount:          bankAccount,
-		AvgStoreRating:       s.AvgStoreRating,
-		CreatedAt:            s.CreatedAt,
-		UpdatedAt:            s.UpdatedAt,
+		BankAccount:     bankAccount,
+		AvgStoreRating:  s.AvgStoreRating,
+		CreatedAt:       s.CreatedAt,
+		UpdatedAt:       s.UpdatedAt,
 	}
 }
 
