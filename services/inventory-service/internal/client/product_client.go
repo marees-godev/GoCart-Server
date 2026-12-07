@@ -23,6 +23,7 @@ type ProductClient interface {
 	GetProduct(ctx context.Context, productID string) (*ProductDetails, error)
 	ValidateProductVariant(ctx context.Context, productID string, variantID *string) error
 	VerifyProductMerchant(ctx context.Context, merchantID, productID string) (bool, error)
+	VerifyStoreMerchant(ctx context.Context, merchantID, storeID string) (bool, error)
 }
 
 type grpcProductClient struct {
@@ -127,5 +128,27 @@ func (c *grpcProductClient) VerifyProductMerchant(ctx context.Context, merchantI
 	}
 
 	return true, nil
+}
+
+func (c *grpcProductClient) VerifyStoreMerchant(ctx context.Context, merchantID, storeID string) (bool, error) {
+	if merchantID == "" {
+		return true, nil
+	}
+	if c.storeClient == nil {
+		return false, appErrors.Internal(nil, "store service client unavailable")
+	}
+
+	storeRes, err := c.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: storeID})
+	if err != nil {
+		if st, ok := status.FromError(err); ok && st.Code() == codes.NotFound {
+			return false, appErrors.NotFound("store not found")
+		}
+		return false, err
+	}
+	if storeRes == nil || storeRes.Store == nil {
+		return false, appErrors.NotFound("store not found")
+	}
+
+	return storeRes.Store.MerchantId == merchantID, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/logger"
 	"github.com/marees-godev/GoCart-Server/pkg/utils"
@@ -31,8 +32,11 @@ type InventoryService interface {
 	CreateWarehouse(ctx context.Context, partnerID string, req *dto.CreateWarehouseRequest) (*model.Warehouse, error)
 	UpdateWarehouse(ctx context.Context, partnerID string, warehouseID string, req *dto.UpdateWarehouseRequest) (*model.Warehouse, error)
 	DeleteWarehouse(ctx context.Context, partnerID string, warehouseID string) error
+	DeleteStoreWarehouse(ctx context.Context, storeID string, warehouseID string) error
 	GetWarehouseByID(ctx context.Context, partnerID string, warehouseID string) (*model.Warehouse, error)
+	GetStoreWarehouseByID(ctx context.Context, storeID string, warehouseID string) (*model.Warehouse, error)
 	GetPartnerWarehouses(ctx context.Context, partnerID string) ([]*model.Warehouse, error)
+	GetStoreWarehouses(ctx context.Context, storeID string) ([]*model.Warehouse, error)
 	GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error)
 }
 
@@ -118,8 +122,48 @@ func (s *inventoryService) CreateInventory(ctx context.Context, input dto.Create
 	var warehouseID *string
 	if input.WarehouseID != nil && strings.TrimSpace(*input.WarehouseID) != "" {
 		cleanedWH := strings.TrimSpace(*input.WarehouseID)
-		if !isValidUUID(cleanedWH) {
+		whUUID, err := uuid.Parse(cleanedWH)
+		if err != nil {
 			return nil, appErrors.BadRequest("invalid warehouse id: must be a valid UUID")
+		}
+		if s.whRepo == nil {
+			return nil, appErrors.Internal(nil, "warehouse repository is not configured")
+		}
+		wh, err := s.whRepo.GetWarehouseByID(ctx, uuid.Nil, whUUID)
+		if err != nil {
+			return nil, err
+		}
+		if !wh.IsActive {
+			return nil, appErrors.BadRequest("cannot create inventory in an inactive warehouse")
+		}
+
+		user, hasUser := auth.UserFromContext(ctx)
+		isAdmin := hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleAdmin)
+		merchantID := strings.TrimSpace(input.MerchantID)
+		if merchantID == "" && hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleMerchant) {
+			merchantID = strings.TrimSpace(user.UserID)
+		}
+		isMerchant := merchantID != "" || (hasUser && user != nil && strings.EqualFold(user.Role, auth.RoleMerchant))
+
+		if !isAdmin {
+			if isMerchant && wh.StoreID == uuid.Nil {
+				return nil, appErrors.Forbidden("merchant cannot create inventory in a delivery partner warehouse")
+			}
+			if wh.StoreID != uuid.Nil {
+				if merchantID == "" {
+					return nil, appErrors.Forbidden("merchant identity is required to verify warehouse ownership")
+				}
+				if s.productClient == nil {
+					return nil, appErrors.Internal(nil, "store verification client unavailable")
+				}
+				owned, err := s.productClient.VerifyStoreMerchant(ctx, merchantID, wh.StoreID.String())
+				if err != nil {
+					return nil, err
+				}
+				if !owned {
+					return nil, appErrors.Forbidden("merchant cannot create inventory in a warehouse belonging to another merchant")
+				}
+			}
 		}
 		warehouseID = &cleanedWH
 	}

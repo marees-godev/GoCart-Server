@@ -95,12 +95,17 @@ func (r *pgInventoryRepository) Create(ctx context.Context, inv *model.Inventory
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			constraintStr := strings.ToLower(pgErr.ConstraintName + " " + pgErr.Message + " " + pgErr.Detail)
-			if strings.Contains(constraintStr, "sku") {
-				return appErrors.Conflict("inventory with this SKU already exists")
+		if errors.As(err, &pgErr) {
+			if pgErr.Code == "23505" {
+				constraintStr := strings.ToLower(pgErr.ConstraintName + " " + pgErr.Message + " " + pgErr.Detail)
+				if strings.Contains(constraintStr, "sku") {
+					return appErrors.Conflict("inventory with this SKU already exists")
+				}
+				return appErrors.Conflict("inventory already exists for this product/variant")
 			}
-			return appErrors.Conflict("inventory already exists for this product/variant")
+			if pgErr.Code == "23503" {
+				return appErrors.BadRequest("invalid warehouse reference")
+			}
 		}
 		errStr := strings.ToLower(err.Error())
 		if strings.Contains(errStr, "23505") || strings.Contains(errStr, "duplicate key") {

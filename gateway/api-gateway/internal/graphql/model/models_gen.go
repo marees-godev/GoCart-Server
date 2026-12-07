@@ -251,14 +251,15 @@ type CreateStoreInput struct {
 }
 
 type CreateWarehouseInput struct {
-	DeliveryPartnerID string `json:"deliveryPartnerId"`
-	Name              string `json:"name"`
-	Code              string `json:"code"`
-	Street            string `json:"street"`
-	City              string `json:"city"`
-	State             string `json:"state"`
-	PostalCode        string `json:"postalCode"`
-	IsActive          *bool  `json:"isActive,omitempty"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
+	Name              string  `json:"name"`
+	Code              string  `json:"code"`
+	Street            string  `json:"street"`
+	City              string  `json:"city"`
+	State             string  `json:"state"`
+	PostalCode        string  `json:"postalCode"`
+	IsActive          *bool   `json:"isActive,omitempty"`
 }
 
 type CustomerActivity struct {
@@ -1207,7 +1208,8 @@ type UpdateUserInput struct {
 
 type UpdateWarehouseInput struct {
 	ID                string  `json:"id"`
-	DeliveryPartnerID string  `json:"deliveryPartnerId"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
 	Name              *string `json:"name,omitempty"`
 	Code              *string `json:"code,omitempty"`
 	Street            *string `json:"street,omitempty"`
@@ -1278,7 +1280,8 @@ type VerifyProductInput struct {
 
 type Warehouse struct {
 	ID                string  `json:"id"`
-	DeliveryPartnerID string  `json:"deliveryPartnerId"`
+	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
+	StoreID           *string `json:"storeId,omitempty"`
 	Name              string  `json:"name"`
 	Code              string  `json:"code"`
 	Street            string  `json:"street"`

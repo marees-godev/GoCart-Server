@@ -475,7 +475,7 @@ type ComplexityRoot struct {
 		DeleteRatingImage              func(childComplexity int, imageID string) int
 		DeleteRecentSearch             func(childComplexity int, id string, sessionID *string) int
 		DeleteUserAddress              func(childComplexity int, id string) int
-		DeleteWarehouse                func(childComplexity int, id string, deliveryPartnerID *string) int
+		DeleteWarehouse                func(childComplexity int, id string, deliveryPartnerID *string, storeID *string) int
 		Empty                          func(childComplexity int) int
 		FlagRating                     func(childComplexity int, input model.FlagRatingInput) int
 		ForgotPassword                 func(childComplexity int, input model.ForgotPasswordInput) int
@@ -759,7 +759,7 @@ type ComplexityRoot struct {
 		MyNotificationPreferences     func(childComplexity int) int
 		MyRecentSearches              func(childComplexity int, sessionID *string, limit *int) int
 		MyStore                       func(childComplexity int) int
-		MyWarehouses                  func(childComplexity int, deliveryPartnerID *string) int
+		MyWarehouses                  func(childComplexity int, deliveryPartnerID *string, storeID *string) int
 		Notifications                 func(childComplexity int, userID *string, filter *model.NotificationFilterInput, limit *int, offset *int) int
 		Order                         func(childComplexity int, id string) int
 		Orders                        func(childComplexity int, userID string, limit *int, offset *int) int
@@ -775,6 +775,7 @@ type ComplexityRoot struct {
 		Stock                         func(childComplexity int, productID string) int
 		Store                         func(childComplexity int, id string) int
 		StoreAppeals                  func(childComplexity int, storeID string) int
+		StoreWarehouses               func(childComplexity int, storeID string) int
 		Stores                        func(childComplexity int, merchantID *string, limit *int, offset *int) int
 		UnreadNotificationCount       func(childComplexity int) int
 		User                          func(childComplexity int, id string) int
@@ -783,7 +784,7 @@ type ComplexityRoot struct {
 		ValidateCategoryForAssignment func(childComplexity int, categoryID string) int
 		VapidPublicKey                func(childComplexity int) int
 		Version                       func(childComplexity int) int
-		Warehouse                     func(childComplexity int, id string, deliveryPartnerID *string) int
+		Warehouse                     func(childComplexity int, id string, deliveryPartnerID *string, storeID *string) int
 	}
 
 	Rating struct {
@@ -987,6 +988,7 @@ type ComplexityRoot struct {
 		Name              func(childComplexity int) int
 		PostalCode        func(childComplexity int) int
 		State             func(childComplexity int) int
+		StoreID           func(childComplexity int) int
 		Street            func(childComplexity int) int
 		UpdatedAt         func(childComplexity int) int
 	}
@@ -1032,7 +1034,7 @@ type MutationResolver interface {
 	RestockInventory(ctx context.Context, input model.RestockInventoryInput) (*model.RestockInventoryPayload, error)
 	CreateWarehouse(ctx context.Context, input model.CreateWarehouseInput) (*model.Warehouse, error)
 	UpdateWarehouse(ctx context.Context, input model.UpdateWarehouseInput) (*model.Warehouse, error)
-	DeleteWarehouse(ctx context.Context, id string, deliveryPartnerID *string) (*model.DeleteWarehouseResponse, error)
+	DeleteWarehouse(ctx context.Context, id string, deliveryPartnerID *string, storeID *string) (*model.DeleteWarehouseResponse, error)
 	UpdateMerchant(ctx context.Context, id string, input model.UpdateMerchantInput) (*model.Merchant, error)
 	UpdateMerchantStatus(ctx context.Context, id string, status model.MerchantStatus, rejectionReason *string) (*model.Merchant, error)
 	DeleteMerchant(ctx context.Context, id string) (bool, error)
@@ -1116,8 +1118,9 @@ type QueryResolver interface {
 	AppealDeliveryPartners(ctx context.Context) ([]*model.DeliveryPartnerProfile, error)
 	Stock(ctx context.Context, productID string) (*model.StockItem, error)
 	Inventory(ctx context.Context, productID *string, variantID *string, inventoryID *string, warehouseID *string) (*model.InventoryItem, error)
-	Warehouse(ctx context.Context, id string, deliveryPartnerID *string) (*model.Warehouse, error)
-	MyWarehouses(ctx context.Context, deliveryPartnerID *string) ([]*model.Warehouse, error)
+	Warehouse(ctx context.Context, id string, deliveryPartnerID *string, storeID *string) (*model.Warehouse, error)
+	MyWarehouses(ctx context.Context, deliveryPartnerID *string, storeID *string) ([]*model.Warehouse, error)
+	StoreWarehouses(ctx context.Context, storeID string) ([]*model.Warehouse, error)
 	Merchant(ctx context.Context, id string) (*model.Merchant, error)
 	Merchants(ctx context.Context, status *model.MerchantStatus, lifecycleStatus *model.MerchantLifecycleStatus, reactivatedOnly *bool, limit *int, offset *int) (*model.MerchantList, error)
 	MerchantAppeals(ctx context.Context, merchantID string) ([]*model.MerchantAppeal, error)
@@ -3457,7 +3460,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Mutation.DeleteWarehouse(childComplexity, args["id"].(string), args["deliveryPartnerId"].(*string)), true
+		return e.complexity.Mutation.DeleteWarehouse(childComplexity, args["id"].(string), args["deliveryPartnerId"].(*string), args["storeId"].(*string)), true
 
 	case "Mutation._empty":
 		if e.complexity.Mutation.Empty == nil {
@@ -5529,7 +5532,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Query.MyWarehouses(childComplexity, args["deliveryPartnerId"].(*string)), true
+		return e.complexity.Query.MyWarehouses(childComplexity, args["deliveryPartnerId"].(*string), args["storeId"].(*string)), true
 
 	case "Query.notifications":
 		if e.complexity.Query.Notifications == nil {
@@ -5711,6 +5714,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Query.StoreAppeals(childComplexity, args["storeId"].(string)), true
 
+	case "Query.storeWarehouses":
+		if e.complexity.Query.StoreWarehouses == nil {
+			break
+		}
+
+		args, err := ec.field_Query_storeWarehouses_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.StoreWarehouses(childComplexity, args["storeId"].(string)), true
+
 	case "Query.stores":
 		if e.complexity.Query.Stores == nil {
 			break
@@ -5802,7 +5817,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Query.Warehouse(childComplexity, args["id"].(string), args["deliveryPartnerId"].(*string)), true
+		return e.complexity.Query.Warehouse(childComplexity, args["id"].(string), args["deliveryPartnerId"].(*string), args["storeId"].(*string)), true
 
 	case "Rating.createdAt":
 		if e.complexity.Rating.CreatedAt == nil {
@@ -6742,6 +6757,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Warehouse.State(childComplexity), true
 
+	case "Warehouse.storeId":
+		if e.complexity.Warehouse.StoreID == nil {
+			break
+		}
+
+		return e.complexity.Warehouse.StoreID(childComplexity), true
+
 	case "Warehouse.street":
 		if e.complexity.Warehouse.Street == nil {
 			break
@@ -7319,7 +7341,8 @@ input RestockInventoryInput {
 
 type Warehouse {
   id: ID!
-  deliveryPartnerId: ID!
+  deliveryPartnerId: ID
+  storeId: ID
   name: String!
   code: String!
   street: String!
@@ -7332,7 +7355,8 @@ type Warehouse {
 }
 
 input CreateWarehouseInput {
-  deliveryPartnerId: ID!
+  deliveryPartnerId: ID
+  storeId: ID
   name: String!
   code: String!
   street: String!
@@ -7344,7 +7368,8 @@ input CreateWarehouseInput {
 
 input UpdateWarehouseInput {
   id: ID!
-  deliveryPartnerId: ID!
+  deliveryPartnerId: ID
+  storeId: ID
   name: String
   code: String
   street: String
@@ -7362,8 +7387,9 @@ type DeleteWarehouseResponse {
 extend type Query {
   stock(productId: ID!): StockItem
   inventory(productId: ID, variantId: String, inventoryId: ID, warehouseId: ID): InventoryItem @auth(requires: [ADMIN, MERCHANT])
-  warehouse(id: ID!, deliveryPartnerId: ID): Warehouse @auth(requires: [DELIVERY_PARTNER, ADMIN])
-  myWarehouses(deliveryPartnerId: ID): [Warehouse!]! @auth(requires: [DELIVERY_PARTNER, ADMIN])
+  warehouse(id: ID!, deliveryPartnerId: ID, storeId: ID): Warehouse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
+  myWarehouses(deliveryPartnerId: ID, storeId: ID): [Warehouse!]! @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
+  storeWarehouses(storeId: ID!): [Warehouse!]! @auth(requires: [MERCHANT, ADMIN])
 }
 
 extend type Mutation {
@@ -7372,9 +7398,9 @@ extend type Mutation {
   updateStock(inventoryId: ID, productId: ID, variantId: String, quantity: Int!): StockItem @auth(requires: [ADMIN, MERCHANT])
   createInventory(input: CreateInventoryInput!): InventoryItem @auth(requires: [ADMIN, MERCHANT])
   restockInventory(input: RestockInventoryInput!): RestockInventoryPayload @auth(requires: [ADMIN, MERCHANT])
-  createWarehouse(input: CreateWarehouseInput!): Warehouse @auth(requires: [DELIVERY_PARTNER, ADMIN])
-  updateWarehouse(input: UpdateWarehouseInput!): Warehouse @auth(requires: [DELIVERY_PARTNER, ADMIN])
-  deleteWarehouse(id: ID!, deliveryPartnerId: ID): DeleteWarehouseResponse @auth(requires: [DELIVERY_PARTNER, ADMIN])
+  createWarehouse(input: CreateWarehouseInput!): Warehouse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
+  updateWarehouse(input: UpdateWarehouseInput!): Warehouse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
+  deleteWarehouse(id: ID!, deliveryPartnerId: ID, storeId: ID): DeleteWarehouseResponse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/merchant/merchant.graphql", Input: `enum MerchantStatus {
@@ -9345,6 +9371,15 @@ func (ec *executionContext) field_Mutation_deleteWarehouse_args(ctx context.Cont
 		}
 	}
 	args["deliveryPartnerId"] = arg1
+	var arg2 *string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg2, err = ec.unmarshalOID2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg2
 	return args, nil
 }
 
@@ -11079,6 +11114,15 @@ func (ec *executionContext) field_Query_myWarehouses_args(ctx context.Context, r
 		}
 	}
 	args["deliveryPartnerId"] = arg0
+	var arg1 *string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg1, err = ec.unmarshalOID2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg1
 	return args, nil
 }
 
@@ -11409,6 +11453,21 @@ func (ec *executionContext) field_Query_storeAppeals_args(ctx context.Context, r
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_storeWarehouses_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_store_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
 	var err error
 	args := map[string]interface{}{}
@@ -11538,6 +11597,15 @@ func (ec *executionContext) field_Query_warehouse_args(ctx context.Context, rawA
 		}
 	}
 	args["deliveryPartnerId"] = arg1
+	var arg2 *string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg2, err = ec.unmarshalOID2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg2
 	return args, nil
 }
 
@@ -25714,7 +25782,7 @@ func (ec *executionContext) _Mutation_createWarehouse(ctx context.Context, field
 			return ec.resolvers.Mutation().CreateWarehouse(rctx, fc.Args["input"].(model.CreateWarehouseInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "MERCHANT", "ADMIN"})
 			if err != nil {
 				return nil, err
 			}
@@ -25760,6 +25828,8 @@ func (ec *executionContext) fieldContext_Mutation_createWarehouse(ctx context.Co
 				return ec.fieldContext_Warehouse_id(ctx, field)
 			case "deliveryPartnerId":
 				return ec.fieldContext_Warehouse_deliveryPartnerId(ctx, field)
+			case "storeId":
+				return ec.fieldContext_Warehouse_storeId(ctx, field)
 			case "name":
 				return ec.fieldContext_Warehouse_name(ctx, field)
 			case "code":
@@ -25814,7 +25884,7 @@ func (ec *executionContext) _Mutation_updateWarehouse(ctx context.Context, field
 			return ec.resolvers.Mutation().UpdateWarehouse(rctx, fc.Args["input"].(model.UpdateWarehouseInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "MERCHANT", "ADMIN"})
 			if err != nil {
 				return nil, err
 			}
@@ -25860,6 +25930,8 @@ func (ec *executionContext) fieldContext_Mutation_updateWarehouse(ctx context.Co
 				return ec.fieldContext_Warehouse_id(ctx, field)
 			case "deliveryPartnerId":
 				return ec.fieldContext_Warehouse_deliveryPartnerId(ctx, field)
+			case "storeId":
+				return ec.fieldContext_Warehouse_storeId(ctx, field)
 			case "name":
 				return ec.fieldContext_Warehouse_name(ctx, field)
 			case "code":
@@ -25911,10 +25983,10 @@ func (ec *executionContext) _Mutation_deleteWarehouse(ctx context.Context, field
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		directive0 := func(rctx context.Context) (interface{}, error) {
 			ctx = rctx // use context from middleware stack in children
-			return ec.resolvers.Mutation().DeleteWarehouse(rctx, fc.Args["id"].(string), fc.Args["deliveryPartnerId"].(*string))
+			return ec.resolvers.Mutation().DeleteWarehouse(rctx, fc.Args["id"].(string), fc.Args["deliveryPartnerId"].(*string), fc.Args["storeId"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "MERCHANT", "ADMIN"})
 			if err != nil {
 				return nil, err
 			}
@@ -40014,10 +40086,10 @@ func (ec *executionContext) _Query_warehouse(ctx context.Context, field graphql.
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		directive0 := func(rctx context.Context) (interface{}, error) {
 			ctx = rctx // use context from middleware stack in children
-			return ec.resolvers.Query().Warehouse(rctx, fc.Args["id"].(string), fc.Args["deliveryPartnerId"].(*string))
+			return ec.resolvers.Query().Warehouse(rctx, fc.Args["id"].(string), fc.Args["deliveryPartnerId"].(*string), fc.Args["storeId"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "MERCHANT", "ADMIN"})
 			if err != nil {
 				return nil, err
 			}
@@ -40063,6 +40135,8 @@ func (ec *executionContext) fieldContext_Query_warehouse(ctx context.Context, fi
 				return ec.fieldContext_Warehouse_id(ctx, field)
 			case "deliveryPartnerId":
 				return ec.fieldContext_Warehouse_deliveryPartnerId(ctx, field)
+			case "storeId":
+				return ec.fieldContext_Warehouse_storeId(ctx, field)
 			case "name":
 				return ec.fieldContext_Warehouse_name(ctx, field)
 			case "code":
@@ -40114,10 +40188,10 @@ func (ec *executionContext) _Query_myWarehouses(ctx context.Context, field graph
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		directive0 := func(rctx context.Context) (interface{}, error) {
 			ctx = rctx // use context from middleware stack in children
-			return ec.resolvers.Query().MyWarehouses(rctx, fc.Args["deliveryPartnerId"].(*string))
+			return ec.resolvers.Query().MyWarehouses(rctx, fc.Args["deliveryPartnerId"].(*string), fc.Args["storeId"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER", "MERCHANT", "ADMIN"})
 			if err != nil {
 				return nil, err
 			}
@@ -40166,6 +40240,8 @@ func (ec *executionContext) fieldContext_Query_myWarehouses(ctx context.Context,
 				return ec.fieldContext_Warehouse_id(ctx, field)
 			case "deliveryPartnerId":
 				return ec.fieldContext_Warehouse_deliveryPartnerId(ctx, field)
+			case "storeId":
+				return ec.fieldContext_Warehouse_storeId(ctx, field)
 			case "name":
 				return ec.fieldContext_Warehouse_name(ctx, field)
 			case "code":
@@ -40196,6 +40272,111 @@ func (ec *executionContext) fieldContext_Query_myWarehouses(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_myWarehouses_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_storeWarehouses(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_storeWarehouses(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		directive0 := func(rctx context.Context) (interface{}, error) {
+			ctx = rctx // use context from middleware stack in children
+			return ec.resolvers.Query().StoreWarehouses(rctx, fc.Args["storeId"].(string))
+		}
+		directive1 := func(ctx context.Context) (interface{}, error) {
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT", "ADMIN"})
+			if err != nil {
+				return nil, err
+			}
+			if ec.directives.Auth == nil {
+				return nil, errors.New("directive auth is not implemented")
+			}
+			return ec.directives.Auth(ctx, nil, directive0, requires)
+		}
+
+		tmp, err := directive1(rctx)
+		if err != nil {
+			return nil, graphql.ErrorOnPath(ctx, err)
+		}
+		if tmp == nil {
+			return nil, nil
+		}
+		if data, ok := tmp.([]*model.Warehouse); ok {
+			return data, nil
+		}
+		return nil, fmt.Errorf(`unexpected type %T from directive, should be []*github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model.Warehouse`, tmp)
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.Warehouse)
+	fc.Result = res
+	return ec.marshalNWarehouse2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWarehouseᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_storeWarehouses(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Warehouse_id(ctx, field)
+			case "deliveryPartnerId":
+				return ec.fieldContext_Warehouse_deliveryPartnerId(ctx, field)
+			case "storeId":
+				return ec.fieldContext_Warehouse_storeId(ctx, field)
+			case "name":
+				return ec.fieldContext_Warehouse_name(ctx, field)
+			case "code":
+				return ec.fieldContext_Warehouse_code(ctx, field)
+			case "street":
+				return ec.fieldContext_Warehouse_street(ctx, field)
+			case "city":
+				return ec.fieldContext_Warehouse_city(ctx, field)
+			case "state":
+				return ec.fieldContext_Warehouse_state(ctx, field)
+			case "postalCode":
+				return ec.fieldContext_Warehouse_postalCode(ctx, field)
+			case "isActive":
+				return ec.fieldContext_Warehouse_isActive(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Warehouse_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Warehouse_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Warehouse", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_storeWarehouses_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -49255,17 +49436,55 @@ func (ec *executionContext) _Warehouse_deliveryPartnerId(ctx context.Context, fi
 		return graphql.Null
 	}
 	if resTmp == nil {
-		if !graphql.HasFieldError(ctx, fc) {
-			ec.Errorf(ctx, "must not be null")
-		}
 		return graphql.Null
 	}
-	res := resTmp.(string)
+	res := resTmp.(*string)
 	fc.Result = res
-	return ec.marshalNID2string(ctx, field.Selections, res)
+	return ec.marshalOID2ᚖstring(ctx, field.Selections, res)
 }
 
 func (ec *executionContext) fieldContext_Warehouse_deliveryPartnerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Warehouse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Warehouse_storeId(ctx context.Context, field graphql.CollectedField, obj *model.Warehouse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Warehouse_storeId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.StoreID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOID2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Warehouse_storeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Warehouse",
 		Field:      field,
@@ -52552,7 +52771,7 @@ func (ec *executionContext) unmarshalInputCreateWarehouseInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"deliveryPartnerId", "name", "code", "street", "city", "state", "postalCode", "isActive"}
+	fieldsInOrder := [...]string{"deliveryPartnerId", "storeId", "name", "code", "street", "city", "state", "postalCode", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -52561,11 +52780,18 @@ func (ec *executionContext) unmarshalInputCreateWarehouseInput(ctx context.Conte
 		switch k {
 		case "deliveryPartnerId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deliveryPartnerId"))
-			data, err := ec.unmarshalNID2string(ctx, v)
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.DeliveryPartnerID = data
+		case "storeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StoreID = data
 		case "name":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -54607,7 +54833,7 @@ func (ec *executionContext) unmarshalInputUpdateWarehouseInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "deliveryPartnerId", "name", "code", "street", "city", "state", "postalCode", "isActive"}
+	fieldsInOrder := [...]string{"id", "deliveryPartnerId", "storeId", "name", "code", "street", "city", "state", "postalCode", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -54623,11 +54849,18 @@ func (ec *executionContext) unmarshalInputUpdateWarehouseInput(ctx context.Conte
 			it.ID = data
 		case "deliveryPartnerId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deliveryPartnerId"))
-			data, err := ec.unmarshalNID2string(ctx, v)
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.DeliveryPartnerID = data
+		case "storeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StoreID = data
 		case "name":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -59407,6 +59640,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "storeWarehouses":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_storeWarehouses(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "merchant":
 			field := field
 
@@ -61491,9 +61746,8 @@ func (ec *executionContext) _Warehouse(ctx context.Context, sel ast.SelectionSet
 			}
 		case "deliveryPartnerId":
 			out.Values[i] = ec._Warehouse_deliveryPartnerId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+		case "storeId":
+			out.Values[i] = ec._Warehouse_storeId(ctx, field, obj)
 		case "name":
 			out.Values[i] = ec._Warehouse_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

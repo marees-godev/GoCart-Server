@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/inventory-service/internal/dto"
@@ -311,13 +312,21 @@ func (s *InventoryGRPCServer) CommitStock(ctx context.Context, req *inventorypb.
 	}, nil
 }
 
+func uuidStr(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
+}
+
 func toProtoWarehouse(w *model.Warehouse) *inventorypb.Warehouse {
 	if w == nil {
 		return nil
 	}
 	return &inventorypb.Warehouse{
 		Id:                w.ID.String(),
-		DeliveryPartnerId: w.DeliveryPartnerID.String(),
+		DeliveryPartnerId: uuidStr(w.DeliveryPartnerID),
+		StoreId:           uuidStr(w.StoreID),
 		Name:              w.Name,
 		Code:              w.Code,
 		Street:            w.Street,
@@ -338,6 +347,7 @@ func (s *InventoryGRPCServer) CreateWarehouse(ctx context.Context, req *inventor
 	isActive := req.GetIsActive()
 	wh, err := s.service.CreateWarehouse(ctx, req.GetDeliveryPartnerId(), &dto.CreateWarehouseRequest{
 		DeliveryPartnerID: req.GetDeliveryPartnerId(),
+		StoreID:           req.GetStoreId(),
 		Name:              req.GetName(),
 		Code:              req.GetCode(),
 		Street:            req.GetStreet(),
@@ -362,6 +372,7 @@ func (s *InventoryGRPCServer) UpdateWarehouse(ctx context.Context, req *inventor
 
 	updateReq := &dto.UpdateWarehouseRequest{
 		DeliveryPartnerID: req.GetDeliveryPartnerId(),
+		StoreID:           req.GetStoreId(),
 		ID:                req.GetId(),
 		Name:              req.Name,
 		Code:              req.Code,
@@ -387,7 +398,13 @@ func (s *InventoryGRPCServer) DeleteWarehouse(ctx context.Context, req *inventor
 		return nil, appErrors.BadRequest("request cannot be nil").ToGRPC()
 	}
 
-	if err := s.service.DeleteWarehouse(ctx, req.GetDeliveryPartnerId(), req.GetId()); err != nil {
+	var err error
+	if req.GetStoreId() != "" {
+		err = s.service.DeleteStoreWarehouse(ctx, req.GetStoreId(), req.GetId())
+	} else {
+		err = s.service.DeleteWarehouse(ctx, req.GetDeliveryPartnerId(), req.GetId())
+	}
+	if err != nil {
 		return nil, appErrors.MapAppErrorToGRPC(err)
 	}
 
@@ -402,7 +419,13 @@ func (s *InventoryGRPCServer) GetWarehouse(ctx context.Context, req *inventorypb
 		return nil, appErrors.BadRequest("request cannot be nil").ToGRPC()
 	}
 
-	wh, err := s.service.GetWarehouseByID(ctx, req.GetDeliveryPartnerId(), req.GetId())
+	var wh *model.Warehouse
+	var err error
+	if req.GetStoreId() != "" {
+		wh, err = s.service.GetStoreWarehouseByID(ctx, req.GetStoreId(), req.GetId())
+	} else {
+		wh, err = s.service.GetWarehouseByID(ctx, req.GetDeliveryPartnerId(), req.GetId())
+	}
 	if err != nil {
 		return nil, appErrors.MapAppErrorToGRPC(err)
 	}
@@ -414,15 +437,20 @@ func (s *InventoryGRPCServer) GetWarehouse(ctx context.Context, req *inventorypb
 
 func (s *InventoryGRPCServer) ListWarehouses(ctx context.Context, req *inventorypb.ListWarehousesRequest) (*inventorypb.ListWarehousesResponse, error) {
 	partnerID := ""
+	storeID := ""
 	if req != nil {
 		partnerID = req.GetDeliveryPartnerId()
+		storeID = req.GetStoreId()
 	}
 
 	var warehouses []*model.Warehouse
 	var err error
-	if partnerID != "" {
+	switch {
+	case storeID != "":
+		warehouses, err = s.service.GetStoreWarehouses(ctx, storeID)
+	case partnerID != "":
 		warehouses, err = s.service.GetPartnerWarehouses(ctx, partnerID)
-	} else {
+	default:
 		warehouses, err = s.service.GetAvailableWarehouses(ctx)
 	}
 	if err != nil {
