@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/google/uuid"
 	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	merchantpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/merchant"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
@@ -38,6 +39,10 @@ type ProductService interface {
 	UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error)
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
+	ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error)
+	RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error)
+	DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error)
+	ClearRecentSearches(ctx context.Context, userID, sessionID string) error
 }
 
 type productService struct {
@@ -471,4 +476,83 @@ func (s *productService) DeleteProductVariant(ctx context.Context, productID, va
 	}
 
 	return s.repo.DeleteProductVariant(ctx, productID, variantID)
+}
+
+func (s *productService) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
+	uid := strings.TrimSpace(userID)
+	sid := strings.TrimSpace(sessionID)
+
+	if uid != "" {
+		if _, err := uuid.Parse(uid); err != nil {
+			return nil, appErrors.BadRequest("invalid user_id format")
+		}
+		sid = ""
+	} else if sid == "" {
+		return nil, appErrors.Unauthorized("user authentication or session_id is required")
+	}
+
+	if limit <= 0 {
+		limit = 10
+	} else if limit > 15 {
+		limit = 15
+	}
+	return s.repo.ListRecentSearches(ctx, uid, sid, limit)
+}
+
+func (s *productService) RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error) {
+	uid := strings.TrimSpace(userID)
+	sid := strings.TrimSpace(sessionID)
+
+	if uid != "" {
+		if _, err := uuid.Parse(uid); err != nil {
+			return nil, appErrors.BadRequest("invalid user_id format")
+		}
+		sid = ""
+	} else if sid == "" {
+		return nil, appErrors.Unauthorized("user authentication or session_id is required")
+	}
+
+	normalized := strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(query))), " ")
+	if normalized == "" {
+		return nil, appErrors.BadRequest("search_query cannot be empty")
+	}
+
+	return s.repo.RecordRecentSearch(ctx, uid, sid, normalized)
+}
+
+func (s *productService) DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error) {
+	uid := strings.TrimSpace(userID)
+	sid := strings.TrimSpace(sessionID)
+
+	if uid != "" {
+		if _, err := uuid.Parse(uid); err != nil {
+			return false, appErrors.BadRequest("invalid user_id format")
+		}
+		sid = ""
+	} else if sid == "" {
+		return false, appErrors.Unauthorized("user authentication or session_id is required")
+	}
+
+	cleanID := strings.TrimSpace(id)
+	if _, err := uuid.Parse(cleanID); err != nil {
+		return false, appErrors.BadRequest("invalid recent search id format")
+	}
+
+	return s.repo.DeleteRecentSearch(ctx, cleanID, uid, sid)
+}
+
+func (s *productService) ClearRecentSearches(ctx context.Context, userID, sessionID string) error {
+	uid := strings.TrimSpace(userID)
+	sid := strings.TrimSpace(sessionID)
+
+	if uid != "" {
+		if _, err := uuid.Parse(uid); err != nil {
+			return appErrors.BadRequest("invalid user_id format")
+		}
+		sid = ""
+	} else if sid == "" {
+		return appErrors.Unauthorized("user authentication or session_id is required")
+	}
+
+	return s.repo.ClearRecentSearches(ctx, uid, sid)
 }
