@@ -24,6 +24,7 @@ type ProductRepository interface {
 	GetProductByID(ctx context.Context, id string) (*model.Product, error)
 	GetProductBySKU(ctx context.Context, storeID, sku string) (*model.Product, error)
 	ListProducts(ctx context.Context, filter dto.ListProductsRequest) ([]*model.Product, int32, error)
+	SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error)
 	UpdateProduct(ctx context.Context, p *model.Product) error
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
@@ -80,9 +81,9 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 
 	query := `
 		INSERT INTO products (
-			store_id, category_id, sku, name, description, price, mrp, tax, currency, status, image_url, avg_rating, weight, is_exchange_eligible, max_exchange_discount
+			store_id, category_id, sku, name, description, price, mrp, tax, currency, status, image_url, avg_rating, weight, is_exchange_eligible, max_exchange_discount, brand
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 		) RETURNING id, created_at, updated_at
 	`
 
@@ -94,7 +95,7 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 	err = tx.QueryRow(ctx, query,
 		p.StoreID, p.CategoryID, p.SKU, p.Name, p.Description,
 		p.Price, p.MRP, p.Tax, currency, p.Status, p.ImageURL, p.AvgRating, p.Weight,
-		p.IsExchangeEligible, p.MaxExchangeDiscount,
+		p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 
 	if err != nil {
@@ -186,7 +187,7 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 
 func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*model.Product, error) {
 	query := `
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
 		FROM products
 		WHERE id = $1 AND deleted_at IS NULL
 	`
@@ -194,7 +195,7 @@ func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*m
 	var p model.Product
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
 		&p.IsExchangeEligible, &p.MaxExchangeDiscount,
 	)
 	if err != nil {
@@ -245,7 +246,7 @@ func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*m
 
 func (r *pgProductRepository) GetProductBySKU(ctx context.Context, storeID, sku string) (*model.Product, error) {
 	query := `
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, created_at, updated_at, deleted_at
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at
 		FROM products
 		WHERE store_id = $1 AND sku = $2 AND deleted_at IS NULL
 	`
@@ -253,7 +254,7 @@ func (r *pgProductRepository) GetProductBySKU(ctx context.Context, storeID, sku 
 	var p model.Product
 	err := r.pool.QueryRow(ctx, query, storeID, sku).Scan(
 		&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -307,7 +308,7 @@ func (r *pgProductRepository) ListProducts(ctx context.Context, filter dto.ListP
 	}
 
 	listQuery := fmt.Sprintf(`
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
 		FROM products
 		WHERE %s
 		ORDER BY created_at DESC
@@ -327,7 +328,7 @@ func (r *pgProductRepository) ListProducts(ctx context.Context, filter dto.ListP
 		var p model.Product
 		err := rows.Scan(
 			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
 			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
 		)
 		if err != nil {
@@ -375,6 +376,166 @@ func (r *pgProductRepository) ListProducts(ctx context.Context, filter dto.ListP
 	return products, total, nil
 }
 
+func (r *pgProductRepository) SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error) {
+	whereClauses := []string{
+		"deleted_at IS NULL",
+		"status NOT IN ('UNPUBLISHED', 'SUSPENDED', 'DELETED', 'DRAFT', 'PENDING_REVIEW')",
+	}
+	args := []interface{}{}
+	argPos := 1
+
+	if req.StoreID != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("store_id = $%d", argPos))
+		args = append(args, req.StoreID)
+		argPos++
+	}
+
+	if req.CategoryID != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf("category_id = $%d", argPos))
+		args = append(args, req.CategoryID)
+		argPos++
+	}
+
+	trimmedQuery := strings.TrimSpace(req.Query)
+	queryArgPos := argPos
+	args = append(args, trimmedQuery)
+	argPos++
+
+	searchConds := []string{
+		fmt.Sprintf("to_tsvector('english', coalesce(name, '') || ' ' || coalesce(brand, '') || ' ' || coalesce(description, '')) @@ plainto_tsquery('english', $%d)", queryArgPos),
+		fmt.Sprintf("name ILIKE '%%' || $%d || '%%'", queryArgPos),
+		fmt.Sprintf("brand ILIKE '%%' || $%d || '%%'", queryArgPos),
+		fmt.Sprintf("description ILIKE '%%' || $%d || '%%'", queryArgPos),
+		fmt.Sprintf("EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND (pv.name ILIKE '%%' || $%d || '%%' OR pv.sku ILIKE '%%' || $%d || '%%'))", queryArgPos, queryArgPos),
+	}
+
+	catArgPos := 0
+	if len(matchingCategoryIDs) > 0 {
+		catArgPos = argPos
+		args = append(args, matchingCategoryIDs)
+		argPos++
+		searchConds = append(searchConds, fmt.Sprintf("category_id = ANY($%d)", catArgPos))
+	}
+
+	whereClauses = append(whereClauses, "("+strings.Join(searchConds, " OR ")+")")
+	whereStmt := strings.Join(whereClauses, " AND ")
+
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM products WHERE %s", whereStmt)
+	var total int32
+	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, appErrors.Internal(err, "failed to count search products")
+	}
+
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	categoryBonusClause := "0.0"
+	if catArgPos > 0 {
+		categoryBonusClause = fmt.Sprintf("CASE WHEN category_id = ANY($%d) THEN 15.0 ELSE 0.0 END", catArgPos)
+	}
+
+	searchQuery := fmt.Sprintf(`
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		FROM products
+		WHERE %s
+		ORDER BY (
+			CASE 
+				WHEN LOWER(name) = LOWER($%d) THEN 100.0
+				WHEN LOWER(name) LIKE LOWER($%d) || '%%' THEN 60.0
+				WHEN LOWER(name) LIKE '%%' || LOWER($%d) || '%%' THEN 30.0
+				ELSE 0.0
+			END
+			+
+			CASE
+				WHEN LOWER(brand) = LOWER($%d) THEN 50.0
+				WHEN LOWER(brand) LIKE '%%' || LOWER($%d) || '%%' THEN 25.0
+				ELSE 0.0
+			END
+			+
+			ts_rank(
+				setweight(to_tsvector('english', coalesce(name, '')), 'A') ||
+				setweight(to_tsvector('english', coalesce(brand, '')), 'B') ||
+				setweight(to_tsvector('english', coalesce(description, '')), 'C'),
+				plainto_tsquery('english', $%d)
+			) * 20.0
+			+
+			%s
+			+
+			coalesce(avg_rating, 0.0) * 0.1
+		) DESC, created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, whereStmt, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, categoryBonusClause, argPos, argPos+1)
+
+	args = append(args, limit, offset)
+
+	rows, err := r.pool.Query(ctx, searchQuery, args...)
+	if err != nil {
+		return nil, 0, appErrors.Internal(err, "failed to search products")
+	}
+	defer rows.Close()
+
+	products := []*model.Product{}
+	for rows.Next() {
+		var p model.Product
+		err := rows.Scan(
+			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
+			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
+		)
+		if rows.Err() != nil {
+			return nil, 0, appErrors.Internal(rows.Err(), "failed to scan search product row")
+		} else if err != nil {
+			return nil, 0, appErrors.Internal(err, "failed to scan search product row")
+		}
+		products = append(products, &p)
+	}
+
+	for _, p := range products {
+		imgRows, err := r.pool.Query(ctx, `
+			SELECT id, product_id, url, COALESCE(alt_text, ''), is_primary, display_order, created_at
+			FROM product_images
+			WHERE product_id = $1
+			ORDER BY display_order ASC
+		`, p.ID)
+		if err == nil {
+			for imgRows.Next() {
+				var img model.ProductImage
+				if err := imgRows.Scan(&img.ID, &img.ProductID, &img.URL, &img.AltText, &img.IsPrimary, &img.DisplayOrder, &img.CreatedAt); err == nil {
+					p.Images = append(p.Images, img)
+				}
+			}
+			imgRows.Close()
+		}
+
+		vRows, err := r.pool.Query(ctx, `
+			SELECT id, product_id, sku, name, price, mrp, stock, attributes, status, created_at, updated_at, deleted_at
+			FROM product_variants
+			WHERE product_id = $1 AND deleted_at IS NULL
+			ORDER BY created_at ASC
+		`, p.ID)
+		if err == nil {
+			for vRows.Next() {
+				var v model.ProductVariant
+				var attrBytes []byte
+				if err := vRows.Scan(&v.ID, &v.ProductID, &v.SKU, &v.Name, &v.Price, &v.MRP, &v.Stock, &attrBytes, &v.Status, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err == nil {
+					v.AttributesJSON = string(attrBytes)
+					p.Variants = append(p.Variants, v)
+				}
+			}
+			vRows.Close()
+		}
+	}
+
+	return products, total, nil
+}
+
 func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Product) error {
 	tx, err := r.startTx(ctx)
 	if err != nil {
@@ -399,13 +560,13 @@ func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Produc
 
 	query := `
 		UPDATE products
-		SET category_id = $1, name = $2, description = $3, price = $4, mrp = $5, tax = $6, status = $7, image_url = $8, weight = $9, is_exchange_eligible = $10, max_exchange_discount = $11, updated_at = NOW()
-		WHERE id = $12 AND deleted_at IS NULL
+		SET category_id = $1, name = $2, description = $3, price = $4, mrp = $5, tax = $6, status = $7, image_url = $8, weight = $9, is_exchange_eligible = $10, max_exchange_discount = $11, brand = $12, updated_at = NOW()
+		WHERE id = $13 AND deleted_at IS NULL
 		RETURNING updated_at
 	`
 
 	err = tx.QueryRow(ctx, query,
-		p.CategoryID, p.Name, p.Description, p.Price, p.MRP, p.Tax, p.Status, p.ImageURL, p.Weight, p.IsExchangeEligible, p.MaxExchangeDiscount, p.ID,
+		p.CategoryID, p.Name, p.Description, p.Price, p.MRP, p.Tax, p.Status, p.ImageURL, p.Weight, p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand, p.ID,
 	).Scan(&p.UpdatedAt)
 
 	if err != nil {

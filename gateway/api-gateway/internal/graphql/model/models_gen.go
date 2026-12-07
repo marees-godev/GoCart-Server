@@ -210,6 +210,7 @@ type CreateProductInput struct {
 	Mrp                 float64                      `json:"mrp"`
 	Tax                 *float64                     `json:"tax,omitempty"`
 	Weight              float64                      `json:"weight"`
+	Brand               *string                      `json:"brand,omitempty"`
 	Status              *ProductStatus               `json:"status,omitempty"`
 	ImageURL            *string                      `json:"imageUrl,omitempty"`
 	IsExchangeEligible  *bool                        `json:"isExchangeEligible,omitempty"`
@@ -793,6 +794,7 @@ type Product struct {
 	Images              []string          `json:"images,omitempty"`
 	Variants            []*ProductVariant `json:"variants,omitempty"`
 	AvgRating           float64           `json:"avgRating"`
+	Brand               *string           `json:"brand,omitempty"`
 	CreatedAt           *string           `json:"createdAt,omitempty"`
 	UpdatedAt           *string           `json:"updatedAt,omitempty"`
 	DeletedAt           *string           `json:"deletedAt,omitempty"`
@@ -1197,6 +1199,7 @@ type UpdateProductInput struct {
 	Mrp                 *float64                     `json:"mrp,omitempty"`
 	Tax                 *float64                     `json:"tax,omitempty"`
 	Weight              *float64                     `json:"weight,omitempty"`
+	Brand               *string                      `json:"brand,omitempty"`
 	Status              *ProductStatus               `json:"status,omitempty"`
 	ImageURL            *string                      `json:"imageUrl,omitempty"`
 	IsExchangeEligible  *bool                        `json:"isExchangeEligible,omitempty"`

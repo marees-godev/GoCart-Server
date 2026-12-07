@@ -41,6 +41,8 @@ type mockProductClient struct {
 	reportErr            error
 	listRepResp          *productpb.ListProductReportsResponse
 	listRepErr           error
+	searchResp           *productpb.SearchProductsResponse
+	searchErr            error
 }
 
 func (m *mockProductClient) CreateProduct(ctx context.Context, in *productpb.CreateProductRequest, opts ...grpcPkg.CallOption) (*productpb.CreateProductResponse, error) {
@@ -62,6 +64,13 @@ func (m *mockProductClient) ListProducts(ctx context.Context, in *productpb.List
 		return nil, m.listErr
 	}
 	return m.listResp, nil
+}
+
+func (m *mockProductClient) SearchProducts(ctx context.Context, in *productpb.SearchProductsRequest, opts ...grpcPkg.CallOption) (*productpb.SearchProductsResponse, error) {
+	if m.searchErr != nil {
+		return nil, m.searchErr
+	}
+	return m.searchResp, nil
 }
 
 func (m *mockProductClient) UpdateProduct(ctx context.Context, in *productpb.UpdateProductRequest, opts ...grpcPkg.CallOption) (*productpb.UpdateProductResponse, error) {
@@ -212,7 +221,7 @@ func TestProductResolvers_ListProducts_Success(t *testing.T) {
 
 	limit := 10
 	offset := 0
-	res, err := r.Products(context.Background(), &limit, &offset, nil, nil, nil)
+	res, err := r.Products(context.Background(), &limit, &offset, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -564,5 +573,110 @@ func TestProductResolvers_ProductReports_OmittedProductID(t *testing.T) {
 	}
 	if res.Total != 1 || len(res.Reports) != 1 {
 		t.Errorf("unexpected reports count: %d", res.Total)
+	}
+}
+
+func TestProductResolvers_SearchProducts_Success(t *testing.T) {
+	mockClient := &mockProductClient{
+		searchResp: &productpb.SearchProductsResponse{
+			Products: []*productpb.Product{
+				{
+					Id:          "prod-search-1",
+					Name:        "Wireless Noise Cancelling Headphones",
+					Brand:       "Sony",
+					Description: "Premium wireless headphones",
+					Price:       299.99,
+					Status:      "PUBLISHED",
+				},
+				{
+					Id:          "prod-search-2",
+					Name:        "Wireless Earbuds",
+					Brand:       "Apple",
+					Description: "Compact wireless audio",
+					Price:       199.99,
+					Status:      "PUBLISHED",
+				},
+			},
+			Total: 2,
+		},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	limit := 10
+	offset := 0
+	catID := "cat-audio"
+	res, err := r.SearchProducts(context.Background(), "wireless", &limit, &offset, &catID, nil)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Total != 2 || len(res.Products) != 2 {
+		t.Fatalf("expected 2 products, got total %d, len %d", res.Total, len(res.Products))
+	}
+	if res.Products[0].Name != "Wireless Noise Cancelling Headphones" {
+		t.Errorf("expected first product to be Wireless Noise Cancelling Headphones, got %s", res.Products[0].Name)
+	}
+	if res.Products[0].Brand == nil || *res.Products[0].Brand != "Sony" {
+		t.Errorf("expected brand Sony, got %v", res.Products[0].Brand)
+	}
+}
+
+func TestProductResolvers_SearchProducts_EmptyQueryValidation(t *testing.T) {
+	mockClient := &mockProductClient{}
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	_, err := r.SearchProducts(context.Background(), "   ", nil, nil, nil, nil)
+	if err == nil {
+		t.Fatalf("expected error for empty search query, got nil")
+	}
+}
+
+func TestProductResolvers_SearchProducts_ExceedsMaxLength(t *testing.T) {
+	mockClient := &mockProductClient{}
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	longQuery := ""
+	for i := 0; i < 300; i++ {
+		longQuery += "a"
+	}
+
+	_, err := r.SearchProducts(context.Background(), longQuery, nil, nil, nil, nil)
+	if err == nil {
+		t.Fatalf("expected error for overly long query, got nil")
+	}
+}
+
+func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
+	mockClient := &mockProductClient{
+		searchResp: &productpb.SearchProductsResponse{
+			Products: []*productpb.Product{
+				{
+					Id:     "prod-search-3",
+					Name:   "Running Shoes",
+					Brand:  "Nike",
+					Price:  120.00,
+					Status: "PUBLISHED",
+				},
+			},
+			Total: 1,
+		},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	searchQuery := "shoes"
+	res, err := r.Products(context.Background(), nil, nil, nil, nil, nil, &searchQuery)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Total != 1 || len(res.Products) != 1 {
+		t.Fatalf("expected 1 product via search parameter, got total %d", res.Total)
+	}
+	if res.Products[0].Name != "Running Shoes" {
+		t.Errorf("expected Running Shoes, got %s", res.Products[0].Name)
 	}
 }

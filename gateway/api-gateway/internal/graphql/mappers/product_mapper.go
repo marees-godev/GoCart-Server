@@ -97,6 +97,11 @@ func MapProduct(p *productpb.Product) *model.Product {
 	isExchangeEligible := p.IsExchangeEligible
 	maxExchangeDiscount := p.MaxExchangeDiscount
 
+	var brand *string
+	if p.Brand != "" {
+		brand = &p.Brand
+	}
+
 	return &model.Product{
 		ID:                  p.Id,
 		StoreID:             p.StoreId,
@@ -108,6 +113,7 @@ func MapProduct(p *productpb.Product) *model.Product {
 		Mrp:                 p.Mrp,
 		Tax:                 p.Tax,
 		Weight:              p.Weight,
+		Brand:               brand,
 		Status:              model.ProductStatus(p.Status),
 		ImageURL:            imgURL,
 		Images:              p.Images,

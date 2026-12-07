@@ -17,6 +17,7 @@ service ProductService {
   rpc ClearRecentSearches (ClearRecentSearchesRequest) returns (ClearRecentSearchesResponse);
   rpc ReportProduct (ReportProductRequest) returns (ReportProductResponse);
   rpc ListProductReports (ListProductReportsRequest) returns (ListProductReportsResponse);
+  rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
 }
 
 message ProductVariant {
@@ -66,6 +67,7 @@ message Product {
   bool is_exchange_eligible = 20;
   double max_exchange_discount = 21;
   double weight = 22;
+  string brand = 23;
 }
 
 message GetProductRequest {
@@ -115,6 +117,7 @@ message CreateProductRequest {
   bool is_exchange_eligible = 14;
   double max_exchange_discount = 15;
   optional double weight = 16;
+  optional string brand = 17;
 }
 
 message CreateProductResponse {
@@ -148,6 +151,7 @@ message UpdateProductRequest {
   optional bool is_exchange_eligible = 13;
   optional double max_exchange_discount = 14;
   optional double weight = 15;
+  optional string brand = 16;
 }
 
 message UpdateProductResponse {
@@ -251,5 +255,18 @@ message ListProductReportsRequest {
 
 message ListProductReportsResponse {
   repeated ProductReport reports = 1;
+  int32 total = 2;
+}
+
+message SearchProductsRequest {
+  string query = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+  optional string category_id = 4;
+  optional string store_id = 5;
+}
+
+message SearchProductsResponse {
+  repeated Product products = 1;
   int32 total = 2;
 }

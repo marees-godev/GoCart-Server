@@ -31,6 +31,7 @@ const (
 	ProductService_ClearRecentSearches_FullMethodName  = "/gocart.product.v1.ProductService/ClearRecentSearches"
 	ProductService_ReportProduct_FullMethodName        = "/gocart.product.v1.ProductService/ReportProduct"
 	ProductService_ListProductReports_FullMethodName   = "/gocart.product.v1.ProductService/ListProductReports"
+	ProductService_SearchProducts_FullMethodName       = "/gocart.product.v1.ProductService/SearchProducts"
 )
 
 // ProductServiceClient is the client API for ProductService service.
@@ -49,6 +50,7 @@ type ProductServiceClient interface {
 	ClearRecentSearches(ctx context.Context, in *ClearRecentSearchesRequest, opts ...grpc.CallOption) (*ClearRecentSearchesResponse, error)
 	ReportProduct(ctx context.Context, in *ReportProductRequest, opts ...grpc.CallOption) (*ReportProductResponse, error)
 	ListProductReports(ctx context.Context, in *ListProductReportsRequest, opts ...grpc.CallOption) (*ListProductReportsResponse, error)
+	SearchProducts(ctx context.Context, in *SearchProductsRequest, opts ...grpc.CallOption) (*SearchProductsResponse, error)
 }
 
 type productServiceClient struct {
@@ -179,6 +181,16 @@ func (c *productServiceClient) ListProductReports(ctx context.Context, in *ListP
 	return out, nil
 }
 
+func (c *productServiceClient) SearchProducts(ctx context.Context, in *SearchProductsRequest, opts ...grpc.CallOption) (*SearchProductsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchProductsResponse)
+	err := c.cc.Invoke(ctx, ProductService_SearchProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProductServiceServer is the server API for ProductService service.
 // All implementations must embed UnimplementedProductServiceServer
 // for forward compatibility.
@@ -195,6 +207,7 @@ type ProductServiceServer interface {
 	ClearRecentSearches(context.Context, *ClearRecentSearchesRequest) (*ClearRecentSearchesResponse, error)
 	ReportProduct(context.Context, *ReportProductRequest) (*ReportProductResponse, error)
 	ListProductReports(context.Context, *ListProductReportsRequest) (*ListProductReportsResponse, error)
+	SearchProducts(context.Context, *SearchProductsRequest) (*SearchProductsResponse, error)
 	mustEmbedUnimplementedProductServiceServer()
 }
 
@@ -240,6 +253,9 @@ func (UnimplementedProductServiceServer) ReportProduct(context.Context, *ReportP
 }
 func (UnimplementedProductServiceServer) ListProductReports(context.Context, *ListProductReportsRequest) (*ListProductReportsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProductReports not implemented")
+}
+func (UnimplementedProductServiceServer) SearchProducts(context.Context, *SearchProductsRequest) (*SearchProductsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchProducts not implemented")
 }
 func (UnimplementedProductServiceServer) mustEmbedUnimplementedProductServiceServer() {}
 func (UnimplementedProductServiceServer) testEmbeddedByValue()                        {}
@@ -478,6 +494,24 @@ func _ProductService_ListProductReports_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProductService_SearchProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProductServiceServer).SearchProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProductService_SearchProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProductServiceServer).SearchProducts(ctx, req.(*SearchProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProductService_ServiceDesc is the grpc.ServiceDesc for ProductService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -532,6 +566,10 @@ var ProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListProductReports",
 			Handler:    _ProductService_ListProductReports_Handler,
+		},
+		{
+			MethodName: "SearchProducts",
+			Handler:    _ProductService_SearchProducts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
