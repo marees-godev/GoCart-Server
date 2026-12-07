@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
@@ -26,6 +27,10 @@ type ProductRepository interface {
 	UpdateProduct(ctx context.Context, p *model.Product) error
 	DeleteProduct(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
+	ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error)
+	RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error)
+	DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error)
+	ClearRecentSearches(ctx context.Context, userID, sessionID string) error
 }
 
 type pgProductRepository struct {
@@ -617,5 +622,107 @@ func (r *pgProductRepository) DeleteProductVariant(ctx context.Context, productI
 		return appErrors.Internal(err, "failed to commit transaction")
 	}
 
+	return nil
+}
+
+func (r *pgProductRepository) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
+	var rows pgx.Rows
+	var err error
+	if userID != "" {
+		rows, err = r.pool.Query(ctx, `
+			SELECT id, user_id::text, session_id, search_query, searched_at
+			FROM recent_searches
+			WHERE user_id = $1
+			ORDER BY searched_at DESC
+			LIMIT $2`,
+			userID, limit,
+		)
+	} else {
+		rows, err = r.pool.Query(ctx, `
+			SELECT id, user_id::text, session_id, search_query, searched_at
+			FROM recent_searches
+			WHERE session_id = $1 AND user_id IS NULL
+			ORDER BY searched_at DESC
+			LIMIT $2`,
+			sessionID, limit,
+		)
+	}
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to list recent searches")
+	}
+	defer rows.Close()
+
+	var results []*model.RecentSearch
+	for rows.Next() {
+		var item model.RecentSearch
+		if err := rows.Scan(&item.ID, &item.UserID, &item.SessionID, &item.SearchQuery, &item.SearchedAt); err != nil {
+			return nil, appErrors.Internal(err, "failed to scan recent search")
+		}
+		results = append(results, &item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, appErrors.Internal(err, "failed to iterate recent searches")
+	}
+	return results, nil
+}
+
+func (r *pgProductRepository) RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error) {
+	id := uuid.NewString()
+	var res model.RecentSearch
+
+	var row pgx.Row
+	if userID != "" {
+		row = r.pool.QueryRow(ctx, `
+			INSERT INTO recent_searches (id, user_id, search_query, searched_at)
+			VALUES ($1, $2, $3, NOW())
+			ON CONFLICT (user_id, search_query) WHERE user_id IS NOT NULL
+			DO UPDATE SET searched_at = NOW()
+			RETURNING id, user_id::text, session_id, search_query, searched_at`,
+			id, userID, query,
+		)
+	} else {
+		row = r.pool.QueryRow(ctx, `
+			INSERT INTO recent_searches (id, session_id, search_query, searched_at)
+			VALUES ($1, $2, $3, NOW())
+			ON CONFLICT (session_id, search_query) WHERE session_id IS NOT NULL AND user_id IS NULL
+			DO UPDATE SET searched_at = NOW()
+			RETURNING id, user_id::text, session_id, search_query, searched_at`,
+			id, sessionID, query,
+		)
+	}
+
+	if err := row.Scan(&res.ID, &res.UserID, &res.SessionID, &res.SearchQuery, &res.SearchedAt); err != nil {
+		return nil, appErrors.Internal(err, "failed to record recent search")
+	}
+	return &res, nil
+}
+
+func (r *pgProductRepository) DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error) {
+	var sqlStr, ownerArg string
+	if userID != "" {
+		sqlStr = `DELETE FROM recent_searches WHERE id = $1 AND user_id = $2`
+		ownerArg = userID
+	} else {
+		sqlStr = `DELETE FROM recent_searches WHERE id = $1 AND session_id = $2 AND user_id IS NULL`
+		ownerArg = sessionID
+	}
+
+	tag, err := r.pool.Exec(ctx, sqlStr, id, ownerArg)
+	if err != nil {
+		return false, appErrors.Internal(err, "failed to delete recent search")
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *pgProductRepository) ClearRecentSearches(ctx context.Context, userID, sessionID string) error {
+	var err error
+	if userID != "" {
+		_, err = r.pool.Exec(ctx, `DELETE FROM recent_searches WHERE user_id = $1`, userID)
+	} else {
+		_, err = r.pool.Exec(ctx, `DELETE FROM recent_searches WHERE session_id = $1 AND user_id IS NULL`, sessionID)
+	}
+	if err != nil {
+		return appErrors.Internal(err, "failed to clear recent searches")
+	}
 	return nil
 }

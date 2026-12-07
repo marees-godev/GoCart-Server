@@ -2,7 +2,10 @@ package handler_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
@@ -13,12 +16,15 @@ import (
 )
 
 type mockProductService struct {
-	products map[string]*model.Product
+	products       map[string]*model.Product
+	recentSearches []*model.RecentSearch
+	searchSeq      int
 }
 
 func newMockProductService() *mockProductService {
 	return &mockProductService{
-		products: make(map[string]*model.Product),
+		products:       make(map[string]*model.Product),
+		recentSearches: make([]*model.RecentSearch, 0),
 	}
 }
 
@@ -81,6 +87,78 @@ func (m *mockProductService) DeleteProductVariant(ctx context.Context, productID
 	return nil
 }
 
+func matchMockSearchOwner(rs *model.RecentSearch, userID, sessionID string) bool {
+	if userID != "" {
+		return rs.UserID != nil && *rs.UserID == userID
+	}
+	if sessionID != "" {
+		return rs.SessionID != nil && *rs.SessionID == sessionID
+	}
+	return false
+}
+
+func (m *mockProductService) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
+	if strings.TrimSpace(userID) == "" && strings.TrimSpace(sessionID) == "" {
+		return nil, appErrors.InvalidArgument("user_id or session_id is required")
+	}
+	var out []*model.RecentSearch
+	for _, rs := range m.recentSearches {
+		if matchMockSearchOwner(rs, userID, sessionID) {
+			out = append(out, rs)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *mockProductService) RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error) {
+	if strings.TrimSpace(userID) == "" && strings.TrimSpace(sessionID) == "" {
+		return nil, appErrors.InvalidArgument("user_id or session_id is required")
+	}
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return nil, appErrors.InvalidArgument("search_query is required")
+	}
+	m.searchSeq++
+	rs := &model.RecentSearch{
+		ID:          fmt.Sprintf("rs-%d", m.searchSeq),
+		SearchQuery: q,
+		SearchedAt:  time.Now(),
+	}
+	if userID != "" {
+		u := userID
+		rs.UserID = &u
+	} else {
+		s := sessionID
+		rs.SessionID = &s
+	}
+	m.recentSearches = append(m.recentSearches, rs)
+	return rs, nil
+}
+
+func (m *mockProductService) DeleteRecentSearch(ctx context.Context, id, userID, sessionID string) (bool, error) {
+	for i, rs := range m.recentSearches {
+		if rs.ID == id && matchMockSearchOwner(rs, userID, sessionID) {
+			m.recentSearches = append(m.recentSearches[:i], m.recentSearches[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockProductService) ClearRecentSearches(ctx context.Context, userID, sessionID string) error {
+	filtered := make([]*model.RecentSearch, 0, len(m.recentSearches))
+	for _, rs := range m.recentSearches {
+		if !matchMockSearchOwner(rs, userID, sessionID) {
+			filtered = append(filtered, rs)
+		}
+	}
+	m.recentSearches = filtered
+	return nil
+}
+
 func TestProductGRPCHandler(t *testing.T) {
 	svc := newMockProductService()
 	h := handler.NewProductGRPCHandler(svc)
@@ -135,6 +213,59 @@ func TestProductGRPCHandler(t *testing.T) {
 		}
 		if !resp.Success {
 			t.Errorf("expected success true")
+		}
+	})
+
+	t.Run("RecentSearches RPCs", func(t *testing.T) {
+		recResp, err := h.RecordRecentSearch(ctx, &productpb.RecordRecentSearchRequest{
+			UserId:      "user-1",
+			SearchQuery: "keyboard",
+		})
+		if err != nil {
+			t.Fatalf("RecordRecentSearch failed: %v", err)
+		}
+		if recResp.RecentSearch == nil || recResp.RecentSearch.SearchQuery != "keyboard" {
+			t.Fatalf("unexpected RecordRecentSearch response: %+v", recResp.RecentSearch)
+		}
+
+		listResp, err := h.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
+			UserId: "user-1",
+			Limit:  5,
+		})
+		if err != nil {
+			t.Fatalf("ListRecentSearches failed: %v", err)
+		}
+		if len(listResp.RecentSearches) != 1 || listResp.RecentSearches[0].Id != recResp.RecentSearch.Id {
+			t.Fatalf("unexpected ListRecentSearches response: %+v", listResp.RecentSearches)
+		}
+
+		delResp, err := h.DeleteRecentSearch(ctx, &productpb.DeleteRecentSearchRequest{
+			Id:     recResp.RecentSearch.Id,
+			UserId: "user-1",
+		})
+		if err != nil || !delResp.Success {
+			t.Fatalf("DeleteRecentSearch failed: resp=%+v err=%v", delResp, err)
+		}
+
+		if _, err := h.RecordRecentSearch(ctx, &productpb.RecordRecentSearchRequest{
+			SessionId:   "sess-1",
+			SearchQuery: "monitor",
+		}); err != nil {
+			t.Fatalf("RecordRecentSearch guest failed: %v", err)
+		}
+
+		clrResp, err := h.ClearRecentSearches(ctx, &productpb.ClearRecentSearchesRequest{
+			SessionId: "sess-1",
+		})
+		if err != nil || !clrResp.Success {
+			t.Fatalf("ClearRecentSearches failed: resp=%+v err=%v", clrResp, err)
+		}
+
+		afterClr, err := h.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
+			SessionId: "sess-1",
+		})
+		if err != nil || len(afterClr.RecentSearches) != 0 {
+			t.Fatalf("expected 0 guest searches after clear, got %+v (err=%v)", afterClr.RecentSearches, err)
 		}
 	})
 }

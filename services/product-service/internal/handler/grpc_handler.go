@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
@@ -250,5 +251,66 @@ func (h *ProductGRPCHandler) DeleteProductVariant(ctx context.Context, req *prod
 	return &productpb.DeleteProductVariantResponse{
 		Success: true,
 		Message: "Product variant deleted successfully",
+	}, nil
+}
+
+func (h *ProductGRPCHandler) ListRecentSearches(ctx context.Context, req *productpb.ListRecentSearchesRequest) (*productpb.ListRecentSearchesResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	items, err := h.productService.ListRecentSearches(ctx, req.GetUserId(), req.GetSessionId(), int(req.GetLimit()))
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+	pbItems := make([]*productpb.RecentSearch, 0, len(items))
+	for _, it := range items {
+		pbItems = append(pbItems, &productpb.RecentSearch{
+			Id:          it.ID,
+			SearchQuery: it.SearchQuery,
+			SearchedAt:  it.SearchedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return &productpb.ListRecentSearchesResponse{RecentSearches: pbItems}, nil
+}
+
+func (h *ProductGRPCHandler) RecordRecentSearch(ctx context.Context, req *productpb.RecordRecentSearchRequest) (*productpb.RecordRecentSearchResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	item, err := h.productService.RecordRecentSearch(ctx, req.GetUserId(), req.GetSessionId(), req.GetSearchQuery())
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+	return &productpb.RecordRecentSearchResponse{
+		RecentSearch: &productpb.RecentSearch{
+			Id:          item.ID,
+			SearchQuery: item.SearchQuery,
+			SearchedAt:  item.SearchedAt.UTC().Format(time.RFC3339),
+		},
+	}, nil
+}
+
+func (h *ProductGRPCHandler) DeleteRecentSearch(ctx context.Context, req *productpb.DeleteRecentSearchRequest) (*productpb.DeleteRecentSearchResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	result, err := h.productService.DeleteRecentSearch(ctx, req.GetId(), req.GetUserId(), req.GetSessionId())
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+	return &productpb.DeleteRecentSearchResponse{
+		Success: result,
+	}, nil
+}
+
+func (h *ProductGRPCHandler) ClearRecentSearches(ctx context.Context, req *productpb.ClearRecentSearchesRequest) (*productpb.ClearRecentSearchesResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	if err := h.productService.ClearRecentSearches(ctx, req.GetUserId(), req.GetSessionId()); err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+	return &productpb.ClearRecentSearchesResponse{
+		Success: true,
 	}, nil
 }

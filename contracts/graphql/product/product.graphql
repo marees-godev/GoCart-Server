@@ -121,9 +121,16 @@ input UpdateProductInput {
   variants: [UpdateProductVariantInput!]
 }
 
+type RecentSearch {
+  id: ID!
+  searchQuery: String!
+  searchedAt: String!
+}
+
 extend type Query {
   product(id: ID!): Product
   products(limit: Int, offset: Int, categoryId: String, storeId: String, status: ProductStatus): ProductList!
+  myRecentSearches(sessionId: String, limit: Int): [RecentSearch!]!
 }
 
 extend type Mutation {
@@ -131,4 +138,7 @@ extend type Mutation {
   updateProduct(id: ID!, input: UpdateProductInput!): Product @auth(requires: [ADMIN, MERCHANT])
   deleteProduct(id: ID!): DeleteProductResponse! @auth(requires: [ADMIN, MERCHANT])
   deleteProductVariant(productId: ID!, id: ID!): DeleteProductVariantResponse! @auth(requires: [ADMIN, MERCHANT])
+  recordRecentSearch(searchQuery: String!, sessionId: String): RecentSearch!
+  deleteRecentSearch(id: ID!, sessionId: String): Boolean!
+  clearMyRecentSearches(sessionId: String): Boolean!
 }
