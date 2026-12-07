@@ -24,6 +24,8 @@ func NormalizePaymentMethod(rawMethod string) string {
 		return "WALLET"
 	case "EMI":
 		return "EMI"
+	case "COD", "CASH_ON_DELIVERY", "CASH ON DELIVERY":
+		return "COD"
 	default:
 		if cleaned != "" {
 			return cleaned

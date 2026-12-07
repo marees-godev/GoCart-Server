@@ -118,8 +118,10 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 	// Retrieve order from order_service if orderClient is configured and address info is needed or for authoritative enrichment
 	if s.orderClient != nil {
 		if ord, oErr := s.orderClient.GetOrder(ctx, orderID); oErr == nil && ord != nil {
-			if !strings.EqualFold(strings.TrimSpace(ord.PaymentStatus), "PAID") {
-				s.logger.Warn("HandleOrderConfirmed rejected: order payment_status is not PAID", slog.String("order_id", orderID), slog.String("payment_status", ord.PaymentStatus))
+			isPaid := strings.EqualFold(strings.TrimSpace(ord.PaymentStatus), "PAID")
+			isCODPending := strings.EqualFold(strings.TrimSpace(ord.OrderType), "COD") && strings.EqualFold(strings.TrimSpace(ord.PaymentStatus), "PENDING")
+			if !isPaid && !isCODPending {
+				s.logger.Warn("HandleOrderConfirmed rejected: order payment_status is not PAID", slog.String("order_id", orderID), slog.String("payment_status", ord.PaymentStatus), slog.String("order_type", ord.OrderType))
 				return nil, appErrors.BadRequest("cannot create delivery: order payment_status must be PAID")
 			}
 			if shippingAddressID == "" && strings.TrimSpace(ord.ShippingAddressID) != "" {

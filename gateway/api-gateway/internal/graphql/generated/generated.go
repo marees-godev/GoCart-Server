@@ -628,6 +628,7 @@ type ComplexityRoot struct {
 		MerchantCanCancel func(childComplexity int) int
 		OrderNumber       func(childComplexity int) int
 		OrderStatus       func(childComplexity int) int
+		OrderType         func(childComplexity int) int
 		ParentOrderID     func(childComplexity int) int
 		PaymentStatus     func(childComplexity int) int
 		PlatformFee       func(childComplexity int) int
@@ -4696,6 +4697,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Order.OrderStatus(childComplexity), true
 
+	case "Order.orderType":
+		if e.complexity.Order.OrderType == nil {
+			break
+		}
+
+		return e.complexity.Order.OrderType(childComplexity), true
+
 	case "Order.parentOrderId":
 		if e.complexity.Order.ParentOrderID == nil {
 			break
@@ -8197,7 +8205,12 @@ extend type Mutation {
   subscribeNewsletter(email: String!): NewsletterSubscriptionResponse!
 }
 `, BuiltIn: false},
-	{Name: "../../../../../contracts/graphql/order/order.graphql", Input: `type OrderItem {
+	{Name: "../../../../../contracts/graphql/order/order.graphql", Input: `enum OrderType {
+  ONLINE
+  COD
+}
+
+type OrderItem {
   id: ID!
   productId: String!
   storeId: String
@@ -8217,6 +8230,7 @@ type Order {
   status: String!
   orderStatus: String
   paymentStatus: String
+  orderType: OrderType
   items: [OrderItem!]!
   subtotal: Float
   taxAmount: Float
@@ -8249,6 +8263,7 @@ input CreateOrderInput {
   contactNumber: String
   billingAddressId: String
   currency: String
+  orderType: OrderType
   idempotencyKey: String
   discountAmount: Float
   platformFee: Float
@@ -28821,6 +28836,8 @@ func (ec *executionContext) fieldContext_Mutation_createOrder(ctx context.Contex
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -28941,6 +28958,8 @@ func (ec *executionContext) fieldContext_Mutation_checkout(ctx context.Context, 
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -29061,6 +29080,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelOrder(ctx context.Contex
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -29185,6 +29206,8 @@ func (ec *executionContext) fieldContext_Mutation_confirmOrder(ctx context.Conte
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -29309,6 +29332,8 @@ func (ec *executionContext) fieldContext_Mutation_updateOrderStatus(ctx context.
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -35770,6 +35795,47 @@ func (ec *executionContext) fieldContext_Order_paymentStatus(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Order_orderType(ctx context.Context, field graphql.CollectedField, obj *model.Order) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Order_orderType(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.OrderType, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*model.OrderType)
+	fc.Result = res
+	return ec.marshalOOrderType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐOrderType(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Order_orderType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Order",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type OrderType does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Order_items(ctx context.Context, field graphql.CollectedField, obj *model.Order) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Order_items(ctx, field)
 	if err != nil {
@@ -36971,6 +37037,8 @@ func (ec *executionContext) fieldContext_OrderList_orders(_ context.Context, fie
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -44567,6 +44635,8 @@ func (ec *executionContext) fieldContext_Query_order(ctx context.Context, field 
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -44687,6 +44757,8 @@ func (ec *executionContext) fieldContext_Query_getOrder(ctx context.Context, fie
 				return ec.fieldContext_Order_orderStatus(ctx, field)
 			case "paymentStatus":
 				return ec.fieldContext_Order_paymentStatus(ctx, field)
+			case "orderType":
+				return ec.fieldContext_Order_orderType(ctx, field)
 			case "items":
 				return ec.fieldContext_Order_items(ctx, field)
 			case "subtotal":
@@ -56280,7 +56352,7 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
+	fieldsInOrder := [...]string{"userId", "cartId", "shippingAddress", "shippingAddressId", "contactNumber", "billingAddressId", "currency", "orderType", "idempotencyKey", "discountAmount", "platformFee", "shippingFee"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -56336,6 +56408,13 @@ func (ec *executionContext) unmarshalInputCreateOrderInput(ctx context.Context, 
 				return it, err
 			}
 			it.Currency = data
+		case "orderType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("orderType"))
+			data, err := ec.unmarshalOOrderType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐOrderType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OrderType = data
 		case "idempotencyKey":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("idempotencyKey"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -63038,6 +63117,8 @@ func (ec *executionContext) _Order(ctx context.Context, sel ast.SelectionSet, ob
 			out.Values[i] = ec._Order_orderStatus(ctx, field, obj)
 		case "paymentStatus":
 			out.Values[i] = ec._Order_paymentStatus(ctx, field, obj)
+		case "orderType":
+			out.Values[i] = ec._Order_orderType(ctx, field, obj)
 		case "items":
 			out.Values[i] = ec._Order_items(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -71191,6 +71272,22 @@ func (ec *executionContext) marshalOOrder2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoC
 		return graphql.Null
 	}
 	return ec._Order(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOOrderType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐOrderType(ctx context.Context, v interface{}) (*model.OrderType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.OrderType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOOrderType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐOrderType(ctx context.Context, sel ast.SelectionSet, v *model.OrderType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOPayment2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐPayment(ctx context.Context, sel ast.SelectionSet, v *model.Payment) graphql.Marshaler {

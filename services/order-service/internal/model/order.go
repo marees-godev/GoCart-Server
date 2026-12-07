@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 )
 
@@ -183,6 +184,26 @@ func (p PaymentStatus) IsValid() bool {
 	}
 }
 
+type OrderType string
+
+const (
+	OrderTypeOnline OrderType = "ONLINE"
+	OrderTypeCOD    OrderType = "COD"
+)
+
+func (t OrderType) IsValid() bool {
+	return t == OrderTypeOnline || t == OrderTypeCOD
+}
+
+func NormalizeOrderType(raw string) OrderType {
+	switch OrderType(strings.ToUpper(strings.TrimSpace(raw))) {
+	case OrderTypeCOD:
+		return OrderTypeCOD
+	default:
+		return OrderTypeOnline
+	}
+}
+
 type Order struct {
 	ID                string        `json:"id" db:"id"`
 	OrderNumber       string        `json:"order_number" db:"order_number"`
@@ -198,6 +219,7 @@ type Order struct {
 	Currency          string        `json:"currency" db:"currency"`
 	PaymentStatus     PaymentStatus `json:"payment_status" db:"payment_status"`
 	Status            OrderStatus   `json:"status" db:"status"`
+	OrderType         OrderType     `json:"order_type" db:"order_type"`
 	ShippingAddress   string        `json:"shipping_address,omitempty" db:"shipping_address"`
 	BillingAddress    string        `json:"billing_address,omitempty" db:"billing_address"`
 	ShippingAddressID *string       `json:"shipping_address_id,omitempty" db:"shipping_address_id"`

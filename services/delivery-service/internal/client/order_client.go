@@ -18,6 +18,7 @@ type OrderDetails struct {
 	UserID            string
 	Status            string
 	PaymentStatus     string
+	OrderType         string
 	OrderNumber       string
 	ShippingAddress   model.ShippingAddress
 	ShippingAddressID string
@@ -83,6 +84,7 @@ func (c *grpcOrderClient) GetOrder(ctx context.Context, orderID string) (*OrderD
 		UserID:            ord.UserId,
 		Status:            ord.Status,
 		PaymentStatus:     ord.PaymentStatus,
+		OrderType:         ord.OrderType,
 		OrderNumber:       ord.OrderNumber,
 		ShippingAddress:   addr,
 		ShippingAddressID: ord.ShippingAddressId,

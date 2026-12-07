@@ -738,6 +738,24 @@ func TestEnrichOrderPaymentStatus_ReconcilesWithPaymentService(t *testing.T) {
 	}
 }
 
+func TestEnrichOrderPaymentStatus_CODStaysPendingWhenConfirmed(t *testing.T) {
+	res := &Resolver{}
+	pStatus := "PENDING"
+	ot := model.OrderTypeCod
+	ord := &model.Order{
+		ID:            "ord-cod-1",
+		Status:        "CONFIRMED",
+		OrderType:     &ot,
+		PaymentStatus: &pStatus,
+	}
+
+	res.enrichOrderPaymentStatus(context.Background(), ord)
+
+	if ord.PaymentStatus == nil || *ord.PaymentStatus != "PENDING" {
+		t.Errorf("expected COD order paymentStatus to remain PENDING, got %v", ord.PaymentStatus)
+	}
+}
+
 func TestOrderResolvers_CreateOrder_MissingContactNumber_Fails(t *testing.T) {
 	userID := "user-123"
 	ctx := auth.WithUser(context.Background(), &auth.UserContext{
