@@ -21,6 +21,7 @@ import (
 type memoryWarehouseRepo struct {
 	mu         sync.RWMutex
 	warehouses map[uuid.UUID]*model.Warehouse
+	invRepo    *memoryInventoryRepo
 }
 
 func newMemoryWarehouseRepo() repository.WarehouseRepository {
@@ -29,13 +30,20 @@ func newMemoryWarehouseRepo() repository.WarehouseRepository {
 	}
 }
 
+func sameWarehouseOwner(a, b *model.Warehouse) bool {
+	if a.StoreID != uuid.Nil || b.StoreID != uuid.Nil {
+		return a.StoreID != uuid.Nil && a.StoreID == b.StoreID
+	}
+	return a.DeliveryPartnerID != uuid.Nil && a.DeliveryPartnerID == b.DeliveryPartnerID
+}
+
 func (r *memoryWarehouseRepo) CreateWarehouse(ctx context.Context, w *model.Warehouse) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for _, existing := range r.warehouses {
-		if existing.DeliveryPartnerID == w.DeliveryPartnerID && existing.Code == w.Code {
-			return appErrors.Conflict("warehouse code already exists for this delivery partner")
+		if sameWarehouseOwner(existing, w) && existing.Code == w.Code {
+			return appErrors.Conflict("warehouse code already exists for this owner")
 		}
 	}
 
@@ -106,8 +114,8 @@ func (r *memoryWarehouseRepo) UpdateWarehouse(ctx context.Context, w *model.Ware
 	}
 
 	for id, other := range r.warehouses {
-		if id != w.ID && other.DeliveryPartnerID == w.DeliveryPartnerID && other.Code == w.Code {
-			return nil, appErrors.Conflict("warehouse code already exists for this delivery partner")
+		if id != w.ID && sameWarehouseOwner(other, w) && other.Code == w.Code {
+			return nil, appErrors.Conflict("warehouse code already exists for this owner")
 		}
 	}
 
@@ -152,6 +160,21 @@ func (r *memoryWarehouseRepo) GetWarehousesByStoreID(ctx context.Context, storeI
 		}
 	}
 	return list, nil
+}
+
+func (r *memoryWarehouseRepo) HasActiveInventory(ctx context.Context, warehouseID uuid.UUID) (bool, error) {
+	if r.invRepo == nil {
+		return false, nil
+	}
+	r.invRepo.mu.RLock()
+	defer r.invRepo.mu.RUnlock()
+	whStr := warehouseID.String()
+	for _, inv := range r.invRepo.inventories {
+		if inv.WarehouseID != nil && *inv.WarehouseID == whStr && (inv.AvailableQuantity > 0 || inv.ReservedQuantity > 0) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (r *memoryWarehouseRepo) DeleteStoreWarehouse(ctx context.Context, storeID, id uuid.UUID) error {
@@ -284,7 +307,18 @@ func TestInventoryGRPCServer_CreateInventory_WithWarehouseID(t *testing.T) {
 	svc := service.NewInventoryService(invRepo, nil, whRepo)
 	server := inventoryGRPC.NewInventoryGRPCServer(svc)
 
-	whID := uuid.NewString()
+	whResp, err := server.CreateWarehouse(ctx, &inventorypb.CreateWarehouseRequest{
+		DeliveryPartnerId: uuid.NewString(),
+		Name:              "Partner Hub",
+		Code:              "WH-PARTNER-1",
+		City:              "Austin",
+		State:             "TX",
+		IsActive:          true,
+	})
+	if err != nil {
+		t.Fatalf("CreateWarehouse failed: %v", err)
+	}
+	whID := whResp.Warehouse.Id
 	prodID := uuid.NewString()
 
 	resp, err := server.CreateInventory(ctx, &inventorypb.CreateInventoryRequest{
@@ -409,5 +443,109 @@ func TestInventoryGRPCServer_MerchantStoreWarehouseCRUD(t *testing.T) {
 	})
 	if err != nil || !delResp.Success {
 		t.Fatalf("DeleteWarehouse for store failed: %v", err)
+	}
+}
+
+func TestInventoryGRPCServer_MerchantWarehouseIsolationAndInventoryConstraints(t *testing.T) {
+	mockCli := newMockProductClient()
+	invRepo := newMemoryInventoryRepo().(*memoryInventoryRepo)
+	whRepo := &memoryWarehouseRepo{
+		warehouses: make(map[uuid.UUID]*model.Warehouse),
+		invRepo:    invRepo,
+	}
+	svc := service.NewInventoryService(invRepo, mockCli, whRepo)
+	server := inventoryGRPC.NewInventoryGRPCServer(svc)
+
+	storeA := uuid.NewString()
+	storeB := uuid.NewString()
+	merchantA := uuid.NewString()
+	merchantB := uuid.NewString()
+	mockCli.merchantOwnership[storeA] = merchantA
+	mockCli.merchantOwnership[storeB] = merchantB
+
+	ctxA := auth.WithUser(context.Background(), &auth.UserContext{UserID: merchantA, Role: auth.RoleMerchant})
+	ctxB := auth.WithUser(context.Background(), &auth.UserContext{UserID: merchantB, Role: auth.RoleMerchant})
+
+	// Create warehouse in storeA and same code in storeB (should both succeed)
+	whA, err := server.CreateWarehouse(ctxA, &inventorypb.CreateWarehouseRequest{
+		StoreId: storeA, Name: "Store A Hub", Code: "SHARED-01", City: "Austin", State: "TX", IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateWarehouse storeA failed: %v", err)
+	}
+	whB, err := server.CreateWarehouse(ctxB, &inventorypb.CreateWarehouseRequest{
+		StoreId: storeB, Name: "Store B Hub", Code: "SHARED-01", City: "Dallas", State: "TX", IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateWarehouse storeB with same code failed: %v", err)
+	}
+
+	// Merchant B cannot get, update, or delete Merchant A's warehouse even without StoreId
+	if _, err := server.GetWarehouse(ctxB, &inventorypb.GetWarehouseRequest{Id: whA.Warehouse.Id}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for cross-merchant GetWarehouse, got %v", err)
+	}
+	updName := "Hijacked"
+	if _, err := server.UpdateWarehouse(ctxB, &inventorypb.UpdateWarehouseRequest{Id: whA.Warehouse.Id, Name: &updName}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for cross-merchant UpdateWarehouse, got %v", err)
+	}
+	if _, err := server.DeleteWarehouse(ctxB, &inventorypb.DeleteWarehouseRequest{Id: whA.Warehouse.Id}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for cross-merchant DeleteWarehouse, got %v", err)
+	}
+
+	// Merchant A creates product and inventory referencing their warehouse
+	prodA := uuid.NewString()
+	mockCli.AddProduct(prodA, storeA, "SKU-A", merchantA)
+	invResp, err := server.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId:      merchantA,
+		ProductId:       prodA,
+		WarehouseId:     whA.Warehouse.Id,
+		InitialQuantity: 10,
+		Sku:             "SKU-A",
+	})
+	if err != nil {
+		t.Fatalf("CreateInventory in own merchant warehouse failed: %v", err)
+	}
+	if invResp.Inventory.WarehouseId != whA.Warehouse.Id {
+		t.Fatalf("expected warehouseId %s, got %s", whA.Warehouse.Id, invResp.Inventory.WarehouseId)
+	}
+
+	// Merchant A cannot create inventory referencing Merchant B's warehouse
+	prodA2 := uuid.NewString()
+	mockCli.AddProduct(prodA2, storeA, "SKU-A2", merchantA)
+	if _, err := server.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId:      merchantA,
+		ProductId:       prodA2,
+		WarehouseId:     whB.Warehouse.Id,
+		InitialQuantity: 5,
+		Sku:             "SKU-A2",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for inventory in another merchant's warehouse, got %v", err)
+	}
+
+	// Creating inventory referencing a non-existent warehouse fails with NotFound
+	if _, err := server.CreateInventory(ctxA, &inventorypb.CreateInventoryRequest{
+		MerchantId:      merchantA,
+		ProductId:       prodA2,
+		WarehouseId:     uuid.NewString(),
+		InitialQuantity: 5,
+		Sku:             "SKU-A3",
+	}); status.Code(err) != codes.NotFound {
+		t.Fatalf("expected NotFound for non-existent warehouse, got %v", err)
+	}
+
+	// Merchant A cannot delete warehouse whA while it has active inventory
+	if _, err := server.DeleteWarehouse(ctxA, &inventorypb.DeleteWarehouseRequest{
+		Id:      whA.Warehouse.Id,
+		StoreId: storeA,
+	}); status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("expected conflict (AlreadyExists) deleting warehouse with active inventory, got %v", err)
+	}
+
+	// Merchant B can delete empty warehouse whB
+	if delResp, err := server.DeleteWarehouse(ctxB, &inventorypb.DeleteWarehouseRequest{
+		Id:      whB.Warehouse.Id,
+		StoreId: storeB,
+	}); err != nil || !delResp.Success {
+		t.Fatalf("expected empty warehouse deletion to succeed, got err=%v", err)
 	}
 }

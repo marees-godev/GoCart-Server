@@ -209,7 +209,7 @@ func (r *mutationResolver) CreateWarehouse(ctx context.Context, input model.Crea
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID)
+	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +243,7 @@ func (r *mutationResolver) UpdateWarehouse(ctx context.Context, input model.Upda
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID)
+	partnerID, storeID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, input.DeliveryPartnerID, input.StoreID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +273,7 @@ func (r *mutationResolver) DeleteWarehouse(ctx context.Context, id string, deliv
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +363,7 @@ func (r *queryResolver) Warehouse(ctx context.Context, id string, deliveryPartne
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +386,7 @@ func (r *queryResolver) MyWarehouses(ctx context.Context, deliveryPartnerID *str
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID)
+	partnerID, resolvedStoreID, err := resolveWarehouseOwner(ctx, r.Clients.StoreClient, deliveryPartnerID, storeID, true)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,7 @@ type WarehouseRepository interface {
 	GetWarehousesByPartnerID(ctx context.Context, partnerID uuid.UUID) ([]*model.Warehouse, error)
 	GetWarehousesByStoreID(ctx context.Context, storeID uuid.UUID) ([]*model.Warehouse, error)
 	GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error)
+	HasActiveInventory(ctx context.Context, warehouseID uuid.UUID) (bool, error)
 	UpdateWarehouse(ctx context.Context, w *model.Warehouse) (*model.Warehouse, error)
 	DeleteWarehouse(ctx context.Context, partnerID, id uuid.UUID) error
 	DeleteStoreWarehouse(ctx context.Context, storeID, id uuid.UUID) error
@@ -192,46 +193,40 @@ func (r *pgWarehouseRepository) queryWarehouses(ctx context.Context, query strin
 	return warehouses, nil
 }
 
+func (r *pgWarehouseRepository) HasActiveInventory(ctx context.Context, warehouseID uuid.UUID) (bool, error) {
+	if warehouseID == uuid.Nil {
+		return false, appErrors.BadRequest("warehouse id is required")
+	}
+	var exists bool
+	query := `SELECT EXISTS (SELECT 1 FROM inventories WHERE warehouse_id = $1 AND (available_quantity > 0 OR reserved_quantity > 0))`
+	if err := r.pool.QueryRow(ctx, query, warehouseID).Scan(&exists); err != nil {
+		return false, appErrors.Internal(err, "failed to check warehouse inventory")
+	}
+	return exists, nil
+}
+
 func (r *pgWarehouseRepository) UpdateWarehouse(ctx context.Context, w *model.Warehouse) (*model.Warehouse, error) {
 	if w.ID == uuid.Nil {
 		return nil, appErrors.BadRequest("warehouse id is required")
 	}
 	w.UpdatedAt = time.Now().UTC()
 
-	var query string
-	var args []any
+	whereClause := "WHERE id = $9"
+	args := []any{w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt, w.ID}
 	switch {
 	case w.StoreID != uuid.Nil && w.DeliveryPartnerID == uuid.Nil:
-		query = `
-			UPDATE warehouses
-			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
-			WHERE id = $9 AND store_id = $10
-			RETURNING ` + warehouseColumns
-		args = []any{
-			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
-			w.ID, w.StoreID,
-		}
+		whereClause = "WHERE id = $9 AND store_id = $10"
+		args = append(args, w.StoreID)
 	case w.DeliveryPartnerID != uuid.Nil:
-		query = `
-			UPDATE warehouses
-			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
-			WHERE id = $9 AND delivery_partner_id = $10
-			RETURNING ` + warehouseColumns
-		args = []any{
-			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
-			w.ID, w.DeliveryPartnerID,
-		}
-	default:
-		query = `
-			UPDATE warehouses
-			SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
-			WHERE id = $9
-			RETURNING ` + warehouseColumns
-		args = []any{
-			w.Name, w.Code, w.Street, w.City, w.State, w.PostalCode, w.IsActive, w.UpdatedAt,
-			w.ID,
-		}
+		whereClause = "WHERE id = $9 AND delivery_partner_id = $10"
+		args = append(args, w.DeliveryPartnerID)
 	}
+
+	query := `
+		UPDATE warehouses
+		SET name = $1, code = $2, street = $3, city = $4, state = $5, postal_code = $6, is_active = $7, updated_at = $8
+		` + whereClause + `
+		RETURNING ` + warehouseColumns
 
 	updated, err := scanWarehouse(r.pool.QueryRow(ctx, query, args...))
 	if err != nil {

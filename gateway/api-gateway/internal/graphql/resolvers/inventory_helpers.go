@@ -10,16 +10,18 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
 )
 
-func verifyStoreOwnership(ctx context.Context, storeClient storepb.StoreServiceClient, storeID string) (*storepb.Store, error) {
-	userCtx, ok := auth.UserFromContext(ctx)
-	if !ok || userCtx == nil {
-		if u, ok2 := auth.FromContext(ctx); ok2 && u != nil {
-			userCtx = u
-			ok = true
-		}
-	}
-	if !ok || userCtx == nil {
+func requireAuthUser(ctx context.Context) (*auth.UserContext, error) {
+	userCtx := getAuthUser(ctx)
+	if userCtx == nil {
 		return nil, appErrors.Unauthorized("authentication required")
+	}
+	return userCtx, nil
+}
+
+func verifyStoreOwnership(ctx context.Context, storeClient storepb.StoreServiceClient, storeID string) (*storepb.Store, error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	cleanedStoreID := strings.TrimSpace(storeID)
@@ -49,15 +51,9 @@ func verifyStoreOwnership(ctx context.Context, storeClient storepb.StoreServiceC
 }
 
 func resolveMerchantStoreID(ctx context.Context, storeClient storepb.StoreServiceClient, inputStoreID *string) (string, error) {
-	userCtx, ok := auth.UserFromContext(ctx)
-	if !ok || userCtx == nil {
-		if u, ok2 := auth.FromContext(ctx); ok2 && u != nil {
-			userCtx = u
-			ok = true
-		}
-	}
-	if !ok || userCtx == nil {
-		return "", appErrors.Unauthorized("authentication required")
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return "", err
 	}
 
 	if inputStoreID != nil && strings.TrimSpace(*inputStoreID) != "" {
@@ -89,16 +85,10 @@ func resolveMerchantStoreID(ctx context.Context, storeClient storepb.StoreServic
 	return "", appErrors.BadRequest("storeId is required")
 }
 
-func resolveWarehouseOwner(ctx context.Context, storeClient storepb.StoreServiceClient, inputPartnerID, inputStoreID *string) (partnerID string, storeID string, err error) {
-	userCtx, ok := auth.UserFromContext(ctx)
-	if !ok || userCtx == nil {
-		if u, ok2 := auth.FromContext(ctx); ok2 && u != nil {
-			userCtx = u
-			ok = true
-		}
-	}
-	if !ok || userCtx == nil {
-		return "", "", appErrors.Unauthorized("authentication required")
+func resolveWarehouseOwner(ctx context.Context, storeClient storepb.StoreServiceClient, inputPartnerID, inputStoreID *string, requireStoreID bool) (partnerID string, storeID string, err error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return "", "", err
 	}
 
 	optionalPartnerID := ""
@@ -107,11 +97,19 @@ func resolveWarehouseOwner(ctx context.Context, storeClient storepb.StoreService
 	}
 
 	if strings.EqualFold(userCtx.Role, auth.RoleMerchant) {
+		if optionalPartnerID != "" {
+			return "", "", appErrors.Forbidden("merchants cannot manage delivery partner warehouses")
+		}
+		if inputStoreID == nil || strings.TrimSpace(*inputStoreID) == "" {
+			if !requireStoreID {
+				return "", "", nil
+			}
+		}
 		sID, err := resolveMerchantStoreID(ctx, storeClient, inputStoreID)
 		if err != nil {
 			return "", "", err
 		}
-		return optionalPartnerID, sID, nil
+		return "", sID, nil
 	}
 
 	if inputStoreID != nil && strings.TrimSpace(*inputStoreID) != "" && strings.EqualFold(userCtx.Role, auth.RoleAdmin) {

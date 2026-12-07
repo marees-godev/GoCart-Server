@@ -12,9 +12,38 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/inventory-service/internal/model"
 )
 
+func parseRequiredUUID(raw, field string) (uuid.UUID, error) {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" {
+		return uuid.Nil, appErrors.BadRequest(field + " is required")
+	}
+	id, err := uuid.Parse(cleaned)
+	if err != nil {
+		return uuid.Nil, appErrors.BadRequest("invalid " + field + " uuid format")
+	}
+	return id, nil
+}
+
+func parseOptionalUUID(raw, field string) (uuid.UUID, error) {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" {
+		return uuid.Nil, nil
+	}
+	id, err := uuid.Parse(cleaned)
+	if err != nil {
+		return uuid.Nil, appErrors.BadRequest("invalid " + field + " uuid format")
+	}
+	return id, nil
+}
+
+func isMerchantUser(ctx context.Context) bool {
+	user, ok := auth.UserFromContext(ctx)
+	return ok && user != nil && strings.EqualFold(user.Role, auth.RoleMerchant)
+}
+
 func (s *inventoryService) verifyStoreOwnership(ctx context.Context, storeID string) error {
 	user, ok := auth.UserFromContext(ctx)
-	if !ok || user == nil || user.Role != auth.RoleMerchant {
+	if !ok || user == nil || !strings.EqualFold(user.Role, auth.RoleMerchant) {
 		return nil
 	}
 	if s.productClient == nil {
@@ -203,23 +232,34 @@ func (s *inventoryService) DeleteWarehouse(ctx context.Context, partnerID string
 		return appErrors.Internal(nil, "warehouse repository is not configured")
 	}
 
-	targetPartner := strings.TrimSpace(partnerID)
-	var partnerUUID uuid.UUID
-	var err error
-	if targetPartner != "" {
-		partnerUUID, err = uuid.Parse(targetPartner)
+	partnerUUID, err := parseOptionalUUID(partnerID, "delivery_partner_id")
+	if err != nil {
+		return err
+	}
+	warehouseUUID, err := parseRequiredUUID(warehouseID, "warehouse_id")
+	if err != nil {
+		return err
+	}
+
+	if isMerchantUser(ctx) {
+		wh, err := s.whRepo.GetWarehouseByID(ctx, partnerUUID, warehouseUUID)
 		if err != nil {
-			return appErrors.BadRequest("invalid delivery_partner_id uuid format")
+			return err
+		}
+		if wh.StoreID == uuid.Nil {
+			return appErrors.Forbidden("you do not own this warehouse")
+		}
+		if err := s.verifyStoreOwnership(ctx, wh.StoreID.String()); err != nil {
+			return err
 		}
 	}
 
-	targetWarehouse := strings.TrimSpace(warehouseID)
-	if targetWarehouse == "" {
-		return appErrors.BadRequest("warehouse_id is required")
-	}
-	warehouseUUID, err := uuid.Parse(targetWarehouse)
+	hasActive, err := s.whRepo.HasActiveInventory(ctx, warehouseUUID)
 	if err != nil {
-		return appErrors.BadRequest("invalid warehouse_id uuid format")
+		return err
+	}
+	if hasActive {
+		return appErrors.Conflict("cannot delete warehouse with active or reserved inventory")
 	}
 
 	return s.whRepo.DeleteWarehouse(ctx, partnerUUID, warehouseUUID)
@@ -230,25 +270,25 @@ func (s *inventoryService) DeleteStoreWarehouse(ctx context.Context, storeID str
 		return appErrors.Internal(nil, "warehouse repository is not configured")
 	}
 
-	targetStore := strings.TrimSpace(storeID)
-	if targetStore == "" {
-		return appErrors.BadRequest("store_id is required")
-	}
-	storeUUID, err := uuid.Parse(targetStore)
+	storeUUID, err := parseRequiredUUID(storeID, "store_id")
 	if err != nil {
-		return appErrors.BadRequest("invalid store_id uuid format")
+		return err
 	}
 	if err := s.verifyStoreOwnership(ctx, storeUUID.String()); err != nil {
 		return err
 	}
 
-	targetWarehouse := strings.TrimSpace(warehouseID)
-	if targetWarehouse == "" {
-		return appErrors.BadRequest("warehouse_id is required")
-	}
-	warehouseUUID, err := uuid.Parse(targetWarehouse)
+	warehouseUUID, err := parseRequiredUUID(warehouseID, "warehouse_id")
 	if err != nil {
-		return appErrors.BadRequest("invalid warehouse_id uuid format")
+		return err
+	}
+
+	hasActive, err := s.whRepo.HasActiveInventory(ctx, warehouseUUID)
+	if err != nil {
+		return err
+	}
+	if hasActive {
+		return appErrors.Conflict("cannot delete warehouse with active or reserved inventory")
 	}
 
 	return s.whRepo.DeleteStoreWarehouse(ctx, storeUUID, warehouseUUID)

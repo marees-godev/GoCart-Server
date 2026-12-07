@@ -121,8 +121,24 @@ func (s *inventoryService) CreateInventory(ctx context.Context, input dto.Create
 	var warehouseID *string
 	if input.WarehouseID != nil && strings.TrimSpace(*input.WarehouseID) != "" {
 		cleanedWH := strings.TrimSpace(*input.WarehouseID)
-		if !isValidUUID(cleanedWH) {
+		whUUID, err := uuid.Parse(cleanedWH)
+		if err != nil {
 			return nil, appErrors.BadRequest("invalid warehouse id: must be a valid UUID")
+		}
+		if s.whRepo != nil {
+			wh, err := s.whRepo.GetWarehouseByID(ctx, uuid.Nil, whUUID)
+			if err != nil {
+				return nil, err
+			}
+			if wh.StoreID != uuid.Nil && input.MerchantID != "" && s.productClient != nil {
+				owned, err := s.productClient.VerifyStoreMerchant(ctx, input.MerchantID, wh.StoreID.String())
+				if err != nil {
+					return nil, err
+				}
+				if !owned {
+					return nil, appErrors.Forbidden("merchant cannot create inventory in a warehouse belonging to another merchant")
+				}
+			}
 		}
 		warehouseID = &cleanedWH
 	}
