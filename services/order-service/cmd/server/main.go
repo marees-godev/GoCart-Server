@@ -18,6 +18,7 @@ import (
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
+	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/database"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
@@ -191,10 +192,21 @@ func main() {
 		log.Warn("Failed to dial Delivery Service", "error", delErr)
 	}
 
+	var paymentClient client.PaymentClient
+	paymentConn, payErr := grpc.NewClient(cfg.GRPC.PaymentServiceAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if payErr == nil {
+		paymentClient = client.NewPaymentClient(paymentpb.NewPaymentServiceClient(paymentConn))
+		defer paymentConn.Close()
+	} else {
+		log.Warn("Failed to dial Payment Service", "error", payErr)
+	}
+
 	// 8. Initialize business layers
 	orderRepo := repository.NewOrderRepo(db, outboxStore)
-	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log)
+	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log, paymentClient)
 	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log)
+
+	go orderService.StartUnpaidOrderExpirationWorker(ctx, 1*time.Minute, 15*time.Minute)
 
 	// 8b. Start Kafka event consumer for order lifecycle events (PaymentSuccessful, PaymentFailed)
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 && producer != nil {
@@ -203,6 +215,7 @@ func main() {
 			Topics: []string{
 				events.TopicPaymentSuccessful,
 				events.TopicPaymentFailed,
+				events.TopicPaymentCancelled,
 				events.TopicOrderShipped,
 				events.TopicOrderDelivered,
 				events.TopicDeliveryStatusChanged,

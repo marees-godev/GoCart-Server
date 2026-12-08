@@ -64,8 +64,8 @@ func TestRazorpayGateway_ProcessPayment_Success(t *testing.T) {
 		t.Fatalf("expected no error, got %v", err)
 	}
 
-	if resp.Status != "SUCCESS" {
-		t.Errorf("expected status SUCCESS, got %s", resp.Status)
+	if resp.Status != "PENDING" {
+		t.Errorf("expected status PENDING, got %s", resp.Status)
 	}
 
 	if resp.GatewayTransactionID != "order_RZP123456789" {
@@ -179,5 +179,44 @@ func TestVerifyRazorpayWebhookSignature(t *testing.T) {
 
 	if gateway.VerifyRazorpayWebhookSignature(nil, validSig, secret) {
 		t.Errorf("expected VerifyRazorpayWebhookSignature to return false for nil body")
+	}
+}
+
+func TestRazorpayGateway_VerifyPayment(t *testing.T) {
+	secret := "rzp_test_secret_123"
+	gw := gateway.NewRazorpayGateway("rzp_test_key", secret, 5*time.Second)
+
+	orderID := "order_RZP123"
+	paymentID := "pay_RZP456"
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write([]byte(orderID + "|" + paymentID))
+	validSig := hex.EncodeToString(h.Sum(nil))
+
+	resp, err := gw.VerifyPayment(context.Background(), &gateway.VerifyGatewayRequest{
+		PaymentID:        "pmt-1",
+		OrderID:          "ord-1",
+		GatewayOrderID:   orderID,
+		GatewayPaymentID: paymentID,
+		GatewaySignature: validSig,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !resp.Verified || resp.Status != "SUCCESS" || resp.GatewayTransactionID != paymentID {
+		t.Fatalf("expected verified SUCCESS with %s, got %+v", paymentID, resp)
+	}
+
+	badResp, err := gw.VerifyPayment(context.Background(), &gateway.VerifyGatewayRequest{
+		PaymentID:        "pmt-1",
+		OrderID:          "ord-1",
+		GatewayOrderID:   orderID,
+		GatewayPaymentID: paymentID,
+		GatewaySignature: "tampered_signature",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error on tampered signature: %v", err)
+	}
+	if badResp.Verified || badResp.Status != "FAILED" {
+		t.Fatalf("expected unverified FAILED on tampered signature, got %+v", badResp)
 	}
 }

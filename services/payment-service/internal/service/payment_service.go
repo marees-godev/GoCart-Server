@@ -41,6 +41,14 @@ type CancelPaymentDTO struct {
 	Reason    string
 }
 
+type VerifyPaymentDTO struct {
+	PaymentID        string
+	OrderID          string
+	GatewayOrderID   string
+	GatewayPaymentID string
+	GatewaySignature string
+}
+
 type ProcessReturnRefundDTO struct {
 	ReturnID     string
 	OrderID      string
@@ -57,6 +65,7 @@ type PaymentService interface {
 	GetPaymentByOrderID(ctx context.Context, orderID string) (*model.Payment, error)
 	CreateRefund(ctx context.Context, dto *CreateRefundDTO) (*model.Refund, error)
 	CancelPayment(ctx context.Context, dto *CancelPaymentDTO) (*model.Payment, error)
+	VerifyPayment(ctx context.Context, dto *VerifyPaymentDTO) (*model.Payment, bool, error)
 	GetRefundsByPaymentID(ctx context.Context, paymentID string) ([]*model.Refund, error)
 	HandleRazorpayWebhook(ctx context.Context, body []byte) error
 	HandleOrderCreated(ctx context.Context, event *events.OrderCreatedEvent, correlationID, traceID string) (*model.Payment, error)
@@ -369,6 +378,106 @@ func (s *paymentService) CancelPayment(ctx context.Context, dto *CancelPaymentDT
 
 	slog.InfoContext(ctx, "payment successfully cancelled", "payment_id", updated.ID, "reason", reason)
 	return updated, nil
+}
+
+func (s *paymentService) VerifyPayment(ctx context.Context, dto *VerifyPaymentDTO) (*model.Payment, bool, error) {
+	if dto == nil {
+		return nil, false, appErrors.BadRequest("verify payment payload cannot be nil")
+	}
+	if dto.PaymentID == "" && dto.OrderID == "" {
+		return nil, false, appErrors.BadRequest("payment_id or order_id is required")
+	}
+	if dto.GatewayPaymentID == "" || dto.GatewaySignature == "" {
+		return nil, false, appErrors.BadRequest("gateway_payment_id and gateway_signature are required")
+	}
+
+	var payment *model.Payment
+	var err error
+	if dto.PaymentID != "" {
+		payment, err = s.repo.GetPaymentByID(ctx, dto.PaymentID)
+	} else {
+		payment, err = s.repo.GetPaymentByOrderID(ctx, dto.OrderID)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+
+	if payment.Status == model.PaymentStatusSuccess {
+		if s.orderClient != nil {
+			if ordErr := s.orderClient.UpdateOrderStatus(ctx, payment.OrderID, "PAID"); ordErr != nil {
+				slog.WarnContext(ctx, "failed to sync order status to PAID on already verified payment", "order_id", payment.OrderID, "error", ordErr)
+			}
+		}
+		return payment, true, nil
+	}
+	if payment.Status != model.PaymentStatusPending && payment.Status != model.PaymentStatusInitiated {
+		return nil, false, appErrors.BadRequest(fmt.Sprintf("cannot verify payment in %s status", payment.Status))
+	}
+
+	gatewayOrderID := strings.TrimSpace(payment.GatewayTransactionID)
+	if gatewayOrderID == "" {
+		return nil, false, appErrors.FailedPrecondition("gateway order id is not initialized for this payment")
+	}
+	if dto.GatewayOrderID != "" && dto.GatewayOrderID != gatewayOrderID {
+		return nil, false, appErrors.BadRequest("gateway_order_id does not match initiated payment")
+	}
+
+	gwCtx, cancel := context.WithTimeout(ctx, s.gatewayTimeout)
+	defer cancel()
+
+	gwResp, gwErr := s.gateway.VerifyPayment(gwCtx, &gateway.VerifyGatewayRequest{
+		PaymentID:        payment.ID,
+		OrderID:          payment.OrderID,
+		GatewayOrderID:   gatewayOrderID,
+		GatewayPaymentID: dto.GatewayPaymentID,
+		GatewaySignature: dto.GatewaySignature,
+	})
+	if gwErr != nil {
+		return nil, false, gateway.SanitizeGatewayError(gwErr)
+	}
+
+	if gwResp == nil || !gwResp.Verified {
+		reason := "payment verification failed"
+		if gwResp != nil && gwResp.FailureReason != "" {
+			reason = gwResp.FailureReason
+		}
+		return payment, false, appErrors.BadRequest(reason)
+	}
+
+	txID := gwResp.GatewayTransactionID
+	if txID == "" {
+		txID = dto.GatewayPaymentID
+	}
+	updated, err := s.repo.UpdatePaymentStatus(ctx, payment.ID, model.PaymentStatusSuccess, txID, "")
+	if err != nil {
+		return nil, false, err
+	}
+	s.syncOrderPaidWithRetry(ctx, payment.OrderID)
+	return updated, true, nil
+}
+
+func (s *paymentService) syncOrderPaidWithRetry(ctx context.Context, orderID string) {
+	if s.orderClient == nil {
+		return
+	}
+	backoffs := []time.Duration{0, 100 * time.Millisecond, 250 * time.Millisecond}
+	var lastErr error
+	for _, wait := range backoffs {
+		if wait > 0 {
+			select {
+			case <-ctx.Done():
+				slog.WarnContext(ctx, "context cancelled while syncing order status to PAID; relying on outbox", "order_id", orderID, "error", ctx.Err())
+				return
+			case <-time.After(wait):
+			}
+		}
+		if err := s.orderClient.UpdateOrderStatus(ctx, orderID, "PAID"); err == nil {
+			return
+		} else {
+			lastErr = err
+		}
+	}
+	slog.WarnContext(ctx, "failed to sync order status to PAID after retries; relying on PaymentSuccessful outbox event", "order_id", orderID, "error", lastErr)
 }
 
 func (s *paymentService) CreateRefund(ctx context.Context, dto *CreateRefundDTO) (*model.Refund, error) {
@@ -890,8 +999,11 @@ func (s *paymentService) HandleOrderCreated(ctx context.Context, event *events.O
 	}
 
 	orderID := strings.TrimSpace(event.OrderID)
-	if strings.EqualFold(strings.TrimSpace(event.Status), "CONFIRMED") || strings.EqualFold(strings.TrimSpace(event.OrderStatus), "CONFIRMED") {
-		slog.InfoContext(ctx, "skipping auto-payment for already confirmed/COD order",
+	if strings.EqualFold(strings.TrimSpace(event.Status), "CONFIRMED") ||
+		strings.EqualFold(strings.TrimSpace(event.OrderStatus), "CONFIRMED") ||
+		strings.EqualFold(strings.TrimSpace(event.Status), "PENDING_PAYMENT") ||
+		strings.EqualFold(strings.TrimSpace(event.OrderStatus), "PENDING_PAYMENT") {
+		slog.InfoContext(ctx, "skipping auto-payment for COD or PENDING_PAYMENT order",
 			"order_id", orderID,
 			"status", event.Status,
 		)

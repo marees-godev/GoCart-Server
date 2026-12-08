@@ -49,17 +49,17 @@ var ValidStateTransitions = map[OrderStatus][]OrderStatus{
 		OrderStatusPendingPayment,
 		OrderStatusPaid,
 		OrderStatusConfirmed,
-		OrderStatusProcessing,
-		OrderStatusShipped,
-		OrderStatusOutForDelivery,
-		OrderStatusDelivered,
 		OrderStatusPaymentFailed,
 		OrderStatusCancelled,
 	},
 	OrderStatusPendingPayment: {
 		OrderStatusPaid,
-		OrderStatusConfirmed,
 		OrderStatusPaymentFailed,
+		OrderStatusCancelled,
+	},
+	OrderStatusPaymentFailed: {
+		OrderStatusPendingPayment,
+		OrderStatusPaid,
 		OrderStatusCancelled,
 	},
 	OrderStatusPaid: {
@@ -127,6 +127,7 @@ func CanCancel(current OrderStatus) bool {
 	switch current {
 	case OrderStatusCreated,
 		OrderStatusPendingPayment,
+		OrderStatusPaymentFailed,
 		OrderStatusPaid,
 		OrderStatusConfirmed,
 		OrderStatusProcessing:

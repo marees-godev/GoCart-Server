@@ -50,6 +50,9 @@ type OrderService interface {
 	GetOrderStatusHistory(ctx context.Context, orderID string) ([]*model.OrderStatusHistory, error)
 	HandlePaymentSuccessful(ctx context.Context, event *events.PaymentSuccessfulEvent, correlationID, traceID string) (*model.Order, error)
 	HandlePaymentFailed(ctx context.Context, event *events.PaymentFailedEvent, correlationID, traceID string) (*model.Order, error)
+	HandlePaymentCancelled(ctx context.Context, event *events.PaymentCancelledEvent, correlationID, traceID string) (*model.Order, error)
+	ExpireUnpaidOrders(ctx context.Context, ttl time.Duration) (int, error)
+	StartUnpaidOrderExpirationWorker(ctx context.Context, interval, ttl time.Duration)
 }
 
 type orderService struct {
@@ -58,6 +61,7 @@ type orderService struct {
 	productClient   client.ProductClient
 	inventoryClient client.InventoryClient
 	deliveryClient  client.DeliveryClient
+	paymentClient   client.PaymentClient
 	clientTimeout   time.Duration
 	log             *slog.Logger
 }
@@ -70,6 +74,7 @@ func NewOrderService(
 	deliveryClient client.DeliveryClient,
 	timeoutSeconds int,
 	log *slog.Logger,
+	paymentClient ...client.PaymentClient,
 ) OrderService {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 5
@@ -77,12 +82,17 @@ func NewOrderService(
 	if log == nil {
 		log = slog.Default()
 	}
+	var pc client.PaymentClient
+	if len(paymentClient) > 0 {
+		pc = paymentClient[0]
+	}
 	return &orderService{
 		repo:            repo,
 		cartClient:      cartClient,
 		productClient:   productClient,
 		inventoryClient: inventoryClient,
 		deliveryClient:  deliveryClient,
+		paymentClient:   pc,
 		clientTimeout:   time.Duration(timeoutSeconds) * time.Second,
 		log:             log,
 	}
@@ -487,7 +497,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		}
 
 		orderType := model.NormalizeOrderType(input.OrderType)
-		initialStatus := model.OrderStatusCreated
+		initialStatus := model.OrderStatusPendingPayment
 		if orderType == model.OrderTypeCOD {
 			initialStatus = model.OrderStatusConfirmed
 		}
@@ -591,12 +601,12 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		return nil, appErrors.Internal(err, "failed to create order")
 	}
 
-	// 5. Clean up shopping cart after successful checkout
-	if s.cartClient != nil {
+	// 5. Clear cart immediately only for COD orders; online orders clear cart after verified payment.
+	if model.NormalizeOrderType(input.OrderType) == model.OrderTypeCOD && s.cartClient != nil {
 		clearCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := s.cartClient.ClearCart(clearCtx, input.UserID); err != nil {
-			s.log.Warn("Failed to clear cart after order creation", "user_id", input.UserID, "error", err)
+			s.log.Warn("Failed to clear cart after COD order creation", "user_id", input.UserID, "error", err)
 		}
 	}
 
@@ -826,14 +836,18 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 		return order, nil
 	}
 
-	if !model.IsValidTransition(order.Status, orderStatus) {
-		return nil, appErrors.BadRequest(fmt.Sprintf("invalid order status transition from %s to %s", order.Status, orderStatus))
+	if (orderStatus == model.OrderStatusConfirmed ||
+		orderStatus == model.OrderStatusProcessing ||
+		orderStatus == model.OrderStatusShipped ||
+		orderStatus == model.OrderStatusOutForDelivery ||
+		orderStatus == model.OrderStatusDelivered) && order.OrderType != model.OrderTypeCOD {
+		if order.PaymentStatus != model.PaymentStatusPaid {
+			return nil, appErrors.FailedPrecondition(fmt.Sprintf("cannot move order to %s: payment status must be PAID (current payment status: %s)", orderStatus, order.PaymentStatus))
+		}
 	}
 
-	if orderStatus == model.OrderStatusConfirmed {
-		if order.OrderType != model.OrderTypeCOD && order.PaymentStatus != model.PaymentStatusPaid {
-			return nil, appErrors.FailedPrecondition(fmt.Sprintf("cannot confirm order: payment status must be PAID (current payment status: %s)", order.PaymentStatus))
-		}
+	if !model.IsValidTransition(order.Status, orderStatus) {
+		return nil, appErrors.BadRequest(fmt.Sprintf("invalid order status transition from %s to %s", order.Status, orderStatus))
 	}
 
 	now := time.Now().UTC()
@@ -911,6 +925,13 @@ func (s *orderService) UpdateOrderStatus(ctx context.Context, id string, orderSt
 		}
 		return nil, err
 	}
+	if orderStatus == model.OrderStatusPaid && s.cartClient != nil {
+		clearCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.cartClient.ClearCart(clearCtx, order.UserID); err != nil {
+			s.log.Warn("Failed to clear cart after order marked PAID", "order_id", order.ID, "user_id", order.UserID, "error", err)
+		}
+	}
 	return updatedOrder, nil
 }
 
@@ -975,6 +996,14 @@ func (s *orderService) HandlePaymentSuccessful(ctx context.Context, event *event
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	if s.cartClient != nil {
+		clearCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.cartClient.ClearCart(clearCtx, order.UserID); err != nil {
+			s.log.Warn("Failed to clear cart after payment success", "order_id", orderID, "user_id", order.UserID, "error", err)
+		}
 	}
 
 	s.log.Info("Order transitioned to PAID and OrderPaymentConfirmed event recorded in outbox",
@@ -1052,6 +1081,141 @@ func (s *orderService) HandlePaymentFailed(ctx context.Context, event *events.Pa
 		"order_id", orderID,
 		"reason", reason,
 	)
+	return updatedOrder, nil
+}
+
+func (s *orderService) HandlePaymentCancelled(ctx context.Context, event *events.PaymentCancelledEvent, correlationID, traceID string) (*model.Order, error) {
+	if event == nil || strings.TrimSpace(event.OrderID) == "" {
+		return nil, appErrors.BadRequest("order_id is required in PaymentCancelled payload")
+	}
+
+	orderID := strings.TrimSpace(event.OrderID)
+	order, err := s.repo.GetOrderByID(ctx, orderID)
+	if err != nil {
+		if errorsIs(err, repository.ErrOrderNotFound) {
+			return nil, appErrors.NotFound("order not found for payment cancelled")
+		}
+		return nil, appErrors.Internal(err, "failed to get order")
+	}
+
+	if order.Status == model.OrderStatusCancelled {
+		return order, nil
+	}
+	if order.PaymentStatus == model.PaymentStatusPaid || order.Status == model.OrderStatusPaid || order.Status == model.OrderStatusConfirmed {
+		s.log.Info("Order already paid/confirmed, ignoring PaymentCancelled event", "order_id", orderID)
+		return order, nil
+	}
+
+	reason := strings.TrimSpace(event.Reason)
+	if reason == "" {
+		reason = "Payment cancelled"
+	}
+
+	return s.cancelOrderSystem(ctx, order, reason, correlationID, traceID)
+}
+
+func (s *orderService) ExpireUnpaidOrders(ctx context.Context, ttl time.Duration) (int, error) {
+	if ttl <= 0 {
+		ttl = 15 * time.Minute
+	}
+	cutoff := time.Now().UTC().Add(-ttl)
+	ids, err := s.repo.ListExpiredUnpaidOrderIDs(ctx, cutoff, 100)
+	if err != nil {
+		return 0, err
+	}
+
+	expiredCount := 0
+	for _, id := range ids {
+		order, err := s.repo.GetOrderByID(ctx, id)
+		if err != nil || order == nil {
+			continue
+		}
+		if order.OrderType == model.OrderTypeCOD || order.PaymentStatus == model.PaymentStatusPaid {
+			continue
+		}
+		if order.Status != model.OrderStatusPendingPayment && order.Status != model.OrderStatusPaymentFailed {
+			continue
+		}
+		if s.paymentClient != nil {
+			checkCtx, cancel := context.WithTimeout(ctx, s.clientTimeout)
+			pmt, pmtErr := s.paymentClient.GetPaymentByOrderID(checkCtx, order.ID)
+			cancel()
+			if pmtErr != nil {
+				if status.Code(pmtErr) != codes.NotFound {
+					s.log.Warn("Skipping unpaid order expiry check because payment lookup failed", "order_id", id, "error", pmtErr)
+					continue
+				}
+			} else if pmt != nil && strings.EqualFold(pmt.GetStatus(), "SUCCESS") {
+				s.log.Info("Skipping expiry for already-paid order and syncing PAID status", "order_id", id, "payment_id", pmt.GetId())
+				_, _ = s.HandlePaymentSuccessful(ctx, &events.PaymentSuccessfulEvent{
+					OrderID:   order.ID,
+					PaymentID: pmt.GetId(),
+				}, "", "")
+				continue
+			}
+		}
+		if _, err := s.cancelOrderSystem(ctx, order, "Unpaid order expired", "", ""); err != nil {
+			s.log.Warn("Failed to expire unpaid order", "order_id", id, "error", err)
+			continue
+		}
+		expiredCount++
+	}
+	return expiredCount, nil
+}
+
+func (s *orderService) StartUnpaidOrderExpirationWorker(ctx context.Context, interval, ttl time.Duration) {
+	if interval <= 0 {
+		interval = 1 * time.Minute
+	}
+	if ttl <= 0 {
+		ttl = 15 * time.Minute
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			count, err := s.ExpireUnpaidOrders(runCtx, ttl)
+			cancel()
+			if err != nil {
+				s.log.Warn("Unpaid order expiration sweep failed", "error", err)
+			} else if count > 0 {
+				s.log.Info("Expired unpaid online orders", "count", count)
+			}
+		}
+	}
+}
+
+func (s *orderService) cancelOrderSystem(ctx context.Context, order *model.Order, reason, correlationID, traceID string) (*model.Order, error) {
+	now := time.Now().UTC()
+	eventPayload := events.OrderCancelledEvent{
+		OrderID:     order.ID,
+		UserID:      order.UserID,
+		Reason:      reason,
+		CancelledAt: now,
+	}
+	var envelope *events.EventEnvelope
+	if env, envErr := events.NewEventEnvelopeWithAggregate(events.EventTypeOrderCancelled, "order-service", order.ID, eventPayload); envErr == nil {
+		if correlationID != "" {
+			env.CorrelationID = correlationID
+		}
+		if traceID != "" {
+			env.TraceID = traceID
+		}
+		envelope = env
+	}
+
+	updatedOrder, err := s.repo.CancelOrder(ctx, order.ID, envelope, OrderCancelledTopic, reason)
+	if err != nil {
+		if errorsIs(err, repository.ErrOrderNotFound) {
+			return nil, appErrors.NotFound("order not found")
+		}
+		return nil, err
+	}
 	return updatedOrder, nil
 }
 

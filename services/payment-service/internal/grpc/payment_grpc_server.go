@@ -190,6 +190,28 @@ func (s *PaymentGRPCServer) GetRefundsByPaymentID(ctx context.Context, req *paym
 	}, nil
 }
 
+func (s *PaymentGRPCServer) VerifyPayment(ctx context.Context, req *paymentpb.VerifyPaymentRequest) (*paymentpb.VerifyPaymentResponse, error) {
+	if req == nil || (req.PaymentId == "" && req.OrderId == "") {
+		return nil, grpcclient.MapAppErrorToGRPC(appErrors.BadRequest("payment_id or order_id is required"))
+	}
+
+	payment, verified, err := s.paymentService.VerifyPayment(ctx, &service.VerifyPaymentDTO{
+		PaymentID:        req.PaymentId,
+		OrderID:          req.OrderId,
+		GatewayOrderID:   req.GatewayOrderId,
+		GatewayPaymentID: req.GatewayPaymentId,
+		GatewaySignature: req.GatewaySignature,
+	})
+	if err != nil {
+		return nil, grpcclient.MapAppErrorToGRPC(err)
+	}
+
+	return &paymentpb.VerifyPaymentResponse{
+		Payment:  mapModelToProtoPayment(payment),
+		Verified: verified,
+	}, nil
+}
+
 func mapModelToProtoPayment(p *model.Payment) *paymentpb.Payment {
 	if p == nil {
 		return nil

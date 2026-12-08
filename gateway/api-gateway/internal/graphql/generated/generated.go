@@ -608,6 +608,7 @@ type ComplexityRoot struct {
 		VerifyDeliveryPartnerGstin     func(childComplexity int, partnerID string) int
 		VerifyEmail                    func(childComplexity int, email string, otp string, role model.AuthRole) int
 		VerifyExchangeProduct          func(childComplexity int, input model.VerifyExchangeProductInput) int
+		VerifyPayment                  func(childComplexity int, input model.VerifyPaymentInput) int
 		VerifyProduct                  func(childComplexity int, input model.VerifyProductInput) int
 	}
 
@@ -1242,6 +1243,7 @@ type MutationResolver interface {
 	ProcessPayment(ctx context.Context, input model.ProcessPaymentInput) (*model.Payment, error)
 	CreateRefund(ctx context.Context, paymentID string, amount float64, reason *string, idempotencyKey *string) (*model.RefundPayload, error)
 	CancelPayment(ctx context.Context, paymentID *string, orderID *string, reason *string) (*model.Payment, error)
+	VerifyPayment(ctx context.Context, input model.VerifyPaymentInput) (*model.Payment, error)
 	CreateProduct(ctx context.Context, input model.CreateProductInput) (*model.Product, error)
 	UpdateProduct(ctx context.Context, id string, input model.UpdateProductInput) (*model.Product, error)
 	DeleteProduct(ctx context.Context, id string) (*model.DeleteProductResponse, error)
@@ -4687,6 +4689,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Mutation.VerifyExchangeProduct(childComplexity, args["input"].(model.VerifyExchangeProductInput)), true
 
+	case "Mutation.verifyPayment":
+		if e.complexity.Mutation.VerifyPayment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_verifyPayment_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.VerifyPayment(childComplexity, args["input"].(model.VerifyPaymentInput)), true
+
 	case "Mutation.verifyProduct":
 		if e.complexity.Mutation.VerifyProduct == nil {
 			break
@@ -7903,6 +7917,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputUpdateWarehouseInput,
 		ec.unmarshalInputUploadRatingImagesInput,
 		ec.unmarshalInputVerifyExchangeProductInput,
+		ec.unmarshalInputVerifyPaymentInput,
 		ec.unmarshalInputVerifyProductInput,
 	)
 	first := true
@@ -8783,6 +8798,14 @@ input ProcessPaymentInput {
   idempotencyKey: String!
 }
 
+input VerifyPaymentInput {
+  paymentId: ID
+  orderId: String
+  gatewayOrderId: String
+  gatewayPaymentId: String!
+  gatewaySignature: String!
+}
+
 extend type Query {
   payment(id: ID!): Payment @auth
   paymentByOrderId(orderId: String!): Payment @auth
@@ -8792,6 +8815,7 @@ extend type Mutation {
   processPayment(input: ProcessPaymentInput!): Payment @auth
   createRefund(paymentId: ID!, amount: Float!, reason: String, idempotencyKey: String): RefundPayload @auth(requires: [ADMIN, MERCHANT])
   cancelPayment(paymentId: ID, orderId: String, reason: String): Payment @auth
+  verifyPayment(input: VerifyPaymentInput!): Payment @auth
 }
 
 `, BuiltIn: false},
@@ -11925,6 +11949,21 @@ func (ec *executionContext) field_Mutation_verifyExchangeProduct_args(ctx contex
 	if tmp, ok := rawArgs["input"]; ok {
 		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
 		arg0, err = ec.unmarshalNVerifyExchangeProductInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐVerifyExchangeProductInput(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_verifyPayment_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 model.VerifyPaymentInput
+	if tmp, ok := rawArgs["input"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+		arg0, err = ec.unmarshalNVerifyPaymentInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐVerifyPaymentInput(ctx, tmp)
 		if err != nil {
 			return nil, err
 		}
@@ -31321,6 +31360,106 @@ func (ec *executionContext) fieldContext_Mutation_cancelPayment(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_cancelPayment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_verifyPayment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_verifyPayment(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		directive0 := func(rctx context.Context) (interface{}, error) {
+			ctx = rctx // use context from middleware stack in children
+			return ec.resolvers.Mutation().VerifyPayment(rctx, fc.Args["input"].(model.VerifyPaymentInput))
+		}
+		directive1 := func(ctx context.Context) (interface{}, error) {
+			if ec.directives.Auth == nil {
+				return nil, errors.New("directive auth is not implemented")
+			}
+			return ec.directives.Auth(ctx, nil, directive0, nil)
+		}
+
+		tmp, err := directive1(rctx)
+		if err != nil {
+			return nil, graphql.ErrorOnPath(ctx, err)
+		}
+		if tmp == nil {
+			return nil, nil
+		}
+		if data, ok := tmp.(*model.Payment); ok {
+			return data, nil
+		}
+		return nil, fmt.Errorf(`unexpected type %T from directive, should be *github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model.Payment`, tmp)
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*model.Payment)
+	fc.Result = res
+	return ec.marshalOPayment2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐPayment(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_verifyPayment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Payment_id(ctx, field)
+			case "orderId":
+				return ec.fieldContext_Payment_orderId(ctx, field)
+			case "userId":
+				return ec.fieldContext_Payment_userId(ctx, field)
+			case "amount":
+				return ec.fieldContext_Payment_amount(ctx, field)
+			case "currency":
+				return ec.fieldContext_Payment_currency(ctx, field)
+			case "paymentMethod":
+				return ec.fieldContext_Payment_paymentMethod(ctx, field)
+			case "status":
+				return ec.fieldContext_Payment_status(ctx, field)
+			case "transactionReference":
+				return ec.fieldContext_Payment_transactionReference(ctx, field)
+			case "gatewayTransactionId":
+				return ec.fieldContext_Payment_gatewayTransactionId(ctx, field)
+			case "idempotencyKey":
+				return ec.fieldContext_Payment_idempotencyKey(ctx, field)
+			case "failureReason":
+				return ec.fieldContext_Payment_failureReason(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Payment_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Payment_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Payment", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_verifyPayment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -62952,6 +63091,61 @@ func (ec *executionContext) unmarshalInputVerifyExchangeProductInput(ctx context
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputVerifyPaymentInput(ctx context.Context, obj interface{}) (model.VerifyPaymentInput, error) {
+	var it model.VerifyPaymentInput
+	asMap := map[string]interface{}{}
+	for k, v := range obj.(map[string]interface{}) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"paymentId", "orderId", "gatewayOrderId", "gatewayPaymentId", "gatewaySignature"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "paymentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("paymentId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PaymentID = data
+		case "orderId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("orderId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OrderID = data
+		case "gatewayOrderId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayOrderId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayOrderID = data
+		case "gatewayPaymentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayPaymentId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayPaymentID = data
+		case "gatewaySignature":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewaySignature"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewaySignature = data
+		}
+	}
+
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputVerifyProductInput(ctx context.Context, obj interface{}) (model.VerifyProductInput, error) {
 	var it model.VerifyProductInput
 	asMap := map[string]interface{}{}
@@ -66390,6 +66584,10 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "cancelPayment":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_cancelPayment(ctx, field)
+			})
+		case "verifyPayment":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_verifyPayment(ctx, field)
 			})
 		case "createProduct":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -74938,6 +75136,11 @@ func (ec *executionContext) marshalNValidateCouponPayload2ᚖgithubᚗcomᚋmare
 
 func (ec *executionContext) unmarshalNVerifyExchangeProductInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐVerifyExchangeProductInput(ctx context.Context, v interface{}) (model.VerifyExchangeProductInput, error) {
 	res, err := ec.unmarshalInputVerifyExchangeProductInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNVerifyPaymentInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐVerifyPaymentInput(ctx context.Context, v interface{}) (model.VerifyPaymentInput, error) {
+	res, err := ec.unmarshalInputVerifyPaymentInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 

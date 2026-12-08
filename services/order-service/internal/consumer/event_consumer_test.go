@@ -97,7 +97,22 @@ func (m *mockConsumerRepo) CancelOrder(ctx context.Context, id string, envelope 
 }
 
 func (m *mockConsumerRepo) GetOrderStatusHistory(ctx context.Context, orderID string) ([]*model.OrderStatusHistory, error) {
-	return nil, nil
+	return []*model.OrderStatusHistory{}, nil
+}
+
+func (m *mockConsumerRepo) ListExpiredUnpaidOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	ids := make([]string, 0)
+	for id, o := range m.orders {
+		if o.OrderType != model.OrderTypeCOD &&
+			(o.Status == model.OrderStatusPendingPayment || o.Status == model.OrderStatusPaymentFailed) &&
+			!o.CreatedAt.After(cutoff) {
+			ids = append(ids, id)
+			if limit > 0 && len(ids) >= limit {
+				break
+			}
+		}
+	}
+	return ids, nil
 }
 
 func (m *mockConsumerRepo) CreateOrderWithOutbox(ctx context.Context, orderID string, insertOrder func(ctx context.Context, tx pgx.Tx) error, envelope *events.EventEnvelope, topic string) error {
@@ -278,7 +293,7 @@ func TestOrderEventConsumer_DeliveryStatusChanged_Cancelled(t *testing.T) {
 	repo.orders[orderID] = &model.Order{
 		ID:            orderID,
 		UserID:        uuid.New().String(),
-		Status:        model.OrderStatusCreated,
+		Status:        model.OrderStatusConfirmed,
 		PaymentStatus: model.PaymentStatusPaid,
 		TotalAmount:   100.00,
 	}
@@ -308,7 +323,7 @@ func TestOrderEventConsumer_DeliveryStatusChanged_Progression(t *testing.T) {
 	repo.orders[orderID] = &model.Order{
 		ID:            orderID,
 		UserID:        uuid.New().String(),
-		Status:        model.OrderStatusCreated,
+		Status:        model.OrderStatusConfirmed,
 		PaymentStatus: model.PaymentStatusPaid,
 		TotalAmount:   100.00,
 	}

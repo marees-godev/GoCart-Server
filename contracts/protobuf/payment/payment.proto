@@ -11,6 +11,7 @@ service PaymentService {
   rpc CreateRefund(CreateRefundRequest) returns (CreateRefundResponse);
   rpc CancelPayment(CancelPaymentRequest) returns (CancelPaymentResponse);
   rpc GetRefundsByPaymentID(GetRefundsByPaymentIDRequest) returns (GetRefundsByPaymentIDResponse);
+  rpc VerifyPayment(VerifyPaymentRequest) returns (VerifyPaymentResponse);
 }
 
 message Payment {
@@ -79,6 +80,19 @@ message CancelPaymentRequest {
 
 message CancelPaymentResponse {
   Payment payment = 1;
+}
+
+message VerifyPaymentRequest {
+  string payment_id = 1;
+  string order_id = 2;
+  string gateway_order_id = 3;
+  string gateway_payment_id = 4;
+  string gateway_signature = 5;
+}
+
+message VerifyPaymentResponse {
+  Payment payment = 1;
+  bool verified = 2;
 }
 
 message Refund {

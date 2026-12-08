@@ -148,11 +148,12 @@ func main() {
 	paymentRepo := repository.NewPaymentRepository(db.Pool)
 
 	gwConfig := gateway.GatewayConfig{
-		Provider:          cfg.Gateway.Provider,
-		APIKey:            cfg.Gateway.APIKey,
-		RazorpayKeyID:     cfg.Gateway.RazorpayKeyID,
-		RazorpayKeySecret: cfg.Gateway.RazorpayKeySecret,
-		Timeout:           time.Duration(cfg.Gateway.Timeout) * time.Second,
+		Provider:              cfg.Gateway.Provider,
+		APIKey:                cfg.Gateway.APIKey,
+		RazorpayKeyID:         cfg.Gateway.RazorpayKeyID,
+		RazorpayKeySecret:     cfg.Gateway.RazorpayKeySecret,
+		RazorpayWebhookSecret: cfg.Gateway.RazorpayWebhookSecret,
+		Timeout:               time.Duration(cfg.Gateway.Timeout) * time.Second,
 	}
 	paymentGW := gateway.NewPaymentGateway(gwConfig)
 

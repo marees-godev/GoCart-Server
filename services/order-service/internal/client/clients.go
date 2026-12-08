@@ -6,6 +6,7 @@ import (
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
+	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 )
 
@@ -24,6 +25,10 @@ type InventoryClient interface {
 
 type DeliveryClient interface {
 	CalculateShippingFee(ctx context.Context, req *deliverypb.CalculateShippingFeeRequest) (*deliverypb.CalculateShippingFeeResponse, error)
+}
+
+type PaymentClient interface {
+	GetPaymentByOrderID(ctx context.Context, orderID string) (*paymentpb.Payment, error)
 }
 
 type cartClient struct {
@@ -89,4 +94,20 @@ func NewDeliveryClient(c deliverypb.DeliveryServiceClient) DeliveryClient {
 
 func (d *deliveryClient) CalculateShippingFee(ctx context.Context, req *deliverypb.CalculateShippingFeeRequest) (*deliverypb.CalculateShippingFeeResponse, error) {
 	return d.client.CalculateShippingFee(ctx, req)
+}
+
+type paymentClient struct {
+	client paymentpb.PaymentServiceClient
+}
+
+func NewPaymentClient(c paymentpb.PaymentServiceClient) PaymentClient {
+	return &paymentClient{client: c}
+}
+
+func (p *paymentClient) GetPaymentByOrderID(ctx context.Context, orderID string) (*paymentpb.Payment, error) {
+	resp, err := p.client.GetPaymentByOrderID(ctx, &paymentpb.GetPaymentByOrderIDRequest{OrderId: orderID})
+	if err != nil {
+		return nil, err
+	}
+	return resp.GetPayment(), nil
 }

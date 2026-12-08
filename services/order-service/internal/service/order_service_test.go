@@ -12,8 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/marees-godev/GoCart-Server/contracts/events"
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
-	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
+	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
+	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
@@ -292,6 +293,23 @@ func (m *mockOrderRepo) GetOrderStatusHistory(ctx context.Context, orderID strin
 	return cp, nil
 }
 
+func (m *mockOrderRepo) ListExpiredUnpaidOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	ids := make([]string, 0)
+	for id, o := range m.orders {
+		if o.OrderType != model.OrderTypeCOD &&
+			(o.Status == model.OrderStatusPendingPayment || o.Status == model.OrderStatusPaymentFailed) &&
+			!o.CreatedAt.After(cutoff) {
+			ids = append(ids, id)
+			if limit > 0 && len(ids) >= limit {
+				break
+			}
+		}
+	}
+	return ids, nil
+}
+
 func (m *mockOrderRepo) CreateOrderWithOutbox(
 	ctx context.Context,
 	orderID string,
@@ -464,8 +482,8 @@ func TestOrderService_CreateOrder_SingleStore_Success(t *testing.T) {
 	}
 
 	order := result.PrimaryOrder
-	if order.Status != model.OrderStatusCreated {
-		t.Errorf("expected order status CREATED, got %s", order.Status)
+	if order.Status != model.OrderStatusPendingPayment {
+		t.Errorf("expected order status PENDING_PAYMENT, got %s", order.Status)
 	}
 	if order.PaymentStatus != model.PaymentStatusPending {
 		t.Errorf("expected payment status PENDING, got %s", order.PaymentStatus)
@@ -611,8 +629,8 @@ func TestOrderService_CreateOrder_MultiStoreSplit(t *testing.T) {
 		if o.ParentOrderID == nil || *o.ParentOrderID != result.ParentOrderID {
 			t.Errorf("order %s does not share parent_order_id %s", o.ID, result.ParentOrderID)
 		}
-		if o.Status != model.OrderStatusCreated {
-			t.Errorf("expected status CREATED, got %s", o.Status)
+		if o.Status != model.OrderStatusPendingPayment {
+			t.Errorf("expected status PENDING_PAYMENT, got %s", o.Status)
 		}
 		switch o.StoreID {
 		case storeA:
@@ -1996,5 +2014,171 @@ func TestListStoreOrders_RetrievalFilteringAndPagination(t *testing.T) {
 	}
 	if myRes.Total != 3 || len(myRes.Orders) != 3 {
 		t.Fatalf("expected 3 orders for buyer1 across stores, got total=%d len=%d", myRes.Total, len(myRes.Orders))
+	}
+}
+
+func TestOrderService_Issue1_OnlinePendingCartDeferral_COD_And_Expiry(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New().String()
+	storeID := uuid.New().String()
+	productID := uuid.New().String()
+
+	repo := newMockOrderRepo()
+	cartClient := &mockCartClient{
+		carts: map[string]*cartpb.Cart{
+			userID: {
+				Id:     "cart-issue1",
+				UserId: userID,
+				Items: []*cartpb.CartItem{
+					{ProductId: productID, StoreId: storeID, Quantity: 1, UnitPrice: 100.0},
+				},
+			},
+		},
+	}
+	prodClient := &mockProductClient{
+		products: map[string]*productpb.Product{
+			productID: {
+				Id: productID, StoreId: storeID, Sku: "SKU-I1", Name: "Widget",
+				Price: 100.0, Tax: 10.0, Status: "PUBLISHED",
+			},
+		},
+	}
+	invClient := &mockInventoryClient{
+		stocks: map[string]*inventorypb.StockItem{
+			productID: {ProductId: productID, AvailableQuantity: 10},
+		},
+	}
+
+	svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+	// 1. Online order starts in PENDING_PAYMENT and does NOT clear cart immediately.
+	onlineRes, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+		UserID:          userID,
+		ShippingAddress: "123 Main St",
+		OrderType:       "ONLINE",
+		IdempotencyKey:  "idemp-online-1",
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder online failed: %v", err)
+	}
+	onlineOrder := onlineRes.PrimaryOrder
+	if onlineOrder.Status != model.OrderStatusPendingPayment {
+		t.Fatalf("expected online order status PENDING_PAYMENT, got %s", onlineOrder.Status)
+	}
+	if len(cartClient.clearCalls) != 0 {
+		t.Fatalf("expected cart NOT to be cleared before online payment confirmation, got %d clear calls", len(cartClient.clearCalls))
+	}
+
+	// Unpaid online order cannot transition to PROCESSING or CONFIRMED.
+	if _, err := svc.UpdateOrderStatus(ctx, onlineOrder.ID, model.OrderStatusProcessing); err == nil {
+		t.Fatal("expected unpaid online order transition to PROCESSING to fail")
+	}
+
+	// 2. Payment success transitions order to PAID and clears cart.
+	if _, err := svc.HandlePaymentSuccessful(ctx, &events.PaymentSuccessfulEvent{
+		OrderID:   onlineOrder.ID,
+		PaymentID: "pay-1",
+	}, "corr-1", "trace-1"); err != nil {
+		t.Fatalf("HandlePaymentSuccessful failed: %v", err)
+	}
+	if len(cartClient.clearCalls) != 1 {
+		t.Fatalf("expected cart to be cleared after HandlePaymentSuccessful, got %d clear calls", len(cartClient.clearCalls))
+	}
+
+	// 3. COD order starts in CONFIRMED with PENDING payment_status and clears cart immediately.
+	codRes, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+		UserID:          userID,
+		ShippingAddress: "123 Main St",
+		OrderType:       "COD",
+		IdempotencyKey:  "idemp-cod-1",
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder COD failed: %v", err)
+	}
+	codOrder := codRes.PrimaryOrder
+	if codOrder.Status != model.OrderStatusConfirmed || codOrder.OrderType != model.OrderTypeCOD || codOrder.PaymentStatus != model.PaymentStatusPending {
+		t.Fatalf("expected COD order CONFIRMED with PENDING payment, got status=%s type=%s payment=%s", codOrder.Status, codOrder.OrderType, codOrder.PaymentStatus)
+	}
+	if len(cartClient.clearCalls) != 2 {
+		t.Fatalf("expected COD order creation to clear cart immediately, got %d clear calls", len(cartClient.clearCalls))
+	}
+
+	// 4. Stale unpaid online order is expired & cancelled, while COD order is untouched.
+	staleOnline, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+		UserID:          userID,
+		ShippingAddress: "123 Main St",
+		OrderType:       "ONLINE",
+		IdempotencyKey:  "idemp-online-stale",
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder stale online failed: %v", err)
+	}
+	repo.mu.Lock()
+	repo.orders[staleOnline.PrimaryOrder.ID].CreatedAt = time.Now().UTC().Add(-30 * time.Minute)
+	repo.mu.Unlock()
+
+	expiredCount, err := svc.ExpireUnpaidOrders(ctx, 15*time.Minute)
+	if err != nil || expiredCount != 1 {
+		t.Fatalf("expected 1 expired unpaid online order, got count=%d err=%v", expiredCount, err)
+	}
+	expiredOrd, _ := repo.GetOrderByID(ctx, staleOnline.PrimaryOrder.ID)
+	if expiredOrd.Status != model.OrderStatusCancelled {
+		t.Fatalf("expected expired online order to be CANCELLED, got %s", expiredOrd.Status)
+	}
+}
+
+type mockOrderPaymentClient struct {
+	payments map[string]*paymentpb.Payment
+	err      error
+}
+
+func (m *mockOrderPaymentClient) GetPaymentByOrderID(ctx context.Context, orderID string) (*paymentpb.Payment, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	p, ok := m.payments[orderID]
+	if !ok {
+		return nil, status.Error(codes.NotFound, "payment not found")
+	}
+	return p, nil
+}
+
+func TestOrderService_ExpireUnpaidOrders_SkipsAlreadyPaidOrder(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockOrderRepo()
+	orderID := uuid.New().String()
+	userID := uuid.New().String()
+
+	repo.orders[orderID] = &model.Order{
+		ID:            orderID,
+		OrderNumber:   "ORD-PAID-STALE",
+		UserID:        userID,
+		StoreID:       uuid.New().String(),
+		OrderType:     model.OrderTypeOnline,
+		Status:        model.OrderStatusPendingPayment,
+		PaymentStatus: model.PaymentStatusPending,
+		TotalAmount:   250.0,
+		Currency:      "INR",
+		CreatedAt:     time.Now().UTC().Add(-30 * time.Minute),
+	}
+
+	payClient := &mockOrderPaymentClient{
+		payments: map[string]*paymentpb.Payment{
+			orderID: {Id: "pmt-success-1", OrderId: orderID, Status: "SUCCESS"},
+		},
+	}
+
+	svc := service.NewOrderService(repo, nil, nil, nil, nil, 5, nil, payClient)
+
+	expiredCount, err := svc.ExpireUnpaidOrders(ctx, 15*time.Minute)
+	if err != nil {
+		t.Fatalf("ExpireUnpaidOrders returned unexpected error: %v", err)
+	}
+	if expiredCount != 0 {
+		t.Fatalf("expected 0 expired orders when payment already succeeded, got %d", expiredCount)
+	}
+	ord, _ := repo.GetOrderByID(ctx, orderID)
+	if ord.Status != model.OrderStatusPaid || ord.PaymentStatus != model.PaymentStatusPaid {
+		t.Fatalf("expected order to be synced to PAID instead of cancelled, got status=%s payment=%s", ord.Status, ord.PaymentStatus)
 	}
 }

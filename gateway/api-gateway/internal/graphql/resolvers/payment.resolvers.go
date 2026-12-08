@@ -7,6 +7,7 @@ package resolvers
 import (
 	"context"
 
+	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
@@ -34,6 +35,19 @@ func (r *mutationResolver) ProcessPayment(ctx context.Context, input model.Proce
 	userID := ""
 	if userCtx != nil {
 		userID = userCtx.UserID
+	}
+
+	if userCtx != nil && userCtx.Role != auth.RoleAdmin && r.ClientMgr.OrderClient != nil {
+		ordResp, err := r.ClientMgr.OrderClient.GetOrder(ctx, &orderpb.GetOrderRequest{
+			Id:     input.OrderID,
+			UserId: userID,
+		})
+		if err != nil {
+			return nil, grpcclient.TranslateGRPCError(err)
+		}
+		if ordResp.GetOrder() == nil || ordResp.GetOrder().GetUserId() != userID {
+			return nil, appErrors.Forbidden("you do not have permission to pay for this order")
+		}
 	}
 
 	req := &paymentpb.ProcessPaymentRequest{
@@ -136,6 +150,69 @@ func (r *mutationResolver) CancelPayment(ctx context.Context, paymentID *string,
 	}
 
 	resp, err := r.ClientMgr.PaymentClient.CancelPayment(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapPayment(resp.Payment), nil
+}
+
+// VerifyPayment is the resolver for the verifyPayment field.
+func (r *mutationResolver) VerifyPayment(ctx context.Context, input model.VerifyPaymentInput) (*model.Payment, error) {
+	if r.ClientMgr == nil || r.ClientMgr.PaymentClient == nil {
+		return nil, appErrors.Internal(nil, "payment client unavailable")
+	}
+
+	userCtx, ok := auth.UserFromContext(ctx)
+	if !ok || userCtx == nil {
+		return nil, appErrors.Unauthorized("authentication required")
+	}
+
+	var pid, oid, gwOrderID string
+	if input.PaymentID != nil {
+		pid = *input.PaymentID
+	}
+	if input.OrderID != nil {
+		oid = *input.OrderID
+	}
+	if input.GatewayOrderID != nil {
+		gwOrderID = *input.GatewayOrderID
+	}
+
+	if pid == "" && oid == "" {
+		return nil, appErrors.BadRequest("paymentId or orderId is required")
+	}
+
+	if userCtx.Role != auth.RoleAdmin {
+		var existing *paymentpb.Payment
+		if pid != "" {
+			resp, err := r.ClientMgr.PaymentClient.GetPayment(ctx, &paymentpb.GetPaymentRequest{Id: pid})
+			if err != nil {
+				return nil, grpcclient.TranslateGRPCError(err)
+			}
+			existing = resp.GetPayment()
+		} else {
+			resp, err := r.ClientMgr.PaymentClient.GetPaymentByOrderID(ctx, &paymentpb.GetPaymentByOrderIDRequest{OrderId: oid})
+			if err != nil {
+				return nil, grpcclient.TranslateGRPCError(err)
+			}
+			existing = resp.GetPayment()
+		}
+		if existing == nil {
+			return nil, appErrors.NotFound("payment not found")
+		}
+		if existing.UserId != userCtx.UserID {
+			return nil, appErrors.Forbidden("you do not have permission to verify this payment")
+		}
+	}
+
+	resp, err := r.ClientMgr.PaymentClient.VerifyPayment(ctx, &paymentpb.VerifyPaymentRequest{
+		PaymentId:        pid,
+		OrderId:          oid,
+		GatewayOrderId:   gwOrderID,
+		GatewayPaymentId: input.GatewayPaymentID,
+		GatewaySignature: input.GatewaySignature,
+	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}

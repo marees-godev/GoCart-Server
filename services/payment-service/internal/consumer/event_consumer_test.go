@@ -498,6 +498,9 @@ func (s *contextCheckService) CreateRefund(ctx context.Context, dto *service.Cre
 func (s *contextCheckService) CancelPayment(ctx context.Context, dto *service.CancelPaymentDTO) (*model.Payment, error) {
 	return nil, nil
 }
+func (s *contextCheckService) VerifyPayment(ctx context.Context, dto *service.VerifyPaymentDTO) (*model.Payment, bool, error) {
+	return nil, false, nil
+}
 func (s *contextCheckService) GetRefundsByPaymentID(ctx context.Context, paymentID string) ([]*model.Refund, error) {
 	return nil, nil
 }
@@ -555,6 +558,9 @@ func (m *mockPaymentServiceForConsumer) CreateRefund(ctx context.Context, dto *s
 }
 func (m *mockPaymentServiceForConsumer) CancelPayment(ctx context.Context, dto *service.CancelPaymentDTO) (*model.Payment, error) {
 	return nil, nil
+}
+func (m *mockPaymentServiceForConsumer) VerifyPayment(ctx context.Context, dto *service.VerifyPaymentDTO) (*model.Payment, bool, error) {
+	return nil, false, nil
 }
 func (m *mockPaymentServiceForConsumer) GetRefundsByPaymentID(ctx context.Context, paymentID string) ([]*model.Refund, error) {
 	return nil, nil
