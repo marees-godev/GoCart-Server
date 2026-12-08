@@ -414,9 +414,12 @@ func (s *paymentService) VerifyPayment(ctx context.Context, dto *VerifyPaymentDT
 		return nil, false, appErrors.BadRequest(fmt.Sprintf("cannot verify payment in %s status", payment.Status))
 	}
 
-	gatewayOrderID := payment.GatewayTransactionID
+	gatewayOrderID := strings.TrimSpace(payment.GatewayTransactionID)
 	if gatewayOrderID == "" {
-		gatewayOrderID = dto.GatewayOrderID
+		return nil, false, appErrors.FailedPrecondition("gateway order id is not initialized for this payment")
+	}
+	if dto.GatewayOrderID != "" && dto.GatewayOrderID != gatewayOrderID {
+		return nil, false, appErrors.BadRequest("gateway_order_id does not match initiated payment")
 	}
 
 	gwCtx, cancel := context.WithTimeout(ctx, s.gatewayTimeout)
@@ -438,16 +441,7 @@ func (s *paymentService) VerifyPayment(ctx context.Context, dto *VerifyPaymentDT
 		if gwResp != nil && gwResp.FailureReason != "" {
 			reason = gwResp.FailureReason
 		}
-		updated, updErr := s.repo.UpdatePaymentStatus(ctx, payment.ID, model.PaymentStatusFailed, dto.GatewayPaymentID, reason)
-		if updErr != nil {
-			return nil, false, updErr
-		}
-		if s.orderClient != nil {
-			if ordErr := s.orderClient.UpdateOrderStatus(ctx, payment.OrderID, "PAYMENT_FAILED"); ordErr != nil {
-				slog.WarnContext(ctx, "failed to sync order status to PAYMENT_FAILED on verification failure", "order_id", payment.OrderID, "error", ordErr)
-			}
-		}
-		return updated, false, appErrors.BadRequest(reason)
+		return payment, false, appErrors.BadRequest(reason)
 	}
 
 	txID := gwResp.GatewayTransactionID
@@ -458,12 +452,32 @@ func (s *paymentService) VerifyPayment(ctx context.Context, dto *VerifyPaymentDT
 	if err != nil {
 		return nil, false, err
 	}
-	if s.orderClient != nil {
-		if ordErr := s.orderClient.UpdateOrderStatus(ctx, payment.OrderID, "PAID"); ordErr != nil {
-			slog.WarnContext(ctx, "failed to sync order status to PAID after verification", "order_id", payment.OrderID, "error", ordErr)
+	s.syncOrderPaidWithRetry(ctx, payment.OrderID)
+	return updated, true, nil
+}
+
+func (s *paymentService) syncOrderPaidWithRetry(ctx context.Context, orderID string) {
+	if s.orderClient == nil {
+		return
+	}
+	backoffs := []time.Duration{0, 100 * time.Millisecond, 250 * time.Millisecond}
+	var lastErr error
+	for _, wait := range backoffs {
+		if wait > 0 {
+			select {
+			case <-ctx.Done():
+				slog.WarnContext(ctx, "context cancelled while syncing order status to PAID; relying on outbox", "order_id", orderID, "error", ctx.Err())
+				return
+			case <-time.After(wait):
+			}
+		}
+		if err := s.orderClient.UpdateOrderStatus(ctx, orderID, "PAID"); err == nil {
+			return
+		} else {
+			lastErr = err
 		}
 	}
-	return updated, true, nil
+	slog.WarnContext(ctx, "failed to sync order status to PAID after retries; relying on PaymentSuccessful outbox event", "order_id", orderID, "error", lastErr)
 }
 
 func (s *paymentService) CreateRefund(ctx context.Context, dto *CreateRefundDTO) (*model.Refund, error) {

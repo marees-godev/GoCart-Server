@@ -61,6 +61,7 @@ type orderService struct {
 	productClient   client.ProductClient
 	inventoryClient client.InventoryClient
 	deliveryClient  client.DeliveryClient
+	paymentClient   client.PaymentClient
 	clientTimeout   time.Duration
 	log             *slog.Logger
 }
@@ -73,6 +74,7 @@ func NewOrderService(
 	deliveryClient client.DeliveryClient,
 	timeoutSeconds int,
 	log *slog.Logger,
+	paymentClient ...client.PaymentClient,
 ) OrderService {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 5
@@ -80,12 +82,17 @@ func NewOrderService(
 	if log == nil {
 		log = slog.Default()
 	}
+	var pc client.PaymentClient
+	if len(paymentClient) > 0 {
+		pc = paymentClient[0]
+	}
 	return &orderService{
 		repo:            repo,
 		cartClient:      cartClient,
 		productClient:   productClient,
 		inventoryClient: inventoryClient,
 		deliveryClient:  deliveryClient,
+		paymentClient:   pc,
 		clientTimeout:   time.Duration(timeoutSeconds) * time.Second,
 		log:             log,
 	}
@@ -1123,11 +1130,29 @@ func (s *orderService) ExpireUnpaidOrders(ctx context.Context, ttl time.Duration
 		if err != nil || order == nil {
 			continue
 		}
-		if order.OrderType == model.OrderTypeCOD {
+		if order.OrderType == model.OrderTypeCOD || order.PaymentStatus == model.PaymentStatusPaid {
 			continue
 		}
 		if order.Status != model.OrderStatusPendingPayment && order.Status != model.OrderStatusPaymentFailed {
 			continue
+		}
+		if s.paymentClient != nil {
+			checkCtx, cancel := context.WithTimeout(ctx, s.clientTimeout)
+			pmt, pmtErr := s.paymentClient.GetPaymentByOrderID(checkCtx, order.ID)
+			cancel()
+			if pmtErr != nil {
+				if status.Code(pmtErr) != codes.NotFound {
+					s.log.Warn("Skipping unpaid order expiry check because payment lookup failed", "order_id", id, "error", pmtErr)
+					continue
+				}
+			} else if pmt != nil && strings.EqualFold(pmt.GetStatus(), "SUCCESS") {
+				s.log.Info("Skipping expiry for already-paid order and syncing PAID status", "order_id", id, "payment_id", pmt.GetId())
+				_, _ = s.HandlePaymentSuccessful(ctx, &events.PaymentSuccessfulEvent{
+					OrderID:   order.ID,
+					PaymentID: pmt.GetId(),
+				}, "", "")
+				continue
+			}
 		}
 		if _, err := s.cancelOrderSystem(ctx, order, "Unpaid order expired", "", ""); err != nil {
 			s.log.Warn("Failed to expire unpaid order", "order_id", id, "error", err)

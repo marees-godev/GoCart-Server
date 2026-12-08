@@ -203,12 +203,6 @@ func (h *PaymentHandler) PaymentCallback(c *fiber.Ctx) error {
 			} else {
 				if h.gwConfig.RazorpayKeySecret != "" && !gateway.VerifyRazorpayPaymentSignature(orderID, paymentID, signature, h.gwConfig.RazorpayKeySecret) {
 					h.log.Warn("invalid razorpay signature on payment callback", "payment_id", pmt.ID, "order_id", orderID)
-					_, _ = h.paymentRepo.UpdatePaymentStatus(c.UserContext(), pmt.ID, model.PaymentStatusFailed, paymentID, "invalid payment signature")
-					if h.orderClient != nil && pmt.OrderID != "" {
-						callCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-						_ = h.orderClient.UpdateOrderStatus(callCtx, pmt.OrderID, "PAYMENT_FAILED")
-						cancel()
-					}
 					return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 						"status":  "failed",
 						"message": "invalid payment signature",

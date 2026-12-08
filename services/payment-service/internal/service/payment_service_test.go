@@ -2,6 +2,9 @@ package service_test
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -351,7 +354,9 @@ func (m *mockPaymentRepo) UpdateRefundStatus(ctx context.Context, id string, sta
 
 // In-Memory Order Client Mock
 type mockOrderClient struct {
-	orders map[string]*client.AuthoritativeOrder
+	orders          map[string]*client.AuthoritativeOrder
+	failUpdateCount int
+	updateCalls     int
 }
 
 func newMockOrderClient() *mockOrderClient {
@@ -369,6 +374,11 @@ func (m *mockOrderClient) GetOrder(ctx context.Context, orderID string) (*client
 }
 
 func (m *mockOrderClient) UpdateOrderStatus(ctx context.Context, orderID string, status string) error {
+	m.updateCalls++
+	if m.failUpdateCount > 0 {
+		m.failUpdateCount--
+		return errors.New("temporary order-service rpc error")
+	}
 	if ord, ok := m.orders[orderID]; ok {
 		ord.Status = status
 	}
@@ -2719,4 +2729,113 @@ func TestPaymentService_ProcessReturnRefund_OrderClientError_NeverFallsBackToTot
 	if err == nil {
 		t.Fatalf("expected error when order client fails, got nil (never fall back to total amount)")
 	}
+}
+
+func TestPaymentService_VerifyPayment_ReviewFixes(t *testing.T) {
+	ctx := context.Background()
+	secret := "rzp_test_secret_review"
+	gw := gateway.NewRazorpayGateway("rzp_test_key", secret, 2*time.Second, "")
+
+	t.Run("rejects missing persisted gateway order id and mismatched gateway_order_id", func(t *testing.T) {
+		repo := newMockPaymentRepo()
+		orderClient := newMockOrderClient()
+		svc := service.NewPaymentService(repo, gw, orderClient)
+
+		noGwID := &model.Payment{
+			ID:        "pmt-no-gw",
+			OrderID:   "ord-no-gw",
+			Status:    model.PaymentStatusPending,
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		}
+		repo.payments[noGwID.ID] = noGwID
+
+		_, verified, err := svc.VerifyPayment(ctx, &service.VerifyPaymentDTO{
+			PaymentID:        noGwID.ID,
+			GatewayOrderID:   "order_attacker",
+			GatewayPaymentID: "pay_attacker",
+			GatewaySignature: "sig_attacker",
+		})
+		if err == nil || verified {
+			t.Fatalf("expected error when persisted GatewayTransactionID is empty, got verified=%v err=%v", verified, err)
+		}
+
+		withGwID := &model.Payment{
+			ID:                   "pmt-with-gw",
+			OrderID:              "ord-with-gw",
+			Status:               model.PaymentStatusPending,
+			GatewayTransactionID: "order_expected_123",
+			CreatedAt:            time.Now(),
+			UpdatedAt:            time.Now(),
+		}
+		repo.payments[withGwID.ID] = withGwID
+
+		_, verified, err = svc.VerifyPayment(ctx, &service.VerifyPaymentDTO{
+			PaymentID:        withGwID.ID,
+			GatewayOrderID:   "order_other_999",
+			GatewayPaymentID: "pay_other_999",
+			GatewaySignature: "sig_other_999",
+		})
+		if err == nil || verified {
+			t.Fatalf("expected error on mismatched gateway_order_id, got verified=%v err=%v", verified, err)
+		}
+	})
+
+	t.Run("invalid signature keeps payment PENDING so valid retry succeeds with order sync retry", func(t *testing.T) {
+		repo := newMockPaymentRepo()
+		orderClient := newMockOrderClient()
+		orderClient.orders["ord-retry-1"] = &client.AuthoritativeOrder{
+			ID:          "ord-retry-1",
+			Status:      "PENDING_PAYMENT",
+			TotalAmount: 100.0,
+			Currency:    "INR",
+		}
+		orderClient.failUpdateCount = 2 // Fail first 2 attempts, succeed on 3rd retry
+		svc := service.NewPaymentService(repo, gw, orderClient)
+
+		pmt := &model.Payment{
+			ID:                   "pmt-retry-1",
+			OrderID:              "ord-retry-1",
+			Status:               model.PaymentStatusPending,
+			GatewayTransactionID: "order_rzp_valid_1",
+			CreatedAt:            time.Now(),
+			UpdatedAt:            time.Now(),
+		}
+		repo.payments[pmt.ID] = pmt
+
+		// 1. Invalid signature must NOT transition payment to FAILED
+		_, verified, err := svc.VerifyPayment(ctx, &service.VerifyPaymentDTO{
+			PaymentID:        pmt.ID,
+			GatewayOrderID:   "order_rzp_valid_1",
+			GatewayPaymentID: "pay_rzp_1",
+			GatewaySignature: "wrong_signature",
+		})
+		if err == nil || verified {
+			t.Fatalf("expected error on invalid signature, got verified=%v err=%v", verified, err)
+		}
+		if repo.payments[pmt.ID].Status != model.PaymentStatusPending {
+			t.Fatalf("expected payment to remain PENDING after invalid signature, got %s", repo.payments[pmt.ID].Status)
+		}
+		if orderClient.orders["ord-retry-1"].Status != "PENDING_PAYMENT" {
+			t.Fatalf("expected order to remain PENDING_PAYMENT after invalid signature, got %s", orderClient.orders["ord-retry-1"].Status)
+		}
+
+		// 2. Subsequent valid signature succeeds and retries order update
+		h := hmac.New(sha256.New, []byte(secret))
+		h.Write([]byte("order_rzp_valid_1|pay_rzp_1"))
+		validSig := hex.EncodeToString(h.Sum(nil))
+
+		updated, verified, err := svc.VerifyPayment(ctx, &service.VerifyPaymentDTO{
+			PaymentID:        pmt.ID,
+			GatewayOrderID:   "order_rzp_valid_1",
+			GatewayPaymentID: "pay_rzp_1",
+			GatewaySignature: validSig,
+		})
+		if err != nil || !verified || updated.Status != model.PaymentStatusSuccess {
+			t.Fatalf("expected retry with valid signature to succeed, got updated=%+v verified=%v err=%v", updated, verified, err)
+		}
+		if orderClient.orders["ord-retry-1"].Status != "PAID" || orderClient.updateCalls != 3 {
+			t.Fatalf("expected order status PAID after 3 retry calls, got status=%s calls=%d", orderClient.orders["ord-retry-1"].Status, orderClient.updateCalls)
+		}
+	})
 }
