@@ -11,6 +11,7 @@ import (
 	notificationpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/notification"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
+	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	userpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/user"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/client"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
@@ -62,21 +63,24 @@ func (m *mockUserForOrderTest) GetUser(ctx context.Context, in *userpb.GetUserRe
 
 type mockOrderServiceClient struct {
 	orderpb.OrderServiceClient
-	createResp *orderpb.CreateOrderResponse
-	createErr  error
-	getResp    *orderpb.GetOrderResponse
-	getErr     error
-	listResp   *orderpb.ListOrdersResponse
-	listErr    error
-	cancelResp *orderpb.CancelOrderResponse
-	cancelErr  error
-	updateResp *orderpb.UpdateOrderStatusResponse
-	updateErr  error
+	createResp    *orderpb.CreateOrderResponse
+	createErr     error
+	getResp       *orderpb.GetOrderResponse
+	getErr        error
+	listResp      *orderpb.ListOrdersResponse
+	listErr       error
+	listStoreResp *orderpb.ListOrdersResponse
+	listStoreErr  error
+	cancelResp    *orderpb.CancelOrderResponse
+	cancelErr     error
+	updateResp    *orderpb.UpdateOrderStatusResponse
+	updateErr     error
 
-	lastCreateReq *orderpb.CreateOrderRequest
-	lastGetReq    *orderpb.GetOrderRequest
-	lastListReq   *orderpb.ListOrdersRequest
-	lastCancelReq *orderpb.CancelOrderRequest
+	lastCreateReq    *orderpb.CreateOrderRequest
+	lastGetReq       *orderpb.GetOrderRequest
+	lastListReq      *orderpb.ListOrdersRequest
+	lastListStoreReq *orderpb.ListStoreOrdersRequest
+	lastCancelReq    *orderpb.CancelOrderRequest
 }
 
 func (m *mockOrderServiceClient) CreateOrder(ctx context.Context, in *orderpb.CreateOrderRequest, opts ...grpcPkg.CallOption) (*orderpb.CreateOrderResponse, error) {
@@ -101,6 +105,14 @@ func (m *mockOrderServiceClient) ListOrders(ctx context.Context, in *orderpb.Lis
 		return nil, m.listErr
 	}
 	return m.listResp, nil
+}
+
+func (m *mockOrderServiceClient) ListStoreOrders(ctx context.Context, in *orderpb.ListStoreOrdersRequest, opts ...grpcPkg.CallOption) (*orderpb.ListOrdersResponse, error) {
+	m.lastListStoreReq = in
+	if m.listStoreErr != nil {
+		return nil, m.listStoreErr
+	}
+	return m.listStoreResp, nil
 }
 
 func (m *mockOrderServiceClient) CancelOrder(ctx context.Context, in *orderpb.CancelOrderRequest, opts ...grpcPkg.CallOption) (*orderpb.CancelOrderResponse, error) {
@@ -835,5 +847,133 @@ func TestOrderResolvers_CreateOrder_InvalidContactNumber_Fails(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected error for invalid contactNumber %q, got nil", badContact)
 		}
+	}
+}
+
+func TestOrderResolvers_StoreOrders_AuthFilteringAndPagination(t *testing.T) {
+	storeID := "store-123"
+	ownerMerchantID := "merchant-owner"
+	otherMerchantID := "merchant-other"
+	customerID := "customer-1"
+	adminID := "admin-1"
+
+	storeClient := &stubStoreClientOps{
+		stores: map[string]*storepb.Store{
+			storeID: {Id: storeID, MerchantId: ownerMerchantID},
+		},
+	}
+
+	mockOrder := &mockOrderServiceClient{
+		listStoreResp: &orderpb.ListOrdersResponse{
+			Orders: []*orderpb.Order{
+				{
+					Id:              "ord-store-1",
+					OrderNumber:     "ORD-9001",
+					UserId:          customerID,
+					StoreId:         storeID,
+					Status:          "CONFIRMED",
+					OrderStatus:     "CONFIRMED",
+					PaymentStatus:   "PAID",
+					OrderType:       "ONLINE",
+					TotalAmount:     149.99,
+					ShippingAddress: `{"city":"Austin"}`,
+					Items: []*orderpb.OrderItem{
+						{Id: "oi-1", ProductId: "prod-1", StoreId: storeID, ProductName: "Shoes", Quantity: 1, UnitPrice: 149.99, TotalPrice: 149.99},
+					},
+				},
+			},
+			Total: 12,
+		},
+		listResp: &orderpb.ListOrdersResponse{
+			Orders: []*orderpb.Order{
+				{Id: "ord-my-1", UserId: customerID, Status: "PAID", TotalAmount: 50.0},
+			},
+			Total: 1,
+		},
+	}
+
+	r := NewResolver(&grpc.Clients{
+		OrderClient: mockOrder,
+		StoreClient: storeClient,
+	}, "1.0.0")
+	q := &queryResolver{r}
+
+	// 1. Unauthenticated -> Unauthorized
+	if _, err := q.StoreOrders(context.Background(), storeID, nil, nil, nil); err == nil {
+		t.Fatal("expected error for unauthenticated StoreOrders")
+	}
+
+	// 2. Customer role -> Forbidden
+	customerCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: customerID, Role: auth.RoleCustomer})
+	if _, err := q.StoreOrders(customerCtx, storeID, nil, nil, nil); err == nil {
+		t.Fatal("expected forbidden for customer calling StoreOrders")
+	}
+
+	// 3. Non-owner merchant -> Forbidden
+	otherMerchantCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: otherMerchantID, Role: auth.RoleMerchant})
+	if _, err := q.StoreOrders(otherMerchantCtx, storeID, nil, nil, nil); err == nil {
+		t.Fatal("expected forbidden for non-owner merchant calling StoreOrders")
+	}
+
+	// 4. Owner merchant with status filter & pagination
+	ownerCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: ownerMerchantID, Role: auth.RoleMerchant})
+	statusFilter := " CONFIRMED "
+	limit := 10
+	offset := 20
+	res, err := q.StoreOrders(ownerCtx, storeID, &statusFilter, &limit, &offset)
+	if err != nil {
+		t.Fatalf("expected owner StoreOrders to succeed, got: %v", err)
+	}
+	if mockOrder.lastListStoreReq == nil {
+		t.Fatal("expected ListStoreOrders gRPC call")
+	}
+	if mockOrder.lastListStoreReq.GetStoreId() != storeID ||
+		mockOrder.lastListStoreReq.GetStatus() != "CONFIRMED" ||
+		mockOrder.lastListStoreReq.GetLimit() != 10 ||
+		mockOrder.lastListStoreReq.GetOffset() != 20 {
+		t.Fatalf("unexpected gRPC request: %+v", mockOrder.lastListStoreReq)
+	}
+	if res.Total != 12 || len(res.Orders) != 1 {
+		t.Fatalf("expected total=12, len=1, got total=%d len=%d", res.Total, len(res.Orders))
+	}
+	ord := res.Orders[0]
+	if ord.UserID != customerID || ord.StoreID == nil || *ord.StoreID != storeID || len(ord.Items) != 1 {
+		t.Fatalf("unexpected mapped order details: %+v", ord)
+	}
+	if ord.PaymentStatus == nil || *ord.PaymentStatus != "PAID" {
+		t.Fatalf("expected paymentStatus PAID, got %v", ord.PaymentStatus)
+	}
+	if ord.OrderType == nil || *ord.OrderType != model.OrderTypeOnline {
+		t.Fatalf("expected orderType ONLINE, got %v", ord.OrderType)
+	}
+
+	// 5. Default pagination when limit/offset are nil
+	if _, err := q.StoreOrders(ownerCtx, storeID, nil, nil, nil); err != nil {
+		t.Fatalf("expected default pagination StoreOrders to succeed, got: %v", err)
+	}
+	if mockOrder.lastListStoreReq.GetLimit() != 20 || mockOrder.lastListStoreReq.GetOffset() != 0 {
+		t.Fatalf("expected default limit=20 offset=0, got limit=%d offset=%d",
+			mockOrder.lastListStoreReq.GetLimit(), mockOrder.lastListStoreReq.GetOffset())
+	}
+
+	// 6. Admin can retrieve orders for any store
+	adminCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: adminID, Role: auth.RoleAdmin})
+	if _, err := q.StoreOrders(adminCtx, storeID, nil, nil, nil); err != nil {
+		t.Fatalf("expected admin StoreOrders to succeed, got: %v", err)
+	}
+
+	// 7. Nil Clients does not panic (falls back / returns clean error)
+	nilClientResolver := &queryResolver{NewResolver(nil, "1.0.0")}
+	if _, err := nilClientResolver.StoreOrders(ownerCtx, storeID, nil, nil, nil); err == nil {
+		t.Fatal("expected error when clients are nil, got nil")
+	}
+
+	// 8. Existing ListMyOrders remains unaffected
+	myRes, err := q.ListMyOrders(customerCtx, nil, nil)
+	if err != nil {
+		t.Fatalf("expected ListMyOrders to succeed, got: %v", err)
+	}
+	if myRes.Total != 1 || len(myRes.Orders) != 1 || myRes.Orders[0].ID != "ord-my-1" {
+		t.Fatalf("unexpected ListMyOrders result: %+v", myRes)
 	}
 }

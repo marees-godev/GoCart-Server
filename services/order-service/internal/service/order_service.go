@@ -733,11 +733,12 @@ func (s *orderService) ListStoreOrders(ctx context.Context, input dto.ListStoreO
 	if _, err := uuid.Parse(storeID); err != nil {
 		return nil, appErrors.BadRequest("invalid store_id format: must be valid UUID")
 	}
-	if st := strings.TrimSpace(input.Status); st != "" && !model.OrderStatus(st).IsValid() {
-		return nil, appErrors.BadRequest(fmt.Sprintf("invalid order status: %s", st))
+	status := strings.ToUpper(strings.TrimSpace(input.Status))
+	if status != "" && !model.OrderStatus(status).IsValid() {
+		return nil, appErrors.BadRequest(fmt.Sprintf("invalid order status: %s", status))
 	}
 
-	orders, total, err := s.repo.ListOrdersByStoreID(ctx, storeID, strings.TrimSpace(input.Status), input.Limit, input.Offset)
+	orders, total, err := s.repo.ListOrdersByStoreID(ctx, storeID, status, input.Limit, input.Offset)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to list store orders")
 	}

@@ -515,7 +515,10 @@ func (r *queryResolver) StoreOrders(ctx context.Context, storeID string, status 
 		return nil, err
 	}
 
-	var storeClient = r.Clients.StoreClient
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
 	if _, err := verifyStoreOwnership(ctx, storeClient, storeID); err != nil {
 		return nil, err
 	}
@@ -524,10 +527,11 @@ func (r *queryResolver) StoreOrders(ctx context.Context, storeID string, status 
 	if status != nil {
 		statusStr = strings.TrimSpace(*status)
 	}
-	var l, o int32
+	var l int32 = 20
 	if limit != nil && *limit > 0 {
 		l = int32(*limit)
 	}
+	var o int32 = 0
 	if offset != nil && *offset >= 0 {
 		o = int32(*offset)
 	}

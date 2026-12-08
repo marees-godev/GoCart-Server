@@ -20,6 +20,7 @@ type mockOrderService struct {
 	createOrderFunc       func(ctx context.Context, input dto.CreateOrderInput) (*dto.CreateOrderResult, error)
 	getOrderFunc          func(ctx context.Context, id string, userID ...string) (*model.Order, error)
 	listOrdersFunc        func(ctx context.Context, input dto.ListOrdersInput) (*dto.ListOrdersResult, error)
+	listStoreOrdersFunc   func(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error)
 	updateOrderStatusFunc func(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error)
 	cancelOrderFunc       func(ctx context.Context, id string, userID string, reason string) (*model.Order, error)
 	getOrderStatusHistory func(ctx context.Context, orderID string) ([]*model.OrderStatusHistory, error)
@@ -47,6 +48,9 @@ func (m *mockOrderService) ListOrders(ctx context.Context, input dto.ListOrdersI
 }
 
 func (m *mockOrderService) ListStoreOrders(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error) {
+	if m.listStoreOrdersFunc != nil {
+		return m.listStoreOrdersFunc(ctx, input)
+	}
 	return &dto.ListOrdersResult{}, nil
 }
 
@@ -331,5 +335,76 @@ func TestOrderGRPCHandler_CancelOrder(t *testing.T) {
 	})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Errorf("expected PermissionDenied, got %v", status.Code(err))
+	}
+}
+
+func TestOrderGRPCHandler_ListStoreOrders(t *testing.T) {
+	ctx := context.Background()
+	storeID := uuid.New().String()
+	orderID := uuid.New().String()
+	buyerID := uuid.New().String()
+
+	var capturedInput dto.ListStoreOrdersInput
+	svc := &mockOrderService{
+		listStoreOrdersFunc: func(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error) {
+			capturedInput = input
+			return &dto.ListOrdersResult{
+				Orders: []*model.Order{
+					{
+						ID:              orderID,
+						OrderNumber:     "ORD-5001",
+						UserID:          buyerID,
+						StoreID:         storeID,
+						Status:          model.OrderStatusConfirmed,
+						PaymentStatus:   model.PaymentStatusPaid,
+						OrderType:       model.OrderTypeOnline,
+						TotalAmount:     249.50,
+						ShippingAddress: `{"city":"Austin"}`,
+						Items: []model.OrderItem{
+							{ID: uuid.New().String(), ProductID: "prod-1", StoreID: storeID, ProductName: "Widget", Quantity: 2, UnitPrice: 124.75, TotalPrice: 249.50},
+						},
+						CreatedAt: time.Now().UTC(),
+						UpdatedAt: time.Now().UTC(),
+					},
+				},
+				Total: 5,
+			}, nil
+		},
+	}
+
+	h := handler.NewOrderGRPCHandler(svc, nil)
+
+	// 1. Missing store_id -> InvalidArgument
+	if _, err := h.ListStoreOrders(ctx, &orderpb.ListStoreOrdersRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument for empty store_id, got %v", status.Code(err))
+	}
+
+	// 2. Valid request forwards filtering & pagination and maps fields
+	resp, err := h.ListStoreOrders(ctx, &orderpb.ListStoreOrdersRequest{
+		StoreId: storeID,
+		Status:  "CONFIRMED",
+		Limit:   10,
+		Offset:  20,
+	})
+	if err != nil {
+		t.Fatalf("ListStoreOrders failed: %v", err)
+	}
+	if capturedInput.StoreID != storeID || capturedInput.Status != "CONFIRMED" || capturedInput.Limit != 10 || capturedInput.Offset != 20 {
+		t.Fatalf("unexpected service input: %+v", capturedInput)
+	}
+	if resp.GetTotal() != 5 || len(resp.GetOrders()) != 1 {
+		t.Fatalf("expected total=5, len=1, got total=%d len=%d", resp.GetTotal(), len(resp.GetOrders()))
+	}
+	got := resp.GetOrders()[0]
+	if got.GetStoreId() != storeID || got.GetUserId() != buyerID || got.GetOrderType() != "ONLINE" || got.GetPaymentStatus() != "PAID" || len(got.GetItems()) != 1 {
+		t.Fatalf("unexpected mapped proto order: %+v", got)
+	}
+
+	// 3. Service error -> gRPC error translation
+	svc.listStoreOrdersFunc = func(ctx context.Context, input dto.ListStoreOrdersInput) (*dto.ListOrdersResult, error) {
+		return nil, appErrors.BadRequest("invalid order status: BOGUS")
+	}
+	if _, err := h.ListStoreOrders(ctx, &orderpb.ListStoreOrdersRequest{StoreId: storeID, Status: "BOGUS"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument for service BadRequest, got %v", status.Code(err))
 	}
 }
