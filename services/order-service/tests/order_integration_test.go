@@ -245,6 +245,23 @@ func (m *inMemOrderRepo) GetOrderStatusHistory(ctx context.Context, orderID stri
 	return cp, nil
 }
 
+func (m *inMemOrderRepo) ListExpiredUnpaidOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	ids := make([]string, 0)
+	for id, o := range m.orders {
+		if o.OrderType != model.OrderTypeCOD &&
+			(o.Status == model.OrderStatusPendingPayment || o.Status == model.OrderStatusPaymentFailed) &&
+			!o.CreatedAt.After(cutoff) {
+			ids = append(ids, id)
+			if limit > 0 && len(ids) >= limit {
+				break
+			}
+		}
+	}
+	return ids, nil
+}
+
 func (m *inMemOrderRepo) CreateOrderWithOutbox(
 	ctx context.Context,
 	orderID string,
@@ -455,8 +472,8 @@ func TestOrderIntegration_EndToEnd_CheckoutValidationAndSplitting(t *testing.T) 
 		if o.GetParentOrderId() != resp.GetParentOrderId() {
 			t.Errorf("order %s has parent_order_id %s, expected %s", o.GetId(), o.GetParentOrderId(), resp.GetParentOrderId())
 		}
-		if o.GetOrderStatus() != "CREATED" {
-			t.Errorf("expected initial status CREATED, got %s", o.GetOrderStatus())
+		if o.GetOrderStatus() != "PENDING_PAYMENT" {
+			t.Errorf("expected initial status PENDING_PAYMENT, got %s", o.GetOrderStatus())
 		}
 		if o.GetPaymentStatus() != "PENDING" {
 			t.Errorf("expected payment status PENDING, got %s", o.GetPaymentStatus())

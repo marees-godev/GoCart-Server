@@ -59,6 +59,36 @@ func VerifyRazorpayWebhookSignature(body []byte, signature, secret string) bool 
 	return hmac.Equal([]byte(expectedSignature), []byte(signature))
 }
 
+// VerifyRazorpayPaymentSignature computes HMAC-SHA256 of "<order_id>|<payment_id>" using keySecret.
+func VerifyRazorpayPaymentSignature(orderID, paymentID, signature, secret string) bool {
+	if secret == "" || orderID == "" || paymentID == "" || signature == "" {
+		return false
+	}
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write([]byte(orderID + "|" + paymentID))
+	expectedSignature := hex.EncodeToString(h.Sum(nil))
+	return hmac.Equal([]byte(expectedSignature), []byte(signature))
+}
+
+func (r *RazorpayGateway) VerifyPayment(ctx context.Context, req *VerifyGatewayRequest) (*VerifyGatewayResponse, error) {
+	if req == nil || req.GatewayOrderID == "" || req.GatewayPaymentID == "" || req.GatewaySignature == "" {
+		return nil, ErrInvalidGatewayInput
+	}
+	if !VerifyRazorpayPaymentSignature(req.GatewayOrderID, req.GatewayPaymentID, req.GatewaySignature, r.keySecret) {
+		slog.WarnContext(ctx, "razorpay payment signature verification failed", "payment_id", req.PaymentID, "gateway_order_id", req.GatewayOrderID)
+		return &VerifyGatewayResponse{
+			Verified:      false,
+			Status:        "FAILED",
+			FailureReason: "invalid razorpay payment signature",
+		}, nil
+	}
+	return &VerifyGatewayResponse{
+		Verified:             true,
+		GatewayTransactionID: req.GatewayPaymentID,
+		Status:               "SUCCESS",
+	}, nil
+}
+
 func (r *RazorpayGateway) VerifyWebhookSignature(body []byte, signature string, secret ...string) bool {
 	sec := r.keySecret
 	if len(secret) > 0 && secret[0] != "" {
@@ -143,10 +173,10 @@ func (r *RazorpayGateway) ProcessPayment(ctx context.Context, req *ProcessGatewa
 		return nil, SanitizeGatewayError(fmt.Errorf("failed to parse razorpay order response: %w", err))
 	}
 
-	slog.InfoContext(ctx, "razorpay order created successfully", "razorpay_order_id", razorpayResp.ID, "status", razorpayResp.Status)
+	slog.InfoContext(ctx, "razorpay order created, awaiting customer payment", "razorpay_order_id", razorpayResp.ID, "status", razorpayResp.Status)
 	return &ProcessGatewayResponse{
 		GatewayTransactionID: razorpayResp.ID,
-		Status:               "SUCCESS",
+		Status:               "PENDING",
 		FailureReason:        "",
 	}, nil
 }

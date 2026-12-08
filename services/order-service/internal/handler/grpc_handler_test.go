@@ -87,6 +87,17 @@ func (m *mockOrderService) HandlePaymentFailed(ctx context.Context, event *event
 	return nil, nil
 }
 
+func (m *mockOrderService) HandlePaymentCancelled(ctx context.Context, event *events.PaymentCancelledEvent, correlationID, traceID string) (*model.Order, error) {
+	return nil, nil
+}
+
+func (m *mockOrderService) ExpireUnpaidOrders(ctx context.Context, ttl time.Duration) (int, error) {
+	return 0, nil
+}
+
+func (m *mockOrderService) StartUnpaidOrderExpirationWorker(ctx context.Context, interval, ttl time.Duration) {
+}
+
 func TestOrderGRPCHandler_CreateOrder(t *testing.T) {
 	ctx := context.Background()
 

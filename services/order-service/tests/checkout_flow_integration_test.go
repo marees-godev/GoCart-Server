@@ -96,8 +96,8 @@ func TestCheckoutFlow_PaymentSuccessful_EndToEnd(t *testing.T) {
 	}
 	createdOrder := resp.GetOrders()[0]
 
-	if createdOrder.GetOrderStatus() != "CREATED" {
-		t.Errorf("expected initial order status CREATED, got: %s", createdOrder.GetOrderStatus())
+	if createdOrder.GetOrderStatus() != "PENDING_PAYMENT" {
+		t.Errorf("expected initial order status PENDING_PAYMENT, got: %s", createdOrder.GetOrderStatus())
 	}
 	if createdOrder.GetPaymentStatus() != "PENDING" {
 		t.Errorf("expected initial payment status PENDING, got: %s", createdOrder.GetPaymentStatus())
@@ -307,8 +307,8 @@ func TestCheckoutFlow_InStock_Success(t *testing.T) {
 		t.Fatalf("expected 1 order created, got %d", len(resp.GetOrders()))
 	}
 	ord := resp.GetOrders()[0]
-	if ord.GetOrderStatus() != "CREATED" {
-		t.Errorf("expected order status CREATED, got %s", ord.GetOrderStatus())
+	if ord.GetOrderStatus() != "PENDING_PAYMENT" {
+		t.Errorf("expected order status PENDING_PAYMENT, got %s", ord.GetOrderStatus())
 	}
 	if ord.GetStoreId() != storeID {
 		t.Errorf("expected store ID %s, got %s", storeID, ord.GetStoreId())

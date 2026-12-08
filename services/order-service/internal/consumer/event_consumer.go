@@ -81,6 +81,28 @@ func (c *OrderEventConsumer) HandleEvent(ctx context.Context, envelope *events.E
 		}
 		return nil
 
+	case events.EventTypePaymentCancelled:
+		var payload events.PaymentCancelledEvent
+		if err := envelope.UnmarshalData(&payload); err != nil {
+			return fmt.Errorf("failed to unmarshal PaymentCancelledEvent payload: %w", err)
+		}
+		if strings.TrimSpace(payload.OrderID) == "" {
+			payload.OrderID = envelope.AggregateID
+		}
+		_, err := c.orderService.HandlePaymentCancelled(ctx, &payload, envelope.CorrelationID, envelope.TraceID)
+		if err != nil {
+			var appErr *appErrors.AppError
+			if errors.As(err, &appErr) && (appErr.Code == appErrors.CodeBadRequest || appErr.Code == appErrors.CodeConflict || appErr.Code == appErrors.CodeNotFound) {
+				slog.WarnContext(ctx, "non-retryable error in HandlePaymentCancelled, acknowledging event",
+					"order_id", payload.OrderID,
+					"error", err,
+				)
+				return nil
+			}
+			return err
+		}
+		return nil
+
 	case events.EventTypeOrderShipped:
 		var payload events.OrderShippedEvent
 		if err := envelope.UnmarshalData(&payload); err != nil {

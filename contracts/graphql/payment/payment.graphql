@@ -30,6 +30,14 @@ input ProcessPaymentInput {
   idempotencyKey: String!
 }
 
+input VerifyPaymentInput {
+  paymentId: ID
+  orderId: String
+  gatewayOrderId: String
+  gatewayPaymentId: String!
+  gatewaySignature: String!
+}
+
 extend type Query {
   payment(id: ID!): Payment @auth
   paymentByOrderId(orderId: String!): Payment @auth
@@ -39,5 +47,6 @@ extend type Mutation {
   processPayment(input: ProcessPaymentInput!): Payment @auth
   createRefund(paymentId: ID!, amount: Float!, reason: String, idempotencyKey: String): RefundPayload @auth(requires: [ADMIN, MERCHANT])
   cancelPayment(paymentId: ID, orderId: String, reason: String): Payment @auth
+  verifyPayment(input: VerifyPaymentInput!): Payment @auth
 }
 

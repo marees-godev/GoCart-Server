@@ -196,6 +196,8 @@ func main() {
 	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log)
 	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log)
 
+	go orderService.StartUnpaidOrderExpirationWorker(ctx, 1*time.Minute, 15*time.Minute)
+
 	// 8b. Start Kafka event consumer for order lifecycle events (PaymentSuccessful, PaymentFailed)
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 && producer != nil {
 		consumerCfg := kafka.ConsumerConfig{
@@ -203,6 +205,7 @@ func main() {
 			Topics: []string{
 				events.TopicPaymentSuccessful,
 				events.TopicPaymentFailed,
+				events.TopicPaymentCancelled,
 				events.TopicOrderShipped,
 				events.TopicOrderDelivered,
 				events.TopicDeliveryStatusChanged,

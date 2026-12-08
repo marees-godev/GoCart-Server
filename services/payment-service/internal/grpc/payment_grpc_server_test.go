@@ -108,6 +108,27 @@ func (m *mockPaymentService) CancelPayment(ctx context.Context, dto *service.Can
 	return p, nil
 }
 
+func (m *mockPaymentService) VerifyPayment(ctx context.Context, dto *service.VerifyPaymentDTO) (*model.Payment, bool, error) {
+	if dto == nil || (dto.PaymentID == "" && dto.OrderID == "") {
+		return nil, false, appErrors.BadRequest("payment_id or order_id is required")
+	}
+	pID := dto.PaymentID
+	if pID == "" {
+		pID = dto.OrderID
+	}
+	p, ok := m.payments[pID]
+	if !ok {
+		return nil, false, appErrors.NotFound("payment not found")
+	}
+	if dto.GatewaySignature == "invalid_signature" {
+		p.Status = model.PaymentStatusFailed
+		return p, false, appErrors.BadRequest("invalid signature")
+	}
+	p.Status = model.PaymentStatusSuccess
+	p.GatewayTransactionID = dto.GatewayPaymentID
+	return p, true, nil
+}
+
 func (m *mockPaymentService) GetRefundsByPaymentID(ctx context.Context, paymentID string) ([]*model.Refund, error) {
 	var res []*model.Refund
 	for _, r := range m.refunds {
@@ -291,6 +312,37 @@ func TestPaymentGRPCServer_GetRefundsByPaymentID(t *testing.T) {
 	}
 	if resp.Refunds[0].Id != "ref_1" || resp.Refunds[0].Amount != 25.0 {
 		t.Errorf("unexpected refund data: %+v", resp.Refunds[0])
+	}
+}
+
+func TestPaymentGRPCServer_VerifyPayment(t *testing.T) {
+	mockSvc := newMockPaymentService()
+	server := paymentGRPC.NewPaymentGRPCServer(mockSvc)
+
+	payID := "pay-verify-1"
+	mockSvc.payments[payID] = &model.Payment{
+		ID:                   payID,
+		OrderID:              "ord-verify-1",
+		Amount:               150.0,
+		Currency:             "INR",
+		PaymentMethod:        "RAZORPAY",
+		Status:               model.PaymentStatusPending,
+		GatewayTransactionID: "order_rzp_1",
+		CreatedAt:            time.Now(),
+		UpdatedAt:            time.Now(),
+	}
+
+	resp, err := server.VerifyPayment(context.Background(), &paymentpb.VerifyPaymentRequest{
+		PaymentId:        payID,
+		GatewayOrderId:   "order_rzp_1",
+		GatewayPaymentId: "pay_rzp_1",
+		GatewaySignature: "valid_sig",
+	})
+	if err != nil {
+		t.Fatalf("VerifyPayment failed: %v", err)
+	}
+	if !resp.Verified || resp.Payment.Status != "SUCCESS" || resp.Payment.GatewayTransactionId != "pay_rzp_1" {
+		t.Fatalf("unexpected VerifyPayment response: %+v", resp)
 	}
 }
 

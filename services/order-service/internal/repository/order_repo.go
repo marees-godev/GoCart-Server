@@ -37,6 +37,7 @@ type OrderRepository interface {
 	UpdateOrderStatus(ctx context.Context, id string, status model.OrderStatus, reason ...string) (*model.Order, error)
 	UpdateOrderStatusWithOutbox(ctx context.Context, id string, status model.OrderStatus, envelope *events.EventEnvelope, topic string, reason ...string) (*model.Order, error)
 	CancelOrder(ctx context.Context, id string, envelope *events.EventEnvelope, topic string, reason ...string) (*model.Order, error)
+	ListExpiredUnpaidOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]string, error)
 	GetOrderStatusHistory(ctx context.Context, orderID string) ([]*model.OrderStatusHistory, error)
 	CreateOrderWithOutbox(
 		ctx context.Context,
@@ -1020,4 +1021,34 @@ func (r *OrderRepo) GetOrderStatusHistory(ctx context.Context, orderID string) (
 	}
 
 	return history, nil
+}
+
+func (r *OrderRepo) ListExpiredUnpaidOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	query := `
+		SELECT id
+		FROM orders
+		WHERE order_type = 'ONLINE'
+		  AND status IN ('PENDING_PAYMENT', 'PAYMENT_FAILED')
+		  AND created_at <= $1
+		ORDER BY created_at ASC
+		LIMIT $2`
+
+	rows, err := r.db.Pool.Query(ctx, query, cutoff, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list expired unpaid orders: %w", err)
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan expired order id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }

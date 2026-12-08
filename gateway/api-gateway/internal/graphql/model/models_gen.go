@@ -1507,6 +1507,14 @@ type VerifyExchangeProductInput struct {
 	Notes            *string  `json:"notes,omitempty"`
 }
 
+type VerifyPaymentInput struct {
+	PaymentID        *string `json:"paymentId,omitempty"`
+	OrderID          *string `json:"orderId,omitempty"`
+	GatewayOrderID   *string `json:"gatewayOrderId,omitempty"`
+	GatewayPaymentID string  `json:"gatewayPaymentId"`
+	GatewaySignature string  `json:"gatewaySignature"`
+}
+
 type VerifyProductInput struct {
 	ReturnID    string            `json:"returnId"`
 	Condition   string            `json:"condition"`

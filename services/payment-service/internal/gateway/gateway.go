@@ -45,9 +45,25 @@ type RefundGatewayResponse struct {
 	FailureReason   string
 }
 
+type VerifyGatewayRequest struct {
+	PaymentID        string
+	OrderID          string
+	GatewayOrderID   string
+	GatewayPaymentID string
+	GatewaySignature string
+}
+
+type VerifyGatewayResponse struct {
+	Verified             bool
+	GatewayTransactionID string
+	Status               string // SUCCESS, FAILED
+	FailureReason        string
+}
+
 // PaymentGateway abstracts external payment providers (e.g. Mock, Stripe, PayPal, Razorpay).
 type PaymentGateway interface {
 	ProcessPayment(ctx context.Context, req *ProcessGatewayRequest) (*ProcessGatewayResponse, error)
+	VerifyPayment(ctx context.Context, req *VerifyGatewayRequest) (*VerifyGatewayResponse, error)
 	RefundPayment(ctx context.Context, req *RefundGatewayRequest) (*RefundGatewayResponse, error)
 	Provider() string
 }

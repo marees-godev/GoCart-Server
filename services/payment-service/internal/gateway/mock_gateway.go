@@ -11,8 +11,9 @@ import (
 )
 
 type MockGateway struct {
-	timeout     time.Duration
-	failPayment bool
+	timeout        time.Duration
+	failPayment    bool
+	pendingPayment bool
 }
 
 func NewMockGateway(timeout time.Duration) *MockGateway {
@@ -26,6 +27,10 @@ func NewMockGateway(timeout time.Duration) *MockGateway {
 
 func (m *MockGateway) SetFailPayment(fail bool) {
 	m.failPayment = fail
+}
+
+func (m *MockGateway) SetPendingPayment(pending bool) {
+	m.pendingPayment = pending
 }
 
 func (m *MockGateway) Provider() string {
@@ -67,12 +72,40 @@ func (m *MockGateway) ProcessPayment(ctx context.Context, req *ProcessGatewayReq
 		return nil, ErrGatewayTimeout
 	}
 
+	if m.pendingPayment || strings.Contains(req.IdempotencyKey, "pending_gateway") {
+		txID := fmt.Sprintf("order_mock_%s", uuid.New().String()[:8])
+		slog.InfoContext(ctx, "MockGateway ProcessPayment pending customer completion", "payment_id", req.PaymentID, "gateway_tx_id", txID)
+		return &ProcessGatewayResponse{
+			GatewayTransactionID: txID,
+			Status:               "PENDING",
+			FailureReason:        "",
+		}, nil
+	}
+
 	txID := fmt.Sprintf("gtx_mock_%s", uuid.New().String())
 	slog.InfoContext(ctx, "MockGateway ProcessPayment succeeded", "payment_id", req.PaymentID, "gateway_tx_id", txID)
 	return &ProcessGatewayResponse{
 		GatewayTransactionID: txID,
 		Status:               "SUCCESS",
 		FailureReason:        "",
+	}, nil
+}
+
+func (m *MockGateway) VerifyPayment(ctx context.Context, req *VerifyGatewayRequest) (*VerifyGatewayResponse, error) {
+	if req == nil || req.GatewayPaymentID == "" || req.GatewaySignature == "" {
+		return nil, ErrInvalidGatewayInput
+	}
+	if req.GatewaySignature == "invalid_signature" {
+		return &VerifyGatewayResponse{
+			Verified:      false,
+			Status:        "FAILED",
+			FailureReason: "invalid mock payment signature",
+		}, nil
+	}
+	return &VerifyGatewayResponse{
+		Verified:             true,
+		GatewayTransactionID: req.GatewayPaymentID,
+		Status:               "SUCCESS",
 	}, nil
 }
 
