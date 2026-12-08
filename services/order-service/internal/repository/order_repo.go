@@ -449,7 +449,7 @@ func (r *OrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status str
 		SELECT
 			o.id, o.order_number, o.parent_order_id, o.user_id, COALESCE(o.store_id::text, ''),
 			o.subtotal, o.tax_amount, o.platform_fee, o.shipping_fee, o.discount_amount, o.total_amount,
-			o.currency, o.payment_status, o.status, o.shipping_address::text, o.billing_address::text,
+			o.currency, o.payment_status, o.status, o.order_type, o.shipping_address::text, o.billing_address::text,
 			o.shipping_address_id, o.billing_address_id, o.idempotency_key, o.created_at, o.updated_at
 		FROM orders o
 		WHERE %s
@@ -472,7 +472,7 @@ func (r *OrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status str
 		if err := rows.Scan(
 			&o.ID, &o.OrderNumber, &parentID, &o.UserID, &o.StoreID,
 			&o.Subtotal, &o.TaxAmount, &o.PlatformFee, &o.ShippingFee, &o.DiscountAmount, &o.TotalAmount,
-			&o.Currency, &o.PaymentStatus, &o.Status, &shipAddrStr, &billAddrStr,
+			&o.Currency, &o.PaymentStatus, &o.Status, &o.OrderType, &shipAddrStr, &billAddrStr,
 			&shipAddrID, &billAddrID, &idempKey, &o.CreatedAt, &o.UpdatedAt,
 		); err != nil {
 			return nil, 0, fmt.Errorf("failed to scan store order row: %w", err)
@@ -489,6 +489,9 @@ func (r *OrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status str
 			o.BillingAddress = *billAddrStr
 		}
 		orders = append(orders, &o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("error iterating store order rows: %w", err)
 	}
 
 	for _, o := range orders {

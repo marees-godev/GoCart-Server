@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -144,16 +145,45 @@ func (m *mockOrderRepo) ListOrdersByUserID(ctx context.Context, userID string, l
 func (m *mockOrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status string, limit, offset int) ([]*model.Order, int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	if limit <= 0 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
 	res := make([]*model.Order, 0)
 	for _, o := range m.orders {
-		if o.StoreID == storeID && (status == "" || string(o.Status) == status) {
+		matchesStore := o.StoreID == storeID
+		if !matchesStore {
+			for _, it := range o.Items {
+				if it.StoreID == storeID {
+					matchesStore = true
+					break
+				}
+			}
+		}
+		if matchesStore && (status == "" || string(o.Status) == status) {
 			cp := *o
 			cp.Items = make([]model.OrderItem, len(o.Items))
 			copy(cp.Items, o.Items)
 			res = append(res, &cp)
 		}
 	}
-	return res, len(res), nil
+	sort.Slice(res, func(i, j int) bool {
+		if !res[i].CreatedAt.Equal(res[j].CreatedAt) {
+			return res[i].CreatedAt.After(res[j].CreatedAt)
+		}
+		return res[i].ID < res[j].ID
+	})
+	total := len(res)
+	if offset >= total {
+		return []*model.Order{}, total, nil
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	return res[offset:end], total, nil
 }
 
 func (m *mockOrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
@@ -1830,5 +1860,141 @@ func TestOrderService_MerchantConfirmationAndCancellationLifecycle(t *testing.T)
 	appErr = appErrors.AsAppError(err)
 	if appErr == nil || appErr.Code != appErrors.CodeFailedPrecondition {
 		t.Fatalf("expected FAILED_PRECONDITION for unpaid order cancellation by merchant, got %v", err)
+	}
+}
+
+func TestListStoreOrders_RetrievalFilteringAndPagination(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockOrderRepo()
+	svc := service.NewOrderService(repo, nil, nil, nil, nil, 5, nil)
+
+	storeA := uuid.NewString()
+	storeB := uuid.NewString()
+	buyer1 := uuid.NewString()
+	buyer2 := uuid.NewString()
+	baseTime := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	ord1 := &model.Order{
+		ID:              uuid.NewString(),
+		OrderNumber:     "ORD-1001",
+		UserID:          buyer1,
+		StoreID:         storeA,
+		Status:          model.OrderStatusPaid,
+		PaymentStatus:   model.PaymentStatusPaid,
+		OrderType:       model.OrderTypeOnline,
+		TotalAmount:     150.0,
+		ShippingAddress: `{"city":"Austin","contact_number":"+15551112222"}`,
+		Items: []model.OrderItem{
+			{ID: uuid.NewString(), ProductID: "prod-1", StoreID: storeA, ProductName: "Item 1", Quantity: 2, UnitPrice: 75.0, TotalPrice: 150.0},
+		},
+		CreatedAt: baseTime,
+	}
+	ord2 := &model.Order{
+		ID:              uuid.NewString(),
+		OrderNumber:     "ORD-1002",
+		UserID:          buyer2,
+		StoreID:         storeA,
+		Status:          model.OrderStatusConfirmed,
+		PaymentStatus:   model.PaymentStatusPaid,
+		OrderType:       model.OrderTypeCOD,
+		TotalAmount:     90.0,
+		ShippingAddress: `{"city":"Dallas"}`,
+		Items: []model.OrderItem{
+			{ID: uuid.NewString(), ProductID: "prod-2", StoreID: storeA, ProductName: "Item 2", Quantity: 1, UnitPrice: 90.0, TotalPrice: 90.0},
+		},
+		CreatedAt: baseTime.Add(1 * time.Hour),
+	}
+	ord3 := &model.Order{
+		ID:              uuid.NewString(),
+		OrderNumber:     "ORD-1003",
+		UserID:          buyer1,
+		StoreID:         storeA,
+		Status:          model.OrderStatusPaid,
+		PaymentStatus:   model.PaymentStatusPaid,
+		OrderType:       model.OrderTypeOnline,
+		TotalAmount:     220.0,
+		ShippingAddress: `{"city":"Houston"}`,
+		Items: []model.OrderItem{
+			{ID: uuid.NewString(), ProductID: "prod-3", StoreID: storeA, ProductName: "Item 3", Quantity: 1, UnitPrice: 220.0, TotalPrice: 220.0},
+		},
+		CreatedAt: baseTime.Add(2 * time.Hour),
+	}
+	ordOtherStore := &model.Order{
+		ID:            uuid.NewString(),
+		OrderNumber:   "ORD-2001",
+		UserID:        buyer1,
+		StoreID:       storeB,
+		Status:        model.OrderStatusPaid,
+		PaymentStatus: model.PaymentStatusPaid,
+		OrderType:     model.OrderTypeOnline,
+		TotalAmount:   300.0,
+		CreatedAt:     baseTime.Add(3 * time.Hour),
+	}
+
+	repo.orders[ord1.ID] = ord1
+	repo.orders[ord2.ID] = ord2
+	repo.orders[ord3.ID] = ord3
+	repo.orders[ordOtherStore.ID] = ordOtherStore
+
+	// 1. Validation: missing or invalid store_id
+	if _, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: ""}); err == nil {
+		t.Fatal("expected error for empty store_id")
+	}
+	if _, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: "not-a-uuid"}); err == nil {
+		t.Fatal("expected error for invalid store_id UUID")
+	}
+	if _, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: storeA, Status: "INVALID_STATUS"}); err == nil {
+		t.Fatal("expected error for invalid order status")
+	}
+
+	// 2. Retrieve all orders for storeA (excludes storeB)
+	allRes, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: storeA})
+	if err != nil {
+		t.Fatalf("ListStoreOrders failed: %v", err)
+	}
+	if allRes.Total != 3 || len(allRes.Orders) != 3 {
+		t.Fatalf("expected 3 orders for storeA, got total=%d len=%d", allRes.Total, len(allRes.Orders))
+	}
+	for _, o := range allRes.Orders {
+		if o.StoreID != storeA {
+			t.Errorf("expected order store_id %s, got %s", storeA, o.StoreID)
+		}
+	}
+
+	// 3. Status filtering (including lowercase normalization)
+	paidRes, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: storeA, Status: "paid"})
+	if err != nil {
+		t.Fatalf("ListStoreOrders with lowercase status failed: %v", err)
+	}
+	if paidRes.Total != 2 || len(paidRes.Orders) != 2 {
+		t.Fatalf("expected 2 PAID orders for storeA, got total=%d len=%d", paidRes.Total, len(paidRes.Orders))
+	}
+
+	// 4. Pagination (limit & offset)
+	page1, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: storeA, Limit: 2, Offset: 0})
+	if err != nil {
+		t.Fatalf("page 1 failed: %v", err)
+	}
+	if page1.Total != 3 || len(page1.Orders) != 2 {
+		t.Fatalf("expected total=3, len=2 on page 1, got total=%d len=%d", page1.Total, len(page1.Orders))
+	}
+	page2, err := svc.ListStoreOrders(ctx, dto.ListStoreOrdersInput{StoreID: storeA, Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatalf("page 2 failed: %v", err)
+	}
+	if page2.Total != 3 || len(page2.Orders) != 1 {
+		t.Fatalf("expected total=3, len=1 on page 2, got total=%d len=%d", page2.Total, len(page2.Orders))
+	}
+	if page2.Orders[0].ID != ord1.ID {
+		t.Errorf("expected oldest order %s on page 2, got %s", ord1.ID, page2.Orders[0].ID)
+	}
+
+	// 5. Existing ListOrders (listMyOrders) remains unaffected
+	myRes, err := svc.ListOrders(ctx, dto.ListOrdersInput{UserID: buyer1, Limit: 10, Offset: 0})
+	if err != nil {
+		t.Fatalf("ListOrders failed: %v", err)
+	}
+	if myRes.Total != 3 || len(myRes.Orders) != 3 {
+		t.Fatalf("expected 3 orders for buyer1 across stores, got total=%d len=%d", myRes.Total, len(myRes.Orders))
 	}
 }
