@@ -69,6 +69,7 @@ type Store struct {
 	BankAccount          *StoreBankAccount `json:"bank_account,omitempty"`
 	BankAccountDetails   *string           `json:"bank_account_details,omitempty"`
 	AvgStoreRating       float64           `json:"avg_store_rating" db:"avg_store_rating"`
+	Timezone             string            `json:"timezone" db:"timezone"`
 	CreatedAt            time.Time         `json:"created_at" db:"created_at"`
 	UpdatedAt            time.Time         `json:"updated_at" db:"updated_at"`
 }

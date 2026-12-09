@@ -76,5 +76,8 @@ func ToCouponPB(c *model.Coupon) *storepb.Coupon {
 	if c.ExpiresAt != nil {
 		pb.ExpiresAt = c.ExpiresAt.UTC().Format(time.RFC3339)
 	}
+	if c.DeletedAt != nil {
+		pb.DeletedAt = c.DeletedAt.UTC().Format(time.RFC3339)
+	}
 	return pb
 }

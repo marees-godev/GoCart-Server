@@ -148,8 +148,9 @@ type Coupon {
   usageLimit: Int
   usedCount: Int!
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean!
+  deletedAt: String
   createdAt: String!
   updatedAt: String!
 }
@@ -181,7 +182,7 @@ input CreateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean = true
 }
 
@@ -196,7 +197,7 @@ input UpdateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean
 }
 

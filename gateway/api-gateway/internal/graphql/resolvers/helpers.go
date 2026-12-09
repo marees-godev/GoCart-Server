@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
+	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 )
 
 // processUpload converts a multipart graphql.Upload stream into a data URI for service-layer processing.
@@ -49,4 +51,32 @@ func verifyOptionalStoreOwnership(ctx context.Context, storeClient storepb.Store
 		return "", err
 	}
 	return cleaned, nil
+}
+
+func validateCouponDates(startsAt *string, expiresAt string) error {
+	trimmedExp := strings.TrimSpace(expiresAt)
+	if trimmedExp == "" {
+		return appErrors.BadRequest("expiresAt is required")
+	}
+	expTime, err := time.Parse(time.RFC3339, trimmedExp)
+	if err != nil {
+		return appErrors.BadRequest("invalid expiresAt format: must be RFC3339")
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	if expTime.UTC().Format("2006-01-02") < today {
+		return appErrors.BadRequest("expiresAt cannot be in the past")
+	}
+	if startsAt != nil && strings.TrimSpace(*startsAt) != "" {
+		startTime, err := time.Parse(time.RFC3339, strings.TrimSpace(*startsAt))
+		if err != nil {
+			return appErrors.BadRequest("invalid startsAt format: must be RFC3339")
+		}
+		if startTime.UTC().Format("2006-01-02") < today {
+			return appErrors.BadRequest("startsAt cannot be in the past")
+		}
+		if !expTime.After(startTime) {
+			return appErrors.BadRequest("expiresAt must be after startsAt")
+		}
+	}
+	return nil
 }

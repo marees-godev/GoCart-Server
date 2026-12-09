@@ -177,8 +177,9 @@ type Coupon struct {
 	UsageLimit        *int               `json:"usageLimit,omitempty"`
 	UsedCount         int                `json:"usedCount"`
 	StartsAt          *string            `json:"startsAt,omitempty"`
-	ExpiresAt         *string            `json:"expiresAt,omitempty"`
+	ExpiresAt         string             `json:"expiresAt"`
 	IsActive          bool               `json:"isActive"`
+	DeletedAt         *string            `json:"deletedAt,omitempty"`
 	CreatedAt         string             `json:"createdAt"`
 	UpdatedAt         string             `json:"updatedAt"`
 }
@@ -218,7 +219,7 @@ type CreateCouponInput struct {
 	MaxDiscountAmount *float64           `json:"maxDiscountAmount,omitempty"`
 	UsageLimit        *int               `json:"usageLimit,omitempty"`
 	StartsAt          *string            `json:"startsAt,omitempty"`
-	ExpiresAt         *string            `json:"expiresAt,omitempty"`
+	ExpiresAt         string             `json:"expiresAt"`
 	IsActive          *bool              `json:"isActive,omitempty"`
 }
 
@@ -1339,7 +1340,7 @@ type UpdateCouponInput struct {
 	MaxDiscountAmount *float64            `json:"maxDiscountAmount,omitempty"`
 	UsageLimit        *int                `json:"usageLimit,omitempty"`
 	StartsAt          *string             `json:"startsAt,omitempty"`
-	ExpiresAt         *string             `json:"expiresAt,omitempty"`
+	ExpiresAt         string              `json:"expiresAt"`
 	IsActive          *bool               `json:"isActive,omitempty"`
 }
 

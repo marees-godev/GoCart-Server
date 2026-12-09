@@ -17,6 +17,7 @@ type CouponRepository interface {
 	CreateCoupon(ctx context.Context, coupon *model.Coupon) error
 	UpdateCoupon(ctx context.Context, coupon *model.Coupon) error
 	DeleteCoupon(ctx context.Context, id, storeID string) error
+	SoftDeleteExpiredCoupons(ctx context.Context) (int64, error)
 	GetCouponByID(ctx context.Context, id string) (*model.Coupon, error)
 	GetCouponByCode(ctx context.Context, storeID, code string) (*model.Coupon, error)
 	ListCouponsByStoreID(ctx context.Context, storeID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error)
@@ -33,7 +34,7 @@ func NewCouponRepository(pool *pgxpool.Pool) CouponRepository {
 
 const couponColumns = `
 	id, store_id, code, description, discount_type::text, discount_value, min_order_amount,
-	max_discount_amount, usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
+	max_discount_amount, usage_limit, used_count, starts_at, expires_at, is_active, deleted_at, created_at, updated_at
 `
 
 func scanCoupon(scanner interface{ Scan(...any) error }) (*model.Coupon, error) {
@@ -53,6 +54,7 @@ func scanCoupon(scanner interface{ Scan(...any) error }) (*model.Coupon, error) 
 		&c.StartsAt,
 		&c.ExpiresAt,
 		&c.IsActive,
+		&c.DeletedAt,
 		&c.CreatedAt,
 		&c.UpdatedAt,
 	); err != nil {
@@ -66,10 +68,10 @@ func (r *pgCouponRepository) CreateCoupon(ctx context.Context, coupon *model.Cou
 	query := `
 		INSERT INTO store_coupons (
 			id, store_id, code, description, discount_type, discount_value, min_order_amount,
-			max_discount_amount, usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
+			max_discount_amount, usage_limit, used_count, starts_at, expires_at, is_active, deleted_at, created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5::coupon_discount_type, $6, $7,
-			$8, $9, $10, $11, $12, $13, $14, $15
+			$8, $9, $10, $11, $12, $13, $14, $15, $16
 		)
 	`
 	_, err := r.pool.Exec(ctx, query,
@@ -86,6 +88,7 @@ func (r *pgCouponRepository) CreateCoupon(ctx context.Context, coupon *model.Cou
 		coupon.StartsAt,
 		coupon.ExpiresAt,
 		coupon.IsActive,
+		coupon.DeletedAt,
 		coupon.CreatedAt,
 		coupon.UpdatedAt,
 	)
@@ -112,8 +115,9 @@ func (r *pgCouponRepository) UpdateCoupon(ctx context.Context, coupon *model.Cou
 		    starts_at = $8,
 		    expires_at = $9,
 		    is_active = $10,
-		    updated_at = $11
-		WHERE id = $12 AND store_id = $13
+		    deleted_at = $11,
+		    updated_at = $12
+		WHERE id = $13 AND store_id = $14 AND deleted_at IS NULL
 	`
 	tag, err := r.pool.Exec(ctx, query,
 		strings.ToUpper(strings.TrimSpace(coupon.Code)),
@@ -126,6 +130,7 @@ func (r *pgCouponRepository) UpdateCoupon(ctx context.Context, coupon *model.Cou
 		coupon.StartsAt,
 		coupon.ExpiresAt,
 		coupon.IsActive,
+		coupon.DeletedAt,
 		coupon.UpdatedAt,
 		coupon.ID,
 		coupon.StoreID,
@@ -144,7 +149,14 @@ func (r *pgCouponRepository) UpdateCoupon(ctx context.Context, coupon *model.Cou
 }
 
 func (r *pgCouponRepository) DeleteCoupon(ctx context.Context, id, storeID string) error {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM store_coupons WHERE id = $1 AND store_id = $2`, id, storeID)
+	query := `
+		UPDATE store_coupons
+		SET is_active = FALSE,
+		    deleted_at = NOW(),
+		    updated_at = NOW()
+		WHERE id = $1 AND store_id = $2 AND deleted_at IS NULL
+	`
+	tag, err := r.pool.Exec(ctx, query, id, storeID)
 	if err != nil {
 		return appErrors.Internal(err, "failed to delete coupon")
 	}
@@ -154,8 +166,24 @@ func (r *pgCouponRepository) DeleteCoupon(ctx context.Context, id, storeID strin
 	return nil
 }
 
+func (r *pgCouponRepository) SoftDeleteExpiredCoupons(ctx context.Context) (int64, error) {
+	query := `
+		UPDATE store_coupons
+		SET is_active = FALSE,
+		    deleted_at = NOW(),
+		    updated_at = NOW()
+		WHERE deleted_at IS NULL
+		  AND expires_at <= NOW()
+	`
+	tag, err := r.pool.Exec(ctx, query)
+	if err != nil {
+		return 0, appErrors.Internal(err, "failed to soft delete expired coupons")
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (r *pgCouponRepository) GetCouponByID(ctx context.Context, id string) (*model.Coupon, error) {
-	query := `SELECT ` + couponColumns + ` FROM store_coupons WHERE id = $1`
+	query := `SELECT ` + couponColumns + ` FROM store_coupons WHERE id = $1 AND deleted_at IS NULL`
 	c, err := scanCoupon(r.pool.QueryRow(ctx, query, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -167,7 +195,7 @@ func (r *pgCouponRepository) GetCouponByID(ctx context.Context, id string) (*mod
 }
 
 func (r *pgCouponRepository) GetCouponByCode(ctx context.Context, storeID, code string) (*model.Coupon, error) {
-	query := `SELECT ` + couponColumns + ` FROM store_coupons WHERE store_id = $1 AND UPPER(code) = UPPER($2)`
+	query := `SELECT ` + couponColumns + ` FROM store_coupons WHERE store_id = $1 AND UPPER(code) = UPPER($2) AND deleted_at IS NULL`
 	c, err := scanCoupon(r.pool.QueryRow(ctx, query, storeID, strings.TrimSpace(code)))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -186,7 +214,7 @@ func (r *pgCouponRepository) ListCouponsByStoreID(ctx context.Context, storeID s
 		offset = 0
 	}
 
-	whereClause := `store_id = $1`
+	whereClause := `store_id = $1 AND deleted_at IS NULL`
 	if activeOnly {
 		whereClause += ` AND is_active = TRUE`
 	}
@@ -219,6 +247,9 @@ func (r *pgCouponRepository) ListCouponsByStoreID(ctx context.Context, storeID s
 		}
 		coupons = append(coupons, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, appErrors.Internal(err, "failed to iterate store coupons")
+	}
 	return coupons, total, nil
 }
 
@@ -229,9 +260,10 @@ func (r *pgCouponRepository) RedeemCoupon(ctx context.Context, storeID, code str
 		    updated_at = NOW()
 		WHERE store_id = $1
 		  AND UPPER(code) = UPPER($2)
+		  AND deleted_at IS NULL
 		  AND is_active = TRUE
 		  AND (starts_at IS NULL OR starts_at <= NOW())
-		  AND (expires_at IS NULL OR expires_at >= NOW())
+		  AND expires_at > NOW()
 		  AND (usage_limit IS NULL OR used_count < usage_limit)
 		  AND min_order_amount <= $3
 		RETURNING ` + couponColumns

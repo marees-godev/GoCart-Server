@@ -2134,6 +2134,7 @@ type Coupon struct {
 	IsActive          bool                   `protobuf:"varint,13,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
 	CreatedAt         string                 `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt         string                 `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	DeletedAt         string                 `protobuf:"bytes,16,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -2269,6 +2270,13 @@ func (x *Coupon) GetCreatedAt() string {
 func (x *Coupon) GetUpdatedAt() string {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *Coupon) GetDeletedAt() string {
+	if x != nil {
+		return x.DeletedAt
 	}
 	return ""
 }
@@ -3263,7 +3271,7 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"merchantId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"B\n" +
 	"\x12CloseStoreResponse\x12,\n" +
-	"\x05store\x18\x01 \x01(\v2\x16.gocart.store.v1.StoreR\x05store\"\x98\x04\n" +
+	"\x05store\x18\x01 \x01(\v2\x16.gocart.store.v1.StoreR\x05store\"\xb7\x04\n" +
 	"\x06Coupon\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x12\n" +
@@ -3285,7 +3293,9 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\x0f \x01(\tR\tupdatedAtB\x16\n" +
+	"updated_at\x18\x0f \x01(\tR\tupdatedAt\x12\x1d\n" +
+	"\n" +
+	"deleted_at\x18\x10 \x01(\tR\tdeletedAtB\x16\n" +
 	"\x14_max_discount_amountB\x0e\n" +
 	"\f_usage_limit\"\xd9\x03\n" +
 	"\x13CreateCouponRequest\x12\x19\n" +

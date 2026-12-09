@@ -156,6 +156,7 @@ type ComplexityRoot struct {
 	Coupon struct {
 		Code              func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
+		DeletedAt         func(childComplexity int) int
 		Description       func(childComplexity int) int
 		DiscountType      func(childComplexity int) int
 		DiscountValue     func(childComplexity int) int
@@ -1824,6 +1825,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Coupon.CreatedAt(childComplexity), true
+
+	case "Coupon.deletedAt":
+		if e.complexity.Coupon.DeletedAt == nil {
+			break
+		}
+
+		return e.complexity.Coupon.DeletedAt(childComplexity), true
 
 	case "Coupon.description":
 		if e.complexity.Coupon.Description == nil {
@@ -9783,8 +9791,9 @@ type Coupon {
   usageLimit: Int
   usedCount: Int!
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean!
+  deletedAt: String
   createdAt: String!
   updatedAt: String!
 }
@@ -9816,7 +9825,7 @@ input CreateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean = true
 }
 
@@ -9831,7 +9840,7 @@ input UpdateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String
+  expiresAt: String!
   isActive: Boolean
 }
 
@@ -16583,11 +16592,14 @@ func (ec *executionContext) _Coupon_expiresAt(ctx context.Context, field graphql
 		return graphql.Null
 	}
 	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
 		return graphql.Null
 	}
-	res := resTmp.(*string)
+	res := resTmp.(string)
 	fc.Result = res
-	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+	return ec.marshalNString2string(ctx, field.Selections, res)
 }
 
 func (ec *executionContext) fieldContext_Coupon_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -16642,6 +16654,47 @@ func (ec *executionContext) fieldContext_Coupon_isActive(_ context.Context, fiel
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Coupon_deletedAt(ctx context.Context, field graphql.CollectedField, obj *model.Coupon) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Coupon_deletedAt(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.DeletedAt, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Coupon_deletedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Coupon",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -16800,6 +16853,8 @@ func (ec *executionContext) fieldContext_CouponList_coupons(_ context.Context, f
 				return ec.fieldContext_Coupon_expiresAt(ctx, field)
 			case "isActive":
 				return ec.fieldContext_Coupon_isActive(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_Coupon_deletedAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Coupon_createdAt(ctx, field)
 			case "updatedAt":
@@ -35611,6 +35666,8 @@ func (ec *executionContext) fieldContext_Mutation_createCoupon(ctx context.Conte
 				return ec.fieldContext_Coupon_expiresAt(ctx, field)
 			case "isActive":
 				return ec.fieldContext_Coupon_isActive(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_Coupon_deletedAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Coupon_createdAt(ctx, field)
 			case "updatedAt":
@@ -35722,6 +35779,8 @@ func (ec *executionContext) fieldContext_Mutation_updateCoupon(ctx context.Conte
 				return ec.fieldContext_Coupon_expiresAt(ctx, field)
 			case "isActive":
 				return ec.fieldContext_Coupon_isActive(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_Coupon_deletedAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Coupon_createdAt(ctx, field)
 			case "updatedAt":
@@ -49383,6 +49442,8 @@ func (ec *executionContext) fieldContext_Query_coupon(ctx context.Context, field
 				return ec.fieldContext_Coupon_expiresAt(ctx, field)
 			case "isActive":
 				return ec.fieldContext_Coupon_isActive(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_Coupon_deletedAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Coupon_createdAt(ctx, field)
 			case "updatedAt":
@@ -57027,6 +57088,8 @@ func (ec *executionContext) fieldContext_ValidateCouponPayload_coupon(_ context.
 				return ec.fieldContext_Coupon_expiresAt(ctx, field)
 			case "isActive":
 				return ec.fieldContext_Coupon_isActive(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_Coupon_deletedAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Coupon_createdAt(ctx, field)
 			case "updatedAt":
@@ -59885,7 +59948,7 @@ func (ec *executionContext) unmarshalInputCreateCouponInput(ctx context.Context,
 			it.StartsAt = data
 		case "expiresAt":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			data, err := ec.unmarshalNString2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -62273,7 +62336,7 @@ func (ec *executionContext) unmarshalInputUpdateCouponInput(ctx context.Context,
 			it.StartsAt = data
 		case "expiresAt":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			data, err := ec.unmarshalNString2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -64089,11 +64152,16 @@ func (ec *executionContext) _Coupon(ctx context.Context, sel ast.SelectionSet, o
 			out.Values[i] = ec._Coupon_startsAt(ctx, field, obj)
 		case "expiresAt":
 			out.Values[i] = ec._Coupon_expiresAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "isActive":
 			out.Values[i] = ec._Coupon_isActive(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "deletedAt":
+			out.Values[i] = ec._Coupon_deletedAt(ctx, field, obj)
 		case "createdAt":
 			out.Values[i] = ec._Coupon_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

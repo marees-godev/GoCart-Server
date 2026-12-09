@@ -257,6 +257,7 @@ message Coupon {
   bool is_active = 13;
   string created_at = 14;
   string updated_at = 15;
+  string deleted_at = 16;
 }
 
 message CreateCouponRequest {

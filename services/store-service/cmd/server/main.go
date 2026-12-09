@@ -140,6 +140,25 @@ func main() {
 	couponRepo := repository.NewCouponRepository(db.Pool)
 	storeService := service.NewStoreService(storeRepo, s3Client, gstinClient)
 	couponService := service.NewCouponService(couponRepo, storeRepo, log)
+	if _, err := couponService.ProcessExpiredCoupons(ctx); err != nil {
+		log.Warn("Initial expired coupon sweep failed", "error", err)
+	}
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if count, err := couponService.ProcessExpiredCoupons(ctx); err != nil {
+					log.Warn("Periodic expired coupon sweep failed", "error", err)
+				} else if count > 0 {
+					log.Info("Soft-deleted expired coupons", "count", count)
+				}
+			}
+		}
+	}()
 	storeGRPCHandler := handler.NewStoreGRPCHandler(storeService, log)
 	storeGRPCHandler.SetCouponService(couponService)
 
