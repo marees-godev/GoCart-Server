@@ -61,6 +61,7 @@ type ProductService interface {
 	ClearRecentSearches(ctx context.Context, userID, sessionID string) error
 	ReportProduct(ctx context.Context, req dto.ReportProductRequest) (*model.ProductReport, error)
 	ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error)
+	SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error
 }
 
 type productService struct {
@@ -946,4 +947,8 @@ func (s *productService) ListProductReports(ctx context.Context, req dto.ListPro
 	}
 
 	return s.repo.ListProductReports(ctx, req)
+}
+
+func (s *productService) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {
+	return s.repo.SyncInventoryStock(ctx, productID, variantID, availableQuantity, lowStockThreshold)
 }

@@ -7,6 +7,7 @@ import (
 const (
 	EventInventoryCreated   = "InventoryCreated"
 	EventInventoryRestocked = "InventoryRestocked"
+	EventInventoryUpdated   = "InventoryUpdated"
 	EventInventoryReserved  = "InventoryReserved"
 	EventInventoryReleased  = "InventoryReleased"
 	EventInventoryCommitted = "InventoryCommitted"
@@ -34,6 +35,17 @@ type InventoryRestockedEvent struct {
 	RestockQuantity   int       `json:"restock_quantity"`
 	AvailableQuantity int       `json:"available_quantity"`
 	ReservedQuantity  int       `json:"reserved_quantity"`
+	Timestamp         time.Time `json:"timestamp"`
+}
+
+type InventoryUpdatedEvent struct {
+	EventType         string    `json:"event_type"`
+	InventoryID       string    `json:"inventory_id"`
+	ProductID         string    `json:"product_id"`
+	VariantID         *string   `json:"variant_id,omitempty"`
+	AvailableQuantity int       `json:"available_quantity"`
+	ReservedQuantity  int       `json:"reserved_quantity"`
+	LowStockThreshold int       `json:"low_stock_threshold"`
 	Timestamp         time.Time `json:"timestamp"`
 }
 

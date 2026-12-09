@@ -115,7 +115,9 @@ func (r *mutationResolver) CreateProduct(ctx context.Context, input model.Create
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	return maps.MapProduct(resp.GetProduct()), nil
+	mapped := maps.MapProduct(resp.GetProduct())
+	r.syncProductStockWithInventory(ctx, mapped)
+	return mapped, nil
 }
 
 // UpdateProduct is the resolver for the updateProduct field.
@@ -246,7 +248,9 @@ func (r *mutationResolver) UpdateProduct(ctx context.Context, id string, input m
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	return maps.MapProduct(resp.GetProduct()), nil
+	mapped := maps.MapProduct(resp.GetProduct())
+	r.syncProductStockWithInventory(ctx, mapped)
+	return mapped, nil
 }
 
 // DeleteProduct is the resolver for the deleteProduct field.
@@ -433,7 +437,9 @@ func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product,
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	return maps.MapProduct(resp.GetProduct()), nil
+	mapped := maps.MapProduct(resp.GetProduct())
+	r.syncProductStockWithInventory(ctx, mapped)
+	return mapped, nil
 }
 
 // Products is the resolver for the products field.
@@ -515,8 +521,11 @@ func (r *queryResolver) Products(ctx context.Context, filter *model.ProductFilte
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
+	mappedProducts := maps.MapProducts(resp.GetProducts())
+	r.syncProductsStockWithInventory(ctx, mappedProducts)
+
 	return &model.ProductList{
-		Products: maps.MapProducts(resp.GetProducts()),
+		Products: mappedProducts,
 		Total:    int(resp.GetTotal()),
 		Facets:   maps.MapProductSearchFacets(resp.GetFacets()),
 	}, nil
@@ -606,8 +615,11 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, filter
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
+	mappedProducts := maps.MapProducts(resp.GetProducts())
+	r.syncProductsStockWithInventory(ctx, mappedProducts)
+
 	return &model.ProductList{
-		Products: maps.MapProducts(resp.GetProducts()),
+		Products: mappedProducts,
 		Total:    int(resp.GetTotal()),
 		Facets:   maps.MapProductSearchFacets(resp.GetFacets()),
 	}, nil

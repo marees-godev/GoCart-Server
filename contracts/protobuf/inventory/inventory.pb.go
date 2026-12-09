@@ -542,6 +542,7 @@ type StockItem struct {
 	ProductId         string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	AvailableQuantity int32                  `protobuf:"varint,2,opt,name=available_quantity,json=availableQuantity,proto3" json:"available_quantity,omitempty"`
 	ReservedQuantity  int32                  `protobuf:"varint,3,opt,name=reserved_quantity,json=reservedQuantity,proto3" json:"reserved_quantity,omitempty"`
+	VariantId         string                 `protobuf:"bytes,4,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -597,9 +598,17 @@ func (x *StockItem) GetReservedQuantity() int32 {
 	return 0
 }
 
+func (x *StockItem) GetVariantId() string {
+	if x != nil {
+		return x.VariantId
+	}
+	return ""
+}
+
 type GetStockRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProductId     string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	VariantId     string                 `protobuf:"bytes,2,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -637,6 +646,13 @@ func (*GetStockRequest) Descriptor() ([]byte, []int) {
 func (x *GetStockRequest) GetProductId() string {
 	if x != nil {
 		return x.ProductId
+	}
+	return ""
+}
+
+func (x *GetStockRequest) GetVariantId() string {
+	if x != nil {
+		return x.VariantId
 	}
 	return ""
 }
@@ -1983,15 +1999,19 @@ const file_contracts_protobuf_inventory_inventory_proto_rawDesc = "" +
 	"\x05notes\x18\a \x01(\tR\x05notes\"v\n" +
 	"\x18RestockInventoryResponse\x12@\n" +
 	"\tinventory\x18\x01 \x01(\v2\".gocart.inventory.v1.InventoryItemR\tinventory\x12\x18\n" +
-	"\asuccess\x18\x02 \x01(\bR\asuccess\"\x86\x01\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess\"\xa5\x01\n" +
 	"\tStockItem\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12-\n" +
 	"\x12available_quantity\x18\x02 \x01(\x05R\x11availableQuantity\x12+\n" +
-	"\x11reserved_quantity\x18\x03 \x01(\x05R\x10reservedQuantity\"0\n" +
+	"\x11reserved_quantity\x18\x03 \x01(\x05R\x10reservedQuantity\x12\x1d\n" +
+	"\n" +
+	"variant_id\x18\x04 \x01(\tR\tvariantId\"O\n" +
 	"\x0fGetStockRequest\x12\x1d\n" +
 	"\n" +
-	"product_id\x18\x01 \x01(\tR\tproductId\"H\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +
+	"\n" +
+	"variant_id\x18\x02 \x01(\tR\tvariantId\"H\n" +
 	"\x10GetStockResponse\x124\n" +
 	"\x05stock\x18\x01 \x01(\v2\x1e.gocart.inventory.v1.StockItemR\x05stock\"k\n" +
 	"\x0fReservationItem\x12\x1d\n" +

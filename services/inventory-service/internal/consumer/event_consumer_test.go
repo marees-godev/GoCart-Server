@@ -81,24 +81,31 @@ func (r *memoryInventoryRepo) GetByProductAndVariant(ctx context.Context, produc
 	return nil, appErrors.NotFound("inventory not found for product/variant")
 }
 
-func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string) (*model.Inventory, error) {
+func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	var totalAvailable, totalReserved int
 	var found bool
 	for _, inv := range r.inventories {
-		if inv.ProductID == productID {
-			found = true
-			totalAvailable += inv.AvailableQuantity
-			totalReserved += inv.ReservedQuantity
+		if inv.ProductID != productID {
+			continue
 		}
+		if variantID != nil && *variantID != "" {
+			if inv.VariantID == nil || *inv.VariantID != *variantID {
+				continue
+			}
+		}
+		found = true
+		totalAvailable += inv.AvailableQuantity
+		totalReserved += inv.ReservedQuantity
 	}
 	if !found {
 		return nil, appErrors.NotFound(fmt.Sprintf("product %s not found in inventory", productID))
 	}
 	return &model.Inventory{
 		ProductID:         productID,
+		VariantID:         variantID,
 		AvailableQuantity: totalAvailable,
 		ReservedQuantity:  totalReserved,
 	}, nil

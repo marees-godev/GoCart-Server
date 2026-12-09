@@ -6,6 +6,7 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
@@ -294,14 +295,20 @@ func (r *mutationResolver) DeleteWarehouse(ctx context.Context, id string, deliv
 }
 
 // Stock is the resolver for the stock field.
-func (r *queryResolver) Stock(ctx context.Context, productID string) (*model.StockItem, error) {
-	if r.Clients == nil || r.Clients.InventoryClient == nil {
+func (r *queryResolver) Stock(ctx context.Context, productID string, variantID *string) (*model.StockItem, error) {
+	invClient := r.getInventoryClient()
+	if invClient == nil {
 		return nil, appErrors.Internal(nil, "inventory service client unavailable")
 	}
 
-	res, err := r.Clients.InventoryClient.GetStock(ctx, &inventorypb.GetStockRequest{
+	req := &inventorypb.GetStockRequest{
 		ProductId: productID,
-	})
+	}
+	if variantID != nil && strings.TrimSpace(*variantID) != "" {
+		req.VariantId = strings.TrimSpace(*variantID)
+	}
+
+	res, err := invClient.GetStock(ctx, req)
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
@@ -310,8 +317,18 @@ func (r *queryResolver) Stock(ctx context.Context, productID string) (*model.Sto
 		return nil, appErrors.NotFound("stock not found")
 	}
 
+	var respVariantID *string
+	if res.Stock.VariantId != "" {
+		v := res.Stock.VariantId
+		respVariantID = &v
+	} else if req.VariantId != "" {
+		v := req.VariantId
+		respVariantID = &v
+	}
+
 	return &model.StockItem{
 		ProductID:         res.Stock.ProductId,
+		VariantID:         respVariantID,
 		AvailableQuantity: int(res.Stock.AvailableQuantity),
 		ReservedQuantity:  int(res.Stock.ReservedQuantity),
 	}, nil

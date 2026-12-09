@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -178,14 +179,26 @@ func (s *InventoryGRPCServer) GetStock(ctx context.Context, req *inventorypb.Get
 		return nil, appErrors.BadRequest("product_id is required").ToGRPC()
 	}
 
-	inv, err := s.service.GetStock(ctx, req.GetProductId())
+	var variantID *string
+	if strings.TrimSpace(req.GetVariantId()) != "" {
+		v := strings.TrimSpace(req.GetVariantId())
+		variantID = &v
+	}
+
+	inv, err := s.service.GetStock(ctx, req.GetProductId(), variantID)
 	if err != nil {
 		return nil, appErrors.MapAppErrorToGRPC(err)
+	}
+
+	var respVariantID string
+	if inv.VariantID != nil {
+		respVariantID = *inv.VariantID
 	}
 
 	return &inventorypb.GetStockResponse{
 		Stock: &inventorypb.StockItem{
 			ProductId:         inv.ProductID,
+			VariantId:         respVariantID,
 			AvailableQuantity: int32(inv.AvailableQuantity),
 			ReservedQuantity:  int32(inv.ReservedQuantity),
 		},

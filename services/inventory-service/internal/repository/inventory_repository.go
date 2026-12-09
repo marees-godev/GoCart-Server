@@ -22,7 +22,7 @@ type InventoryRepository interface {
 	Create(ctx context.Context, inv *model.Inventory, initialQuantity int, notes string) error
 	GetByID(ctx context.Context, id string) (*model.Inventory, error)
 	GetByProductAndVariant(ctx context.Context, productID string, variantID *string) (*model.Inventory, error)
-	GetStock(ctx context.Context, productID string) (*model.Inventory, error)
+	GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error)
 	Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error)
 	UpdateStock(ctx context.Context, input dto.UpdateStockInput) (*model.Inventory, error)
 	ReserveStock(ctx context.Context, orderID string, items []model.ReserveItem, expiresAt time.Time) (string, error)
@@ -254,25 +254,47 @@ func (r *pgInventoryRepository) GetByProductAndVariant(ctx context.Context, prod
 	return &inv, nil
 }
 
-func (r *pgInventoryRepository) GetStock(ctx context.Context, productID string) (*model.Inventory, error) {
-	query := `
-		SELECT 
-			COALESCE(SUM(available_quantity), 0),
-			COALESCE(SUM(reserved_quantity), 0),
-			COUNT(*)
-		FROM inventories
-		WHERE product_id = $1;
-	`
+func (r *pgInventoryRepository) GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error) {
+	var query string
+	var args []interface{}
+	var cleanedVariantID *string
+	if variantID != nil && strings.TrimSpace(*variantID) != "" {
+		v := strings.TrimSpace(*variantID)
+		cleanedVariantID = &v
+		query = `
+			SELECT 
+				COALESCE(SUM(available_quantity), 0),
+				COALESCE(SUM(reserved_quantity), 0),
+				COUNT(*)
+			FROM inventories
+			WHERE product_id = $1 AND variant_id = $2;
+		`
+		args = []interface{}{productID, v}
+	} else {
+		query = `
+			SELECT 
+				COALESCE(SUM(available_quantity), 0),
+				COALESCE(SUM(reserved_quantity), 0),
+				COUNT(*)
+			FROM inventories
+			WHERE product_id = $1;
+		`
+		args = []interface{}{productID}
+	}
 	var available, reserved, count int
-	err := r.pool.QueryRow(ctx, query, productID).Scan(&available, &reserved, &count)
+	err := r.pool.QueryRow(ctx, query, args...).Scan(&available, &reserved, &count)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to get stock for product")
 	}
 	if count == 0 {
+		if cleanedVariantID != nil {
+			return nil, appErrors.NotFound(fmt.Sprintf("variant %s for product %s not found in inventory", *cleanedVariantID, productID))
+		}
 		return nil, appErrors.NotFound(fmt.Sprintf("product %s not found in inventory", productID))
 	}
 	return &model.Inventory{
 		ProductID:         productID,
+		VariantID:         cleanedVariantID,
 		AvailableQuantity: available,
 		ReservedQuantity:  reserved,
 	}, nil
@@ -460,6 +482,20 @@ func (r *pgInventoryRepository) UpdateStock(ctx context.Context, input dto.Updat
 	)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to record stock adjustment transaction")
+	}
+
+	updatedEvent := events.InventoryUpdatedEvent{
+		EventType:         events.EventInventoryUpdated,
+		InventoryID:       inv.ID,
+		ProductID:         inv.ProductID,
+		VariantID:         inv.VariantID,
+		AvailableQuantity: inv.AvailableQuantity,
+		ReservedQuantity:  inv.ReservedQuantity,
+		LowStockThreshold: inv.LowStockThreshold,
+		Timestamp:         now,
+	}
+	if err := writeOutboxEvent(ctx, tx, "INVENTORY", inv.ID, events.EventInventoryUpdated, contractsEvents.TopicInventoryUpdated, updatedEvent, now); err != nil {
+		return nil, appErrors.Internal(err, "failed to record InventoryUpdated outbox event")
 	}
 
 	if inv.AvailableQuantity < inv.LowStockThreshold {

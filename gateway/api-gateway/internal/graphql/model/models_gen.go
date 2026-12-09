@@ -1225,9 +1225,10 @@ type StarRating struct {
 }
 
 type StockItem struct {
-	ProductID         string `json:"productId"`
-	AvailableQuantity int    `json:"availableQuantity"`
-	ReservedQuantity  int    `json:"reservedQuantity"`
+	ProductID         string  `json:"productId"`
+	VariantID         *string `json:"variantId,omitempty"`
+	AvailableQuantity int     `json:"availableQuantity"`
+	ReservedQuantity  int     `json:"reservedQuantity"`
 }
 
 type Store struct {

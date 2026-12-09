@@ -20,7 +20,7 @@ type InventoryService interface {
 	CreateInventory(ctx context.Context, input dto.CreateInventoryInput) (*model.Inventory, error)
 	GetInventory(ctx context.Context, input dto.GetInventoryInput) (*model.Inventory, error)
 	RestockInventory(ctx context.Context, input dto.RestockInventoryInput) (*model.Inventory, error)
-	GetStock(ctx context.Context, productID string) (*model.Inventory, error)
+	GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error)
 	UpdateStock(ctx context.Context, input dto.UpdateStockInput) (*model.Inventory, error)
 	ReserveStock(ctx context.Context, input dto.ReserveStockInput) (string, time.Time, error)
 	ReleaseStock(ctx context.Context, input dto.ReleaseStockInput) error
@@ -290,11 +290,19 @@ func (s *inventoryService) RestockInventory(ctx context.Context, input dto.Resto
 	return s.repo.Restock(ctx, existingInv.ID, input.Quantity, input.ReferenceID, &notes)
 }
 
-func (s *inventoryService) GetStock(ctx context.Context, productID string) (*model.Inventory, error) {
+func (s *inventoryService) GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error) {
 	if !isValidUUID(productID) {
 		return nil, appErrors.BadRequest("invalid product id: must be a valid UUID")
 	}
-	return s.repo.GetStock(ctx, productID)
+	var cleanedVariantID *string
+	if variantID != nil && strings.TrimSpace(*variantID) != "" {
+		if !isValidUUID(*variantID) {
+			return nil, appErrors.BadRequest("invalid variant id: must be a valid UUID")
+		}
+		v := strings.TrimSpace(*variantID)
+		cleanedVariantID = &v
+	}
+	return s.repo.GetStock(ctx, strings.TrimSpace(productID), cleanedVariantID)
 }
 
 func (s *inventoryService) UpdateStock(ctx context.Context, input dto.UpdateStockInput) (*model.Inventory, error) {
