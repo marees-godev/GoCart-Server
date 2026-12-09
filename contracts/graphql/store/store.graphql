@@ -197,7 +197,7 @@ input UpdateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String!
+  expiresAt: String
   isActive: Boolean
 }
 

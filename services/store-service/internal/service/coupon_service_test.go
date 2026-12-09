@@ -293,12 +293,14 @@ func TestCouponService_CRUD_Ownership_And_Validation(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected error when expires_at is missing on CreateCoupon")
 	}
+	emptyExp := ""
 	if _, err := svc.UpdateCoupon(ownerCtx, dto.UpdateCouponRequest{
 		ID:         created.ID,
 		StoreID:    storeID,
 		MerchantID: ownerMerchantID,
+		ExpiresAt:  &emptyExp,
 	}); err == nil {
-		t.Fatal("expected error when expires_at is missing on UpdateCoupon")
+		t.Fatal("expected error when expires_at is explicitly empty on UpdateCoupon")
 	}
 
 	// Past starts_at and expires_at rejected on CreateCoupon and UpdateCoupon
@@ -696,5 +698,25 @@ func TestCouponService_CalendarDateAndRolling24HourDuration(t *testing.T) {
 		IsActive:      true,
 	}); err == nil {
 		t.Fatal("expected error for past expires_at timestamp")
+	}
+
+	// Partial update without ExpiresAt retains existing expiry
+	newDiscount := 35.0
+	newUsageLimit := int32(50)
+	partialUpdated, err := svc.UpdateCoupon(ownerCtx, dto.UpdateCouponRequest{
+		ID:            istCoupon.ID,
+		StoreID:       istStoreID,
+		MerchantID:    ownerID,
+		DiscountValue: &newDiscount,
+		UsageLimit:    &newUsageLimit,
+	})
+	if err != nil {
+		t.Fatalf("partial UpdateCoupon without ExpiresAt failed: %v", err)
+	}
+	if partialUpdated.DiscountValue != 35.0 || partialUpdated.UsageLimit == nil || *partialUpdated.UsageLimit != 50 {
+		t.Fatalf("expected updated discount=35 and usageLimit=50, got discount=%v usageLimit=%v", partialUpdated.DiscountValue, partialUpdated.UsageLimit)
+	}
+	if !partialUpdated.ExpiresAt.Equal(*updatedIST.ExpiresAt) {
+		t.Fatalf("expected retained ExpiresAt %v, got %v", updatedIST.ExpiresAt, partialUpdated.ExpiresAt)
 	}
 }

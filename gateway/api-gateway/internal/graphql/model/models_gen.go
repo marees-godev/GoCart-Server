@@ -1340,7 +1340,7 @@ type UpdateCouponInput struct {
 	MaxDiscountAmount *float64            `json:"maxDiscountAmount,omitempty"`
 	UsageLimit        *int                `json:"usageLimit,omitempty"`
 	StartsAt          *string             `json:"startsAt,omitempty"`
-	ExpiresAt         string              `json:"expiresAt"`
+	ExpiresAt         *string             `json:"expiresAt,omitempty"`
 	IsActive          *bool               `json:"isActive,omitempty"`
 }
 

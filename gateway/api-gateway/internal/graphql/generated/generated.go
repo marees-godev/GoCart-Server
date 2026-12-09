@@ -9840,7 +9840,7 @@ input UpdateCouponInput {
   maxDiscountAmount: Float
   usageLimit: Int
   startsAt: String
-  expiresAt: String!
+  expiresAt: String
   isActive: Boolean
 }
 
@@ -62336,7 +62336,7 @@ func (ec *executionContext) unmarshalInputUpdateCouponInput(ctx context.Context,
 			it.StartsAt = data
 		case "expiresAt":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}

@@ -458,7 +458,7 @@ func (r *mutationResolver) CreateCoupon(ctx context.Context, input model.CreateC
 	if _, err := verifyStoreOwnership(ctx, storeClient, input.StoreID); err != nil {
 		return nil, err
 	}
-	if err := validateCouponDates(input.StartsAt, input.ExpiresAt); err != nil {
+	if err := validateCouponDates(input.StartsAt, &input.ExpiresAt, true); err != nil {
 		return nil, err
 	}
 
@@ -512,7 +512,7 @@ func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateC
 	if err != nil {
 		return nil, err
 	}
-	if err := validateCouponDates(input.StartsAt, input.ExpiresAt); err != nil {
+	if err := validateCouponDates(input.StartsAt, input.ExpiresAt, false); err != nil {
 		return nil, err
 	}
 
@@ -521,7 +521,6 @@ func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateC
 		merchantID = userCtx.UserID
 	}
 
-	expiresAt := input.ExpiresAt
 	req := &storepb.UpdateCouponRequest{
 		Id:                input.ID,
 		StoreId:           storeID,
@@ -532,7 +531,7 @@ func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateC
 		MinOrderAmount:    input.MinOrderAmount,
 		MaxDiscountAmount: input.MaxDiscountAmount,
 		StartsAt:          input.StartsAt,
-		ExpiresAt:         &expiresAt,
+		ExpiresAt:         input.ExpiresAt,
 		IsActive:          input.IsActive,
 	}
 	if input.DiscountType != nil {

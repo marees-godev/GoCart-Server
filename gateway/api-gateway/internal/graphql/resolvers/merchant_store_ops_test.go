@@ -260,16 +260,36 @@ func TestMerchantCouponOperations_CRUDAndOwnership(t *testing.T) {
 	inactive := false
 	exp := "2030-01-01T00:00:00Z"
 	pastDate := "2020-01-01T00:00:00Z"
-	if _, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: pastDate}); err == nil {
+	if _, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: &pastDate}); err == nil {
 		t.Fatal("expected error for past expiresAt on UpdateCoupon")
 	}
-	if _, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, StartsAt: &pastDate, ExpiresAt: exp}); err == nil {
+	if _, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, StartsAt: &pastDate, ExpiresAt: &exp}); err == nil {
 		t.Fatal("expected error for past startsAt on UpdateCoupon")
 	}
-	if _, err := r.Mutation().UpdateCoupon(otherCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: exp, IsActive: &inactive}); err == nil {
+	if _, err := r.Mutation().UpdateCoupon(otherCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: &exp, IsActive: &inactive}); err == nil {
 		t.Fatal("expected forbidden for non-owner UpdateCoupon")
 	}
-	updated, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: exp, IsActive: &inactive})
+	// Partial UpdateCoupon without ExpiresAt succeeds
+	updatedPartial, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, IsActive: &inactive})
+	if err != nil || updatedPartial.IsActive {
+		t.Fatalf("partial UpdateCoupon without ExpiresAt failed: updated=%+v err=%v", updatedPartial, err)
+	}
+	// Date-only (YYYY-MM-DD) CreateCoupon and UpdateCoupon pass gateway validation
+	todayDate := "2030-05-15"
+	if _, err := r.Mutation().CreateCoupon(ownerCtx, model.CreateCouponInput{
+		StoreID:       storeID,
+		Code:          "DATEONLY",
+		DiscountType:  model.CouponDiscountTypeFixedAmount,
+		DiscountValue: 10,
+		StartsAt:      &todayDate,
+		ExpiresAt:     todayDate,
+	}); err != nil {
+		t.Fatalf("CreateCoupon with YYYY-MM-DD failed: %v", err)
+	}
+	if _, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, StartsAt: &todayDate, ExpiresAt: &todayDate}); err != nil {
+		t.Fatalf("UpdateCoupon with YYYY-MM-DD failed: %v", err)
+	}
+	updated, err := r.Mutation().UpdateCoupon(ownerCtx, model.UpdateCouponInput{ID: couponID, StoreID: &storeID, ExpiresAt: &exp, IsActive: &inactive})
 	if err != nil || updated.IsActive {
 		t.Fatalf("UpdateCoupon deactivation failed: updated=%+v err=%v", updated, err)
 	}

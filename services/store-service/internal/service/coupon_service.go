@@ -235,9 +235,6 @@ func (s *couponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRe
 	if _, err := uuid.Parse(strings.TrimSpace(req.ID)); err != nil {
 		return nil, appErrors.BadRequest("invalid coupon id uuid format")
 	}
-	if req.ExpiresAt == nil || strings.TrimSpace(*req.ExpiresAt) == "" {
-		return nil, appErrors.BadRequest("expires_at is required")
-	}
 	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 
 	existing, err := s.repo.GetCouponByID(ctx, strings.TrimSpace(req.ID))
@@ -275,27 +272,32 @@ func (s *couponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRe
 		v := int(*req.UsageLimit)
 		existing.UsageLimit = &v
 	}
+	now := time.Now().UTC()
 	if req.StartsAt != nil {
 		t, err := parseCouponTime(*req.StartsAt, false, loc)
 		if err != nil {
 			return nil, err
 		}
 		existing.StartsAt = t
+		if isDateInPast(existing.StartsAt, now, loc) {
+			return nil, appErrors.BadRequest("starts_at cannot be in the past")
+		}
 	}
-	t, err := parseCouponTime(*req.ExpiresAt, true, loc)
-	if err != nil {
-		return nil, err
+	if req.ExpiresAt != nil {
+		if strings.TrimSpace(*req.ExpiresAt) == "" {
+			return nil, appErrors.BadRequest("expires_at cannot be empty")
+		}
+		t, err := parseCouponTime(*req.ExpiresAt, true, loc)
+		if err != nil {
+			return nil, err
+		}
+		existing.ExpiresAt = normalizeSameDayMidnightExpiry(existing.StartsAt, t, loc)
+		if isDateInPast(existing.ExpiresAt, now, loc) || (existing.ExpiresAt != nil && !existing.ExpiresAt.After(now)) {
+			return nil, appErrors.BadRequest("expires_at cannot be in the past")
+		}
 	}
-	existing.ExpiresAt = normalizeSameDayMidnightExpiry(existing.StartsAt, t, loc)
 	if req.IsActive != nil {
 		existing.IsActive = *req.IsActive
-	}
-	now := time.Now().UTC()
-	if req.StartsAt != nil && isDateInPast(existing.StartsAt, now, loc) {
-		return nil, appErrors.BadRequest("starts_at cannot be in the past")
-	}
-	if isDateInPast(existing.ExpiresAt, now, loc) || (existing.ExpiresAt != nil && !existing.ExpiresAt.After(now)) {
-		return nil, appErrors.BadRequest("expires_at cannot be in the past")
 	}
 	existing.UpdatedAt = now
 
