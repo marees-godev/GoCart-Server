@@ -2376,4 +2376,43 @@ func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing
 			t.Fatalf("expected available=0 reserved=1, got %+v", invClient.stocks[prod1])
 		}
 	})
+
+	t.Run("passes variant_id to inventory ReserveStock", func(t *testing.T) {
+		repo := newMockOrderRepo()
+		userID := uuid.New().String()
+		storeID := uuid.New().String()
+		prodID := uuid.New().String()
+		variantID := uuid.New().String()
+
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				userID: {
+					Id: "cart-" + userID, UserId: userID,
+					Items: []*cartpb.CartItem{{ProductId: prodID, VariantId: variantID, StoreId: storeID, Quantity: 2, UnitPrice: 100}},
+				},
+			},
+		}
+		prodClient := &mockProductClient{
+			products: map[string]*productpb.Product{
+				prodID: {Id: prodID, StoreId: storeID, Sku: "SKU-VAR", Name: "Variant Tee", Price: 100, Status: "PUBLISHED"},
+			},
+		}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prodID: {ProductId: prodID, VariantId: variantID, AvailableQuantity: 5},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		res, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: userID, ShippingAddress: "123 St", OrderType: "ONLINE", IdempotencyKey: "var-" + userID,
+		})
+		if err != nil {
+			t.Fatalf("CreateOrder failed: %v", err)
+		}
+		reserved := invClient.reservations[res.PrimaryOrder.ID]
+		if len(reserved) != 1 || reserved[0].GetVariantId() != variantID {
+			t.Fatalf("expected VariantId=%s passed to ReserveStock, got %+v", variantID, reserved)
+		}
+	})
 }

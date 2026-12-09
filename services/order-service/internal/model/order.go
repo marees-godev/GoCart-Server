@@ -235,6 +235,7 @@ type OrderItem struct {
 	ID          string  `json:"id" db:"id"`
 	OrderID     string  `json:"order_id" db:"order_id"`
 	ProductID   string  `json:"product_id" db:"product_id"`
+	VariantID   string  `json:"variant_id,omitempty" db:"-"`
 	StoreID     string  `json:"store_id" db:"store_id"`
 	SKU         string  `json:"sku" db:"sku"`
 	ProductName string  `json:"product_name" db:"product_name"`

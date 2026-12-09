@@ -164,8 +164,10 @@ func (c *InventoryEventConsumer) handleOrderConfirmed(ctx context.Context, paylo
 		OrderID: payload.OrderID,
 	})
 	if err != nil {
-		if appErrors.IsNotFound(err) || appErrors.IsConflict(err) {
-			return nil // Idempotent: already committed or status handled
+		// CommitStock already returns nil for idempotent already-CONFIRMED reservations.
+		// Only ignore NotFound (orders without a reservation); surface Conflict and other errors.
+		if appErrors.IsNotFound(err) {
+			return nil
 		}
 		return err
 	}
@@ -181,8 +183,10 @@ func (c *InventoryEventConsumer) handleOrderPaymentConfirmed(ctx context.Context
 		OrderID: payload.OrderID,
 	})
 	if err != nil {
-		if appErrors.IsNotFound(err) || appErrors.IsConflict(err) {
-			return nil // Idempotent: already committed or status handled
+		// CommitStock already returns nil for idempotent already-CONFIRMED reservations.
+		// Only ignore NotFound (orders without a reservation); surface Conflict and other errors.
+		if appErrors.IsNotFound(err) {
+			return nil
 		}
 		return err
 	}

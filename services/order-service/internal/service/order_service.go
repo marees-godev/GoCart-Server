@@ -101,6 +101,7 @@ func NewOrderService(
 
 type checkoutItem struct {
 	ProductID string
+	VariantID string
 	StoreID   string
 	Quantity  int
 }
@@ -168,6 +169,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 	// 2. Validate product availability and authoritative pricing per item
 	type enrichedItem struct {
 		productID   string
+		variantID   string
 		storeID     string
 		sku         string
 		productName string
@@ -185,6 +187,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 	for i := range rawItems {
 		item := &rawItems[i]
 		item.ProductID = strings.TrimSpace(item.ProductID)
+		item.VariantID = strings.TrimSpace(item.VariantID)
 		item.StoreID = strings.TrimSpace(item.StoreID)
 		if item.Quantity <= 0 {
 			return nil, appErrors.BadRequest(fmt.Sprintf("invalid quantity %d for product %s", item.Quantity, item.ProductID))
@@ -295,6 +298,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		}
 		storeMap[storeID] = append(storeMap[storeID], enrichedItem{
 			productID:   item.ProductID,
+			variantID:   item.VariantID,
 			storeID:     storeID,
 			sku:         sku,
 			productName: productName,
@@ -443,6 +447,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 				ID:          uuid.New().String(),
 				OrderID:     orderID,
 				ProductID:   it.productID,
+				VariantID:   it.variantID,
 				StoreID:     storeID,
 				SKU:         it.sku,
 				ProductName: it.productName,
@@ -604,6 +609,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			for _, it := range ord.Items {
 				resItems = append(resItems, &inventorypb.ReservationItem{
 					ProductId: it.ProductID,
+					VariantId: it.VariantID,
 					Quantity:  int32(it.Quantity),
 				})
 			}
@@ -652,6 +658,7 @@ func (s *orderService) fetchCheckoutItems(ctx context.Context, input dto.CreateO
 		for i, it := range input.Items {
 			items[i] = checkoutItem{
 				ProductID: strings.TrimSpace(it.ProductID),
+				VariantID: strings.TrimSpace(it.VariantID),
 				StoreID:   strings.TrimSpace(it.StoreID),
 				Quantity:  it.Quantity,
 			}
@@ -680,6 +687,7 @@ func (s *orderService) fetchCheckoutItems(ctx context.Context, input dto.CreateO
 		for _, it := range cart.GetItems() {
 			items = append(items, checkoutItem{
 				ProductID: strings.TrimSpace(it.GetProductId()),
+				VariantID: strings.TrimSpace(it.GetVariantId()),
 				StoreID:   strings.TrimSpace(it.GetStoreId()),
 				Quantity:  int(it.GetQuantity()),
 			})
