@@ -25,8 +25,24 @@ type Coupon struct {
 	UsageLimit        *int         `json:"usage_limit,omitempty" db:"usage_limit"`
 	UsedCount         int          `json:"used_count" db:"used_count"`
 	StartsAt          *time.Time   `json:"starts_at,omitempty" db:"starts_at"`
-	ExpiresAt         *time.Time   `json:"expires_at,omitempty" db:"expires_at"`
+	ExpiresAt         *time.Time   `json:"expires_at" db:"expires_at"`
 	IsActive          bool         `json:"is_active" db:"is_active"`
+	DeletedAt         *time.Time   `json:"deleted_at,omitempty" db:"deleted_at"`
 	CreatedAt         time.Time    `json:"created_at" db:"created_at"`
 	UpdatedAt         time.Time    `json:"updated_at" db:"updated_at"`
+}
+
+func (c *Coupon) IsExpiredOnDate(now time.Time) bool {
+	if c == nil || c.ExpiresAt == nil {
+		return false
+	}
+	return !c.ExpiresAt.After(now)
+}
+
+func EndOfDate(t time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.UTC
+	}
+	local := t.In(loc)
+	return time.Date(local.Year(), local.Month(), local.Day(), 23, 59, 59, int(time.Second-1), loc).UTC()
 }

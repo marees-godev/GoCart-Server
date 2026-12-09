@@ -451,10 +451,14 @@ func (r *mutationResolver) CloseStore(ctx context.Context, id string, reason *st
 
 // CreateCoupon is the resolver for the createCoupon field.
 func (r *mutationResolver) CreateCoupon(ctx context.Context, input model.CreateCouponInput) (*model.Coupon, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
-	if _, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, input.StoreID); err != nil {
+	if _, err := verifyStoreOwnership(ctx, storeClient, input.StoreID); err != nil {
+		return nil, err
+	}
+	if err := validateCouponDates(input.StartsAt, &input.ExpiresAt, true); err != nil {
 		return nil, err
 	}
 
@@ -485,14 +489,12 @@ func (r *mutationResolver) CreateCoupon(ctx context.Context, input model.CreateC
 	if input.StartsAt != nil {
 		req.StartsAt = *input.StartsAt
 	}
-	if input.ExpiresAt != nil {
-		req.ExpiresAt = *input.ExpiresAt
-	}
+	req.ExpiresAt = input.ExpiresAt
 	if input.IsActive != nil {
 		req.IsActive = *input.IsActive
 	}
 
-	res, err := r.Clients.StoreClient.CreateCoupon(ctx, req)
+	res, err := storeClient.CreateCoupon(ctx, req)
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
@@ -501,12 +503,16 @@ func (r *mutationResolver) CreateCoupon(ctx context.Context, input model.CreateC
 
 // UpdateCoupon is the resolver for the updateCoupon field.
 func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateCouponInput) (*model.Coupon, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
 
-	storeID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, input.StoreID)
+	storeID, err := verifyOptionalStoreOwnership(ctx, storeClient, input.StoreID)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateCouponDates(input.StartsAt, input.ExpiresAt, false); err != nil {
 		return nil, err
 	}
 
@@ -537,7 +543,7 @@ func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateC
 		req.UsageLimit = &v
 	}
 
-	res, err := r.Clients.StoreClient.UpdateCoupon(ctx, req)
+	res, err := storeClient.UpdateCoupon(ctx, req)
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
@@ -546,11 +552,12 @@ func (r *mutationResolver) UpdateCoupon(ctx context.Context, input model.UpdateC
 
 // DeleteCoupon is the resolver for the deleteCoupon field.
 func (r *mutationResolver) DeleteCoupon(ctx context.Context, id string, storeID *string) (*model.DeleteCouponResponse, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
 
-	sID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, storeID)
+	sID, err := verifyOptionalStoreOwnership(ctx, storeClient, storeID)
 	if err != nil {
 		return nil, err
 	}
@@ -560,7 +567,7 @@ func (r *mutationResolver) DeleteCoupon(ctx context.Context, id string, storeID 
 		merchantID = userCtx.UserID
 	}
 
-	res, err := r.Clients.StoreClient.DeleteCoupon(ctx, &storepb.DeleteCouponRequest{
+	res, err := storeClient.DeleteCoupon(ctx, &storepb.DeleteCouponRequest{
 		Id:         id,
 		StoreId:    sID,
 		MerchantId: merchantID,
@@ -680,11 +687,12 @@ func (r *queryResolver) StoreAppeals(ctx context.Context, storeID string) ([]*mo
 
 // Coupon is the resolver for the coupon field.
 func (r *queryResolver) Coupon(ctx context.Context, id string, storeID *string) (*model.Coupon, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
 
-	sID, err := verifyOptionalStoreOwnership(ctx, r.Clients.StoreClient, storeID)
+	sID, err := verifyOptionalStoreOwnership(ctx, storeClient, storeID)
 	if err != nil {
 		return nil, err
 	}
@@ -694,7 +702,7 @@ func (r *queryResolver) Coupon(ctx context.Context, id string, storeID *string) 
 		merchantID = userCtx.UserID
 	}
 
-	res, err := r.Clients.StoreClient.GetCoupon(ctx, &storepb.GetCouponRequest{
+	res, err := storeClient.GetCoupon(ctx, &storepb.GetCouponRequest{
 		Id:         id,
 		StoreId:    sID,
 		MerchantId: merchantID,
@@ -707,10 +715,11 @@ func (r *queryResolver) Coupon(ctx context.Context, id string, storeID *string) 
 
 // StoreCoupons is the resolver for the storeCoupons field.
 func (r *queryResolver) StoreCoupons(ctx context.Context, storeID string, activeOnly *bool, limit *int, offset *int) (*model.CouponList, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
-	if _, err := verifyStoreOwnership(ctx, r.Clients.StoreClient, storeID); err != nil {
+	if _, err := verifyStoreOwnership(ctx, storeClient, storeID); err != nil {
 		return nil, err
 	}
 
@@ -734,7 +743,7 @@ func (r *queryResolver) StoreCoupons(ctx context.Context, storeID string, active
 		req.Offset = int32(*offset)
 	}
 
-	res, err := r.Clients.StoreClient.ListStoreCoupons(ctx, req)
+	res, err := storeClient.ListStoreCoupons(ctx, req)
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
@@ -752,11 +761,12 @@ func (r *queryResolver) StoreCoupons(ctx context.Context, storeID string, active
 
 // ValidateCoupon is the resolver for the validateCoupon field.
 func (r *queryResolver) ValidateCoupon(ctx context.Context, storeID string, code string, orderAmount float64) (*model.ValidateCouponPayload, error) {
-	if r.Clients == nil || r.Clients.StoreClient == nil {
-		return nil, appErrors.Internal(nil, "store service client unavailable")
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
 	}
 
-	res, err := r.Clients.StoreClient.ValidateCoupon(ctx, &storepb.ValidateCouponRequest{
+	res, err := storeClient.ValidateCoupon(ctx, &storepb.ValidateCouponRequest{
 		StoreId:     storeID,
 		Code:        code,
 		OrderAmount: orderAmount,

@@ -23,6 +23,7 @@ type CouponService interface {
 	ListStoreCoupons(ctx context.Context, storeID, merchantID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error)
 	ValidateCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
 	RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
+	ProcessExpiredCoupons(ctx context.Context) (int64, error)
 }
 
 type couponService struct {
@@ -42,20 +43,20 @@ func NewCouponService(repo repository.CouponRepository, storeRepo repository.Sto
 	}
 }
 
-func (s *couponService) verifyStoreOwnership(ctx context.Context, storeID, merchantID string) error {
+func (s *couponService) verifyStoreOwnership(ctx context.Context, storeID, merchantID string) (*model.Store, error) {
 	if _, err := uuid.Parse(strings.TrimSpace(storeID)); err != nil {
-		return appErrors.BadRequest("invalid store_id uuid format")
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
 	}
 	store, err := s.storeRepo.GetByID(ctx, strings.TrimSpace(storeID))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if store == nil {
-		return appErrors.NotFound("store not found")
+		return nil, appErrors.NotFound("store not found")
 	}
 
 	if user, ok := auth.UserFromContext(ctx); ok && user != nil && strings.EqualFold(user.Role, auth.RoleAdmin) {
-		return nil
+		return store, nil
 	}
 
 	actorID := strings.TrimSpace(merchantID)
@@ -63,19 +64,56 @@ func (s *couponService) verifyStoreOwnership(ctx context.Context, storeID, merch
 		actorID = user.UserID
 	}
 	if actorID == "" || store.MerchantID != actorID {
-		return appErrors.Forbidden("you do not own this store")
+		return nil, appErrors.Forbidden("you do not own this store")
 	}
-	return nil
+	return store, nil
 }
 
-func parseOptionalTime(raw string) (*time.Time, error) {
+func storeLocation(store *model.Store) *time.Location {
+	if store == nil || strings.TrimSpace(store.Timezone) == "" {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(strings.TrimSpace(store.Timezone))
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+func normalizeSameDayMidnightExpiry(startsAt, expiresAt *time.Time, loc *time.Location) *time.Time {
+	if startsAt == nil || expiresAt == nil {
+		return expiresAt
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	localExp := expiresAt.In(loc)
+	if expiresAt.Equal(*startsAt) && localExp.Hour() == 0 && localExp.Minute() == 0 && localExp.Second() == 0 && localExp.Nanosecond() == 0 {
+		eod := model.EndOfDate(localExp, loc)
+		return &eod
+	}
+	return expiresAt
+}
+
+func parseCouponTime(raw string, endOfDay bool, loc *time.Location) (*time.Time, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return nil, nil
 	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	if d, err := time.ParseInLocation("2006-01-02", trimmed, loc); err == nil {
+		if endOfDay {
+			eod := model.EndOfDate(d, loc)
+			return &eod, nil
+		}
+		sod := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).UTC()
+		return &sod, nil
+	}
 	t, err := time.Parse(time.RFC3339, trimmed)
 	if err != nil {
-		return nil, appErrors.BadRequest("invalid timestamp format: must be RFC3339")
+		return nil, appErrors.BadRequest("invalid timestamp format: must be RFC3339 or YYYY-MM-DD")
 	}
 	utc := t.UTC()
 	return &utc, nil
@@ -106,25 +144,48 @@ func validateCouponBusinessRules(c *model.Coupon) error {
 	if c.UsageLimit != nil && *c.UsageLimit <= 0 {
 		return appErrors.BadRequest("usage_limit must be greater than 0")
 	}
-	if c.StartsAt != nil && c.ExpiresAt != nil && !c.ExpiresAt.After(*c.StartsAt) {
+	if c.ExpiresAt == nil {
+		return appErrors.BadRequest("expires_at is required")
+	}
+	if c.StartsAt != nil && !c.ExpiresAt.After(*c.StartsAt) {
 		return appErrors.BadRequest("expires_at must be after starts_at")
 	}
 	return nil
 }
 
-func (s *couponService) CreateCoupon(ctx context.Context, req dto.CreateCouponRequest) (*model.Coupon, error) {
-	if err := s.verifyStoreOwnership(ctx, req.StoreID, req.MerchantID); err != nil {
-		return nil, err
+func isDateInPast(t *time.Time, now time.Time, loc *time.Location) bool {
+	if t == nil {
+		return false
 	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006-01-02") < now.In(loc).Format("2006-01-02")
+}
 
-	startsAt, err := parseOptionalTime(req.StartsAt)
+func (s *couponService) ProcessExpiredCoupons(ctx context.Context) (int64, error) {
+	return s.repo.SoftDeleteExpiredCoupons(ctx)
+}
+
+func (s *couponService) CreateCoupon(ctx context.Context, req dto.CreateCouponRequest) (*model.Coupon, error) {
+	store, err := s.verifyStoreOwnership(ctx, req.StoreID, req.MerchantID)
 	if err != nil {
 		return nil, err
 	}
-	expiresAt, err := parseOptionalTime(req.ExpiresAt)
+	loc := storeLocation(store)
+
+	if strings.TrimSpace(req.ExpiresAt) == "" {
+		return nil, appErrors.BadRequest("expires_at is required")
+	}
+	startsAt, err := parseCouponTime(req.StartsAt, false, loc)
 	if err != nil {
 		return nil, err
 	}
+	expiresAt, err := parseCouponTime(req.ExpiresAt, true, loc)
+	if err != nil {
+		return nil, err
+	}
+	expiresAt = normalizeSameDayMidnightExpiry(startsAt, expiresAt, loc)
 
 	var usageLimit *int
 	if req.UsageLimit != nil {
@@ -133,6 +194,12 @@ func (s *couponService) CreateCoupon(ctx context.Context, req dto.CreateCouponRe
 	}
 
 	now := time.Now().UTC()
+	if isDateInPast(startsAt, now, loc) {
+		return nil, appErrors.BadRequest("starts_at cannot be in the past")
+	}
+	if isDateInPast(expiresAt, now, loc) || (expiresAt != nil && !expiresAt.After(now)) {
+		return nil, appErrors.BadRequest("expires_at cannot be in the past")
+	}
 	coupon := &model.Coupon{
 		ID:                uuid.New().String(),
 		StoreID:           strings.TrimSpace(req.StoreID),
@@ -154,6 +221,10 @@ func (s *couponService) CreateCoupon(ctx context.Context, req dto.CreateCouponRe
 	if err := validateCouponBusinessRules(coupon); err != nil {
 		return nil, err
 	}
+	if coupon.IsExpiredOnDate(now) {
+		coupon.IsActive = false
+		coupon.DeletedAt = &now
+	}
 	if err := s.repo.CreateCoupon(ctx, coupon); err != nil {
 		return nil, err
 	}
@@ -164,6 +235,7 @@ func (s *couponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRe
 	if _, err := uuid.Parse(strings.TrimSpace(req.ID)); err != nil {
 		return nil, appErrors.BadRequest("invalid coupon id uuid format")
 	}
+	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 
 	existing, err := s.repo.GetCouponByID(ctx, strings.TrimSpace(req.ID))
 	if err != nil {
@@ -172,9 +244,11 @@ func (s *couponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRe
 	if req.StoreID != "" && existing.StoreID != strings.TrimSpace(req.StoreID) {
 		return nil, appErrors.NotFound("coupon not found")
 	}
-	if err := s.verifyStoreOwnership(ctx, existing.StoreID, req.MerchantID); err != nil {
+	store, err := s.verifyStoreOwnership(ctx, existing.StoreID, req.MerchantID)
+	if err != nil {
 		return nil, err
 	}
+	loc := storeLocation(store)
 
 	if req.Code != nil {
 		existing.Code = strings.ToUpper(strings.TrimSpace(*req.Code))
@@ -198,27 +272,41 @@ func (s *couponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRe
 		v := int(*req.UsageLimit)
 		existing.UsageLimit = &v
 	}
+	now := time.Now().UTC()
 	if req.StartsAt != nil {
-		t, err := parseOptionalTime(*req.StartsAt)
+		t, err := parseCouponTime(*req.StartsAt, false, loc)
 		if err != nil {
 			return nil, err
 		}
 		existing.StartsAt = t
+		if isDateInPast(existing.StartsAt, now, loc) {
+			return nil, appErrors.BadRequest("starts_at cannot be in the past")
+		}
 	}
 	if req.ExpiresAt != nil {
-		t, err := parseOptionalTime(*req.ExpiresAt)
+		if strings.TrimSpace(*req.ExpiresAt) == "" {
+			return nil, appErrors.BadRequest("expires_at cannot be empty")
+		}
+		t, err := parseCouponTime(*req.ExpiresAt, true, loc)
 		if err != nil {
 			return nil, err
 		}
-		existing.ExpiresAt = t
+		existing.ExpiresAt = normalizeSameDayMidnightExpiry(existing.StartsAt, t, loc)
+		if isDateInPast(existing.ExpiresAt, now, loc) || (existing.ExpiresAt != nil && !existing.ExpiresAt.After(now)) {
+			return nil, appErrors.BadRequest("expires_at cannot be in the past")
+		}
 	}
 	if req.IsActive != nil {
 		existing.IsActive = *req.IsActive
 	}
-	existing.UpdatedAt = time.Now().UTC()
+	existing.UpdatedAt = now
 
 	if err := validateCouponBusinessRules(existing); err != nil {
 		return nil, err
+	}
+	if existing.IsExpiredOnDate(now) {
+		existing.IsActive = false
+		existing.DeletedAt = &now
 	}
 	if err := s.repo.UpdateCoupon(ctx, existing); err != nil {
 		return nil, err
@@ -237,7 +325,7 @@ func (s *couponService) DeleteCoupon(ctx context.Context, id, storeID, merchantI
 	if storeID != "" && existing.StoreID != strings.TrimSpace(storeID) {
 		return appErrors.NotFound("coupon not found")
 	}
-	if err := s.verifyStoreOwnership(ctx, existing.StoreID, merchantID); err != nil {
+	if _, err := s.verifyStoreOwnership(ctx, existing.StoreID, merchantID); err != nil {
 		return err
 	}
 	return s.repo.DeleteCoupon(ctx, existing.ID, existing.StoreID)
@@ -247,6 +335,7 @@ func (s *couponService) GetCoupon(ctx context.Context, id, storeID, merchantID s
 	if _, err := uuid.Parse(strings.TrimSpace(id)); err != nil {
 		return nil, appErrors.BadRequest("invalid coupon id uuid format")
 	}
+	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 	existing, err := s.repo.GetCouponByID(ctx, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
@@ -254,16 +343,17 @@ func (s *couponService) GetCoupon(ctx context.Context, id, storeID, merchantID s
 	if storeID != "" && existing.StoreID != strings.TrimSpace(storeID) {
 		return nil, appErrors.NotFound("coupon not found")
 	}
-	if err := s.verifyStoreOwnership(ctx, existing.StoreID, merchantID); err != nil {
+	if _, err := s.verifyStoreOwnership(ctx, existing.StoreID, merchantID); err != nil {
 		return nil, err
 	}
 	return existing, nil
 }
 
 func (s *couponService) ListStoreCoupons(ctx context.Context, storeID, merchantID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error) {
-	if err := s.verifyStoreOwnership(ctx, storeID, merchantID); err != nil {
+	if _, err := s.verifyStoreOwnership(ctx, storeID, merchantID); err != nil {
 		return nil, 0, err
 	}
+	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 	return s.repo.ListCouponsByStoreID(ctx, strings.TrimSpace(storeID), activeOnly, limit, offset)
 }
 
@@ -313,6 +403,7 @@ func (s *couponService) ValidateCoupon(ctx context.Context, storeID, code string
 	if orderAmount < 0 {
 		return nil, appErrors.BadRequest("order_amount cannot be negative")
 	}
+	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 
 	coupon, err := s.repo.GetCouponByCode(ctx, strings.TrimSpace(storeID), strings.TrimSpace(code))
 	if err != nil {
@@ -350,6 +441,7 @@ func (s *couponService) RedeemCoupon(ctx context.Context, storeID, code string, 
 	if orderAmount < 0 {
 		return nil, appErrors.BadRequest("order_amount cannot be negative")
 	}
+	_, _ = s.repo.SoftDeleteExpiredCoupons(ctx)
 
 	coupon, err := s.repo.RedeemCoupon(ctx, cleanedStoreID, cleanedCode, orderAmount)
 	if err != nil {

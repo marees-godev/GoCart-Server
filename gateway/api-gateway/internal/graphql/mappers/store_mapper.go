@@ -132,6 +132,7 @@ func MapCoupon(c *storepb.Coupon) *model.Coupon {
 		DiscountValue:  c.DiscountValue,
 		MinOrderAmount: c.MinOrderAmount,
 		UsedCount:      int(c.UsedCount),
+		ExpiresAt:      c.ExpiresAt,
 		IsActive:       c.IsActive,
 		CreatedAt:      c.CreatedAt,
 		UpdatedAt:      c.UpdatedAt,
@@ -148,9 +149,9 @@ func MapCoupon(c *storepb.Coupon) *model.Coupon {
 		v := c.StartsAt
 		res.StartsAt = &v
 	}
-	if c.ExpiresAt != "" {
-		v := c.ExpiresAt
-		res.ExpiresAt = &v
+	if c.DeletedAt != "" {
+		v := c.DeletedAt
+		res.DeletedAt = &v
 	}
 	return res
 }

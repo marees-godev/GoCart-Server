@@ -179,7 +179,7 @@ const selectStoreWithBankSQL = `
 	SELECT
 		s.id, s.merchant_id, s.name, s.slug, s.business_email, s.business_phone,
 		s.description, s.logo_url, s.address, s.is_vacation_mode, s.approval_status,
-		s.rejection_reason, s.is_published, s.kyc_status, s.gstin, s.avg_store_rating, s.created_at, s.updated_at,
+		s.rejection_reason, s.is_published, s.kyc_status, s.gstin, s.avg_store_rating, COALESCE(s.timezone, 'UTC'), s.created_at, s.updated_at,
 		b.id, b.account_holder_name, b.account_number, b.ifsc_code,
 		b.bank_name, b.created_at, b.updated_at
 	FROM stores s
@@ -208,6 +208,7 @@ func (r *pgStoreRepository) scanStoreRow(row pgx.Row) (*model.Store, error) {
 		&s.KYCStatus,
 		&s.GSTIN,
 		&s.AvgStoreRating,
+		&s.Timezone,
 		&s.CreatedAt,
 		&s.UpdatedAt,
 		&bID,

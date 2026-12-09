@@ -4,10 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/store-service/internal/client/gstin"
+	"github.com/marees-godev/GoCart-Server/services/store-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/store-service/internal/handler"
 	"github.com/marees-godev/GoCart-Server/services/store-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/store-service/internal/service"
@@ -562,5 +564,128 @@ func TestGRPCHandler_SuspendStore(t *testing.T) {
 	}
 	if susRes.Store.IsPublished {
 		t.Error("expected IsPublished to be false after suspension")
+	}
+}
+
+type stubCouponService struct {
+	createFn   func(ctx context.Context, req dto.CreateCouponRequest) (*model.Coupon, error)
+	updateFn   func(ctx context.Context, req dto.UpdateCouponRequest) (*model.Coupon, error)
+	deleteFn   func(ctx context.Context, id, storeID, merchantID string) error
+	getFn      func(ctx context.Context, id, storeID, merchantID string) (*model.Coupon, error)
+	listFn     func(ctx context.Context, storeID, merchantID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error)
+	validateFn func(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
+	redeemFn   func(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error)
+}
+
+func (s *stubCouponService) CreateCoupon(ctx context.Context, req dto.CreateCouponRequest) (*model.Coupon, error) {
+	return s.createFn(ctx, req)
+}
+func (s *stubCouponService) UpdateCoupon(ctx context.Context, req dto.UpdateCouponRequest) (*model.Coupon, error) {
+	return s.updateFn(ctx, req)
+}
+func (s *stubCouponService) DeleteCoupon(ctx context.Context, id, storeID, merchantID string) error {
+	return s.deleteFn(ctx, id, storeID, merchantID)
+}
+func (s *stubCouponService) GetCoupon(ctx context.Context, id, storeID, merchantID string) (*model.Coupon, error) {
+	return s.getFn(ctx, id, storeID, merchantID)
+}
+func (s *stubCouponService) ListStoreCoupons(ctx context.Context, storeID, merchantID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error) {
+	return s.listFn(ctx, storeID, merchantID, activeOnly, limit, offset)
+}
+func (s *stubCouponService) ValidateCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
+	return s.validateFn(ctx, storeID, code, orderAmount)
+}
+func (s *stubCouponService) RedeemCoupon(ctx context.Context, storeID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
+	return s.redeemFn(ctx, storeID, code, orderAmount)
+}
+func (s *stubCouponService) ProcessExpiredCoupons(ctx context.Context) (int64, error) {
+	return 0, nil
+}
+
+func TestGRPCHandler_CouponCRUDAndValidation(t *testing.T) {
+	repo := newMockRepo()
+	h := handler.NewStoreGRPCHandler(service.NewStoreService(repo))
+
+	storeID := uuid.NewString()
+	couponID := uuid.NewString()
+	merchantID := "merchant-1"
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: merchantID, Role: auth.RoleMerchant})
+
+	// Unconfigured coupon service returns Internal
+	if _, err := h.CreateCoupon(ctx, &storepb.CreateCouponRequest{}); status.Code(err) != codes.Internal {
+		t.Fatalf("expected Internal when couponService not set, got %v", status.Code(err))
+	}
+
+	sample := &model.Coupon{
+		ID:            couponID,
+		StoreID:       storeID,
+		Code:          "SAVE15",
+		DiscountType:  model.DiscountTypePercentage,
+		DiscountValue: 15,
+		IsActive:      true,
+	}
+
+	h.SetCouponService(&stubCouponService{
+		createFn: func(ctx context.Context, req dto.CreateCouponRequest) (*model.Coupon, error) {
+			return sample, nil
+		},
+		getFn: func(ctx context.Context, id, sID, mID string) (*model.Coupon, error) {
+			if mID != merchantID {
+				return nil, appErrors.Forbidden("you do not own this store")
+			}
+			return sample, nil
+		},
+		listFn: func(ctx context.Context, sID, mID string, activeOnly bool, limit, offset int) ([]*model.Coupon, int, error) {
+			return []*model.Coupon{sample}, 1, nil
+		},
+		updateFn: func(ctx context.Context, req dto.UpdateCouponRequest) (*model.Coupon, error) {
+			cp := *sample
+			if req.IsActive != nil {
+				cp.IsActive = *req.IsActive
+			}
+			return &cp, nil
+		},
+		deleteFn: func(ctx context.Context, id, sID, mID string) error {
+			return nil
+		},
+		validateFn: func(ctx context.Context, sID, code string, orderAmount float64) (*dto.ValidateCouponResult, error) {
+			return &dto.ValidateCouponResult{Valid: true, DiscountAmount: 15, Message: "coupon is valid", Coupon: sample}, nil
+		},
+	})
+
+	created, err := h.CreateCoupon(ctx, &storepb.CreateCouponRequest{StoreId: storeID, Code: "SAVE15", DiscountType: "PERCENTAGE", DiscountValue: 15, IsActive: true})
+	if err != nil || created.GetCoupon().GetCode() != "SAVE15" {
+		t.Fatalf("CreateCoupon failed: resp=%+v err=%v", created, err)
+	}
+
+	got, err := h.GetCoupon(ctx, &storepb.GetCouponRequest{Id: couponID, StoreId: storeID})
+	if err != nil || got.GetCoupon().GetId() != couponID {
+		t.Fatalf("GetCoupon failed: resp=%+v err=%v", got, err)
+	}
+
+	otherCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "other-merchant", Role: auth.RoleMerchant})
+	if _, err := h.GetCoupon(otherCtx, &storepb.GetCouponRequest{Id: couponID, StoreId: storeID}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PermissionDenied for non-owner GetCoupon, got %v", status.Code(err))
+	}
+
+	listResp, err := h.ListStoreCoupons(ctx, &storepb.ListStoreCouponsRequest{StoreId: storeID, ActiveOnly: true, Limit: 10, Offset: 0})
+	if err != nil || listResp.GetTotal() != 1 || len(listResp.GetCoupons()) != 1 {
+		t.Fatalf("ListStoreCoupons failed: resp=%+v err=%v", listResp, err)
+	}
+
+	inactive := false
+	updResp, err := h.UpdateCoupon(ctx, &storepb.UpdateCouponRequest{Id: couponID, StoreId: storeID, IsActive: &inactive})
+	if err != nil || updResp.GetCoupon().GetIsActive() {
+		t.Fatalf("UpdateCoupon deactivation failed: resp=%+v err=%v", updResp, err)
+	}
+
+	valResp, err := h.ValidateCoupon(ctx, &storepb.ValidateCouponRequest{StoreId: storeID, Code: "SAVE15", OrderAmount: 100})
+	if err != nil || !valResp.GetValid() || valResp.GetDiscountAmount() != 15 {
+		t.Fatalf("ValidateCoupon failed: resp=%+v err=%v", valResp, err)
+	}
+
+	delResp, err := h.DeleteCoupon(ctx, &storepb.DeleteCouponRequest{Id: couponID, StoreId: storeID})
+	if err != nil || !delResp.GetSuccess() {
+		t.Fatalf("DeleteCoupon failed: resp=%+v err=%v", delResp, err)
 	}
 }

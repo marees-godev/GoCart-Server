@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
+	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 )
 
 // processUpload converts a multipart graphql.Upload stream into a data URI for service-layer processing.
@@ -49,4 +51,57 @@ func verifyOptionalStoreOwnership(ctx context.Context, storeClient storepb.Store
 		return "", err
 	}
 	return cleaned, nil
+}
+
+func parseCouponDateInput(raw string, endOfDay bool) (time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if d, err := time.Parse("2006-01-02", trimmed); err == nil {
+		if endOfDay {
+			return time.Date(d.Year(), d.Month(), d.Day(), 23, 59, 59, int(time.Second-1), time.UTC), nil
+		}
+		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC), nil
+	}
+	return time.Parse(time.RFC3339, trimmed)
+}
+
+func validateCouponDates(startsAt *string, expiresAt *string, requireExpiry bool) error {
+	var expTime *time.Time
+	if expiresAt != nil {
+		trimmedExp := strings.TrimSpace(*expiresAt)
+		if trimmedExp == "" {
+			if requireExpiry {
+				return appErrors.BadRequest("expiresAt is required")
+			}
+			return appErrors.BadRequest("expiresAt cannot be empty")
+		}
+		parsedExp, err := parseCouponDateInput(trimmedExp, true)
+		if err != nil {
+			return appErrors.BadRequest("invalid expiresAt format: must be RFC3339 or YYYY-MM-DD")
+		}
+		today := time.Now().UTC().Format("2006-01-02")
+		if parsedExp.UTC().Format("2006-01-02") < today {
+			return appErrors.BadRequest("expiresAt cannot be in the past")
+		}
+		expTime = &parsedExp
+	} else if requireExpiry {
+		return appErrors.BadRequest("expiresAt is required")
+	}
+
+	if startsAt != nil && strings.TrimSpace(*startsAt) != "" {
+		startTime, err := parseCouponDateInput(*startsAt, false)
+		if err != nil {
+			return appErrors.BadRequest("invalid startsAt format: must be RFC3339 or YYYY-MM-DD")
+		}
+		today := time.Now().UTC().Format("2006-01-02")
+		if startTime.UTC().Format("2006-01-02") < today {
+			return appErrors.BadRequest("startsAt cannot be in the past")
+		}
+		if expTime != nil && !expTime.After(startTime) {
+			localExp := expTime.UTC()
+			if !(expTime.Equal(startTime) && localExp.Hour() == 0 && localExp.Minute() == 0 && localExp.Second() == 0) {
+				return appErrors.BadRequest("expiresAt must be after startsAt")
+			}
+		}
+	}
+	return nil
 }

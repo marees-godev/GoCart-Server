@@ -101,4 +101,23 @@ func TestStoreMigrationsSQLStructure(t *testing.T) {
 			t.Errorf("000004_outbox_topic.sql missing required statement: %s", decl)
 		}
 	}
+
+	// 5. Check 000006_coupon_soft_delete.sql
+	softDelSQL, err := os.ReadFile(filepath.Join(migrationsDir, "000006_coupon_soft_delete.sql"))
+	if err != nil {
+		t.Fatalf("failed to read 000006_coupon_soft_delete.sql: %v", err)
+	}
+	softDelContent := string(softDelSQL)
+
+	requiredSoftDelDeclarations := []string{
+		"ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ",
+		"ALTER COLUMN expires_at SET NOT NULL",
+		"WHERE deleted_at IS NULL",
+	}
+
+	for _, decl := range requiredSoftDelDeclarations {
+		if !strings.Contains(softDelContent, decl) {
+			t.Errorf("000006_coupon_soft_delete.sql missing required statement: %s", decl)
+		}
+	}
 }
