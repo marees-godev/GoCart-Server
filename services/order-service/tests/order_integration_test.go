@@ -337,7 +337,11 @@ func (i *inMemInventoryClient) GetStock(ctx context.Context, id string) (*invent
 	if !ok {
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}
-	return st, nil
+	return &inventorypb.StockItem{
+		ProductId:         st.ProductId,
+		AvailableQuantity: st.AvailableQuantity,
+		ReservedQuantity:  st.ReservedQuantity,
+	}, nil
 }
 
 func (i *inMemInventoryClient) ReserveStock(ctx context.Context, orderID string, items []*inventorypb.ReservationItem, expirationMinutes int32) (string, error) {

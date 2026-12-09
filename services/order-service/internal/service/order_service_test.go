@@ -391,7 +391,11 @@ func (m *mockInventoryClient) GetStock(ctx context.Context, productID string) (*
 	if !ok {
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}
-	return s, nil
+	return &inventorypb.StockItem{
+		ProductId:         s.ProductId,
+		AvailableQuantity: s.AvailableQuantity,
+		ReservedQuantity:  s.ReservedQuantity,
+	}, nil
 }
 
 func (m *mockInventoryClient) ReserveStock(ctx context.Context, orderID string, items []*inventorypb.ReservationItem, expirationMinutes int32) (string, error) {
