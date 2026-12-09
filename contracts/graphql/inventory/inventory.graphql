@@ -1,5 +1,6 @@
 type StockItem {
   productId: ID!
+  variantId: String
   availableQuantity: Int!
   reservedQuantity: Int!
 }
@@ -98,7 +99,7 @@ type DeleteWarehouseResponse {
 }
 
 extend type Query {
-  stock(productId: ID!): StockItem
+  stock(productId: ID!, variantId: String): StockItem
   inventory(productId: ID, variantId: String, inventoryId: ID, warehouseId: ID): InventoryItem @auth(requires: [ADMIN, MERCHANT])
   warehouse(id: ID!, deliveryPartnerId: ID, storeId: ID): Warehouse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
   myWarehouses(deliveryPartnerId: ID, storeId: ID): [Warehouse!]! @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])

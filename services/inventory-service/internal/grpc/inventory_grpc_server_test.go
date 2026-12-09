@@ -106,27 +106,45 @@ func (r *memoryInventoryRepo) GetByProductAndVariant(ctx context.Context, produc
 	return nil, appErrors.NotFound("inventory not found for product/variant")
 }
 
-func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string) (*model.Inventory, error) {
+func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	var totalAvailable, totalReserved int
 	var found bool
 	for _, inv := range r.inventories {
-		if inv.ProductID == productID {
-			found = true
-			totalAvailable += inv.AvailableQuantity
-			totalReserved += inv.ReservedQuantity
+		if inv.ProductID != productID {
+			continue
 		}
+		if variantID != nil && *variantID != "" {
+			if inv.VariantID == nil || *inv.VariantID != *variantID {
+				continue
+			}
+		}
+		found = true
+		totalAvailable += inv.AvailableQuantity
+		totalReserved += inv.ReservedQuantity
 	}
 	if !found {
 		return nil, appErrors.NotFound(fmt.Sprintf("product %s not found in inventory", productID))
 	}
 	return &model.Inventory{
 		ProductID:         productID,
+		VariantID:         variantID,
 		AvailableQuantity: totalAvailable,
 		ReservedQuantity:  totalReserved,
 	}, nil
+}
+
+func (r *memoryInventoryRepo) GetBatchStock(ctx context.Context, items []dto.BatchStockQueryItem) ([]*model.Inventory, error) {
+	var out []*model.Inventory
+	for _, it := range items {
+		inv, err := r.GetStock(ctx, it.ProductID, it.VariantID)
+		if err == nil && inv != nil {
+			out = append(out, inv)
+		}
+	}
+	return out, nil
 }
 
 func (r *memoryInventoryRepo) Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error) {
@@ -1366,5 +1384,139 @@ func TestInventoryGRPCServer_StrictVariantIsolation_NoSilentFallback(t *testing.
 	}
 	if resResp.ReservationId == "" {
 		t.Fatalf("expected valid reservation ID, got empty")
+	}
+}
+
+func TestInventoryGRPCServer_GetStock_VariantLevelAndOrderUpdates(t *testing.T) {
+	repo := newMemoryInventoryRepo()
+	svc := service.NewInventoryService(repo, nil)
+	server := inventoryGRPC.NewInventoryGRPCServer(svc)
+
+	prodID := uuid.NewString()
+	var1ID := uuid.NewString()
+	var2ID := uuid.NewString()
+
+	_, err := server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId:       prodID,
+		VariantId:       var1ID,
+		Sku:             "SKU-V1",
+		InitialQuantity: 10,
+	})
+	if err != nil {
+		t.Fatalf("CreateInventory var1 failed: %v", err)
+	}
+
+	_, err = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId:       prodID,
+		VariantId:       var2ID,
+		Sku:             "SKU-V2",
+		InitialQuantity: 25,
+	})
+	if err != nil {
+		t.Fatalf("CreateInventory var2 failed: %v", err)
+	}
+
+	// Variant-level GetStock returns only that variant's stock
+	v1Resp, err := server.GetStock(context.Background(), &inventorypb.GetStockRequest{ProductId: prodID, VariantId: var1ID})
+	if err != nil {
+		t.Fatalf("GetStock var1 failed: %v", err)
+	}
+	if v1Resp.Stock.AvailableQuantity != 10 || v1Resp.Stock.VariantId != var1ID {
+		t.Fatalf("expected var1 available=10 variantId=%s, got available=%d variantId=%s", var1ID, v1Resp.Stock.AvailableQuantity, v1Resp.Stock.VariantId)
+	}
+
+	// Missing variant returns NotFound
+	_, err = server.GetStock(context.Background(), &inventorypb.GetStockRequest{ProductId: prodID, VariantId: uuid.NewString()})
+	if err == nil {
+		t.Fatalf("expected error for missing variant stock, got nil")
+	}
+
+	// Reserve & Commit order for var1 (10 -> 0)
+	resResp, err := server.ReserveStock(context.Background(), &inventorypb.ReserveStockRequest{
+		OrderId: uuid.NewString(),
+		Items: []*inventorypb.ReservationItem{
+			{ProductId: prodID, VariantId: var1ID, Quantity: 10},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ReserveStock failed: %v", err)
+	}
+	_, err = server.CommitStock(context.Background(), &inventorypb.CommitStockRequest{
+		ReservationId: resResp.ReservationId,
+	})
+	if err != nil {
+		t.Fatalf("CommitStock failed: %v", err)
+	}
+
+	v1AfterOrder, err := server.GetStock(context.Background(), &inventorypb.GetStockRequest{ProductId: prodID, VariantId: var1ID})
+	if err != nil {
+		t.Fatalf("GetStock var1 after order failed: %v", err)
+	}
+	if v1AfterOrder.Stock.AvailableQuantity != 0 || v1AfterOrder.Stock.ReservedQuantity != 0 {
+		t.Fatalf("expected var1 available=0 reserved=0 after order commit, got available=%d reserved=%d", v1AfterOrder.Stock.AvailableQuantity, v1AfterOrder.Stock.ReservedQuantity)
+	}
+
+	// Product-level GetStock reflects total remaining (0 + 25 = 25)
+	prodAfterOrder, err := server.GetStock(context.Background(), &inventorypb.GetStockRequest{ProductId: prodID})
+	if err != nil {
+		t.Fatalf("GetStock product after order failed: %v", err)
+	}
+	if prodAfterOrder.Stock.AvailableQuantity != 25 {
+		t.Fatalf("expected product available=25, got %d", prodAfterOrder.Stock.AvailableQuantity)
+	}
+
+	// UpdateStock updates var1 to 15
+	_, err = server.UpdateStock(context.Background(), &inventorypb.UpdateStockRequest{
+		ProductId: prodID,
+		VariantId: var1ID,
+		Quantity:  15,
+	})
+	if err != nil {
+		t.Fatalf("UpdateStock failed: %v", err)
+	}
+	v1AfterUpdate, err := server.GetStock(context.Background(), &inventorypb.GetStockRequest{ProductId: prodID, VariantId: var1ID})
+	if err != nil {
+		t.Fatalf("GetStock var1 after update failed: %v", err)
+	}
+	if v1AfterUpdate.Stock.AvailableQuantity != 15 {
+		t.Fatalf("expected var1 available=15 after UpdateStock, got %d", v1AfterUpdate.Stock.AvailableQuantity)
+	}
+}
+
+func TestInventoryGRPCServer_GetBatchStock(t *testing.T) {
+	repo := newMemoryInventoryRepo()
+	svc := service.NewInventoryService(repo, nil)
+	server := inventoryGRPC.NewInventoryGRPCServer(svc)
+
+	prod1 := uuid.NewString()
+	var1 := uuid.NewString()
+	var2 := uuid.NewString()
+	prod2 := uuid.NewString()
+
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod1, VariantId: var1, Sku: "B-1", InitialQuantity: 4, LowStockThreshold: 5,
+	})
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod1, VariantId: var2, Sku: "B-2", InitialQuantity: 20, LowStockThreshold: 5,
+	})
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod2, Sku: "B-3", InitialQuantity: 0, LowStockThreshold: 5,
+	})
+
+	resp, err := server.GetBatchStock(context.Background(), &inventorypb.GetBatchStockRequest{
+		Items: []*inventorypb.BatchStockQueryItem{
+			{ProductId: prod1, VariantId: var1},
+			{ProductId: prod1, VariantId: var2},
+			{ProductId: prod2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("GetBatchStock failed: %v", err)
+	}
+	if len(resp.Stocks) != 3 {
+		t.Fatalf("expected 3 batch stock items, got %d", len(resp.Stocks))
+	}
+	if resp.Stocks[0].AvailableQuantity != 4 || resp.Stocks[1].AvailableQuantity != 20 || resp.Stocks[2].AvailableQuantity != 0 {
+		t.Fatalf("unexpected batch stock quantities: %+v", resp.Stocks)
 	}
 }

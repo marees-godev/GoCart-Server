@@ -39,6 +39,7 @@ type ProductRepository interface {
 	GetProductReportByUserAndProduct(ctx context.Context, productID, reporterID string) (*model.ProductReport, error)
 	ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error)
 	EnsureProductReportsTable(ctx context.Context) error
+	SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error
 }
 
 type pgProductRepository struct {
@@ -1531,4 +1532,92 @@ func (r *pgProductRepository) ListProductReports(ctx context.Context, req dto.Li
 	}
 
 	return reports, total, nil
+}
+
+func (r *pgProductRepository) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {
+	if strings.TrimSpace(productID) == "" {
+		return appErrors.BadRequest("product_id is required")
+	}
+	if availableQuantity < 0 {
+		availableQuantity = 0
+	}
+	if lowStockThreshold <= 0 {
+		lowStockThreshold = 5
+	}
+
+	tx, err := r.startTx(ctx)
+	if err != nil {
+		return appErrors.Internal(err, "failed to start inventory sync transaction")
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if variantID != nil && strings.TrimSpace(*variantID) != "" {
+		vID := strings.TrimSpace(*variantID)
+		vStatus := model.StatusInStock
+		if availableQuantity <= 0 {
+			vStatus = model.StatusOutOfStock
+		} else if availableQuantity <= lowStockThreshold {
+			vStatus = model.StatusLowStock
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE product_variants
+			SET stock = $1, status = $2, updated_at = NOW()
+			WHERE id = $3 AND product_id = $4 AND deleted_at IS NULL;
+		`, availableQuantity, vStatus, vID, productID)
+		if err != nil {
+			return appErrors.Internal(err, "failed to sync variant stock")
+		}
+
+		var totalStock int
+		var variantCount int
+		err = tx.QueryRow(ctx, `
+			SELECT COALESCE(SUM(stock), 0), COUNT(*)
+			FROM product_variants
+			WHERE product_id = $1 AND deleted_at IS NULL;
+		`, productID).Scan(&totalStock, &variantCount)
+		if err != nil {
+			return appErrors.Internal(err, "failed to calculate total variant stock")
+		}
+
+		if variantCount > 0 {
+			if totalStock <= 0 {
+				_, err = tx.Exec(ctx, `
+					UPDATE products
+					SET status = 'OUT_OF_STOCK', updated_at = NOW()
+					WHERE id = $1 AND deleted_at IS NULL AND status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK');
+				`, productID)
+			} else {
+				_, err = tx.Exec(ctx, `
+					UPDATE products
+					SET status = 'PUBLISHED', updated_at = NOW()
+					WHERE id = $1 AND deleted_at IS NULL AND status = 'OUT_OF_STOCK';
+				`, productID)
+			}
+			if err != nil {
+				return appErrors.Internal(err, "failed to sync product status from variant stock")
+			}
+		}
+	} else {
+		if availableQuantity <= 0 {
+			_, err = tx.Exec(ctx, `
+				UPDATE products
+				SET status = 'OUT_OF_STOCK', updated_at = NOW()
+				WHERE id = $1 AND deleted_at IS NULL AND status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK');
+			`, productID)
+		} else {
+			_, err = tx.Exec(ctx, `
+				UPDATE products
+				SET status = 'PUBLISHED', updated_at = NOW()
+				WHERE id = $1 AND deleted_at IS NULL AND status = 'OUT_OF_STOCK';
+			`, productID)
+		}
+		if err != nil {
+			return appErrors.Internal(err, "failed to sync product status from inventory")
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return appErrors.Internal(err, "failed to commit inventory sync transaction")
+	}
+	return nil
 }

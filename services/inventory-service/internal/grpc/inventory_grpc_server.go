@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -178,17 +179,79 @@ func (s *InventoryGRPCServer) GetStock(ctx context.Context, req *inventorypb.Get
 		return nil, appErrors.BadRequest("product_id is required").ToGRPC()
 	}
 
-	inv, err := s.service.GetStock(ctx, req.GetProductId())
+	var variantID *string
+	if strings.TrimSpace(req.GetVariantId()) != "" {
+		v := strings.TrimSpace(req.GetVariantId())
+		variantID = &v
+	}
+
+	inv, err := s.service.GetStock(ctx, req.GetProductId(), variantID)
 	if err != nil {
 		return nil, appErrors.MapAppErrorToGRPC(err)
+	}
+
+	var respVariantID string
+	if inv.VariantID != nil {
+		respVariantID = *inv.VariantID
 	}
 
 	return &inventorypb.GetStockResponse{
 		Stock: &inventorypb.StockItem{
 			ProductId:         inv.ProductID,
+			VariantId:         respVariantID,
 			AvailableQuantity: int32(inv.AvailableQuantity),
 			ReservedQuantity:  int32(inv.ReservedQuantity),
+			LowStockThreshold: int32(inv.LowStockThreshold),
 		},
+	}, nil
+}
+
+func (s *InventoryGRPCServer) GetBatchStock(ctx context.Context, req *inventorypb.GetBatchStockRequest) (*inventorypb.GetBatchStockResponse, error) {
+	if req == nil || len(req.GetItems()) == 0 {
+		return &inventorypb.GetBatchStockResponse{Stocks: []*inventorypb.StockItem{}}, nil
+	}
+
+	items := make([]dto.BatchStockQueryItem, 0, len(req.GetItems()))
+	for _, it := range req.GetItems() {
+		if it == nil {
+			continue
+		}
+		var variantID *string
+		if strings.TrimSpace(it.GetVariantId()) != "" {
+			v := strings.TrimSpace(it.GetVariantId())
+			variantID = &v
+		}
+		items = append(items, dto.BatchStockQueryItem{
+			ProductID: it.GetProductId(),
+			VariantID: variantID,
+		})
+	}
+
+	invs, err := s.service.GetBatchStock(ctx, items)
+	if err != nil {
+		return nil, appErrors.MapAppErrorToGRPC(err)
+	}
+
+	stocks := make([]*inventorypb.StockItem, 0, len(invs))
+	for _, inv := range invs {
+		if inv == nil {
+			continue
+		}
+		var respVariantID string
+		if inv.VariantID != nil {
+			respVariantID = *inv.VariantID
+		}
+		stocks = append(stocks, &inventorypb.StockItem{
+			ProductId:         inv.ProductID,
+			VariantId:         respVariantID,
+			AvailableQuantity: int32(inv.AvailableQuantity),
+			ReservedQuantity:  int32(inv.ReservedQuantity),
+			LowStockThreshold: int32(inv.LowStockThreshold),
+		})
+	}
+
+	return &inventorypb.GetBatchStockResponse{
+		Stocks: stocks,
 	}, nil
 }
 

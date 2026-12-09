@@ -915,7 +915,7 @@ type ComplexityRoot struct {
 		ReturnOrder                   func(childComplexity int, id string) int
 		ReturnOrdersByOrder           func(childComplexity int, orderID string) int
 		SearchProducts                func(childComplexity int, query string, filter *model.ProductFilterInput) int
-		Stock                         func(childComplexity int, productID string) int
+		Stock                         func(childComplexity int, productID string, variantID *string) int
 		Store                         func(childComplexity int, id string) int
 		StoreAnalytics                func(childComplexity int, storeID string, startDate *string, endDate *string) int
 		StoreAppeals                  func(childComplexity int, storeID string) int
@@ -1056,6 +1056,7 @@ type ComplexityRoot struct {
 		AvailableQuantity func(childComplexity int) int
 		ProductID         func(childComplexity int) int
 		ReservedQuantity  func(childComplexity int) int
+		VariantID         func(childComplexity int) int
 	}
 
 	Store struct {
@@ -1311,7 +1312,7 @@ type QueryResolver interface {
 	DeliveryPartnerProfile(ctx context.Context, partnerID *string) (*model.DeliveryPartnerProfile, error)
 	AppealDeliveryPartners(ctx context.Context) ([]*model.DeliveryPartnerProfile, error)
 	Deliveries(ctx context.Context, status *model.DeliveryStatus, limit *int, offset *int, deliveryPartnerID *string) (*model.DeliveryList, error)
-	Stock(ctx context.Context, productID string) (*model.StockItem, error)
+	Stock(ctx context.Context, productID string, variantID *string) (*model.StockItem, error)
 	Inventory(ctx context.Context, productID *string, variantID *string, inventoryID *string, warehouseID *string) (*model.InventoryItem, error)
 	Warehouse(ctx context.Context, id string, deliveryPartnerID *string, storeID *string) (*model.Warehouse, error)
 	MyWarehouses(ctx context.Context, deliveryPartnerID *string, storeID *string) ([]*model.Warehouse, error)
@@ -6527,7 +6528,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Query.Stock(childComplexity, args["productId"].(string)), true
+		return e.complexity.Query.Stock(childComplexity, args["productId"].(string), args["variantId"].(*string)), true
 
 	case "Query.store":
 		if e.complexity.Query.Store == nil {
@@ -7237,6 +7238,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.StockItem.ReservedQuantity(childComplexity), true
+
+	case "StockItem.variantId":
+		if e.complexity.StockItem.VariantID == nil {
+			break
+		}
+
+		return e.complexity.StockItem.VariantID(childComplexity), true
 
 	case "Store.address":
 		if e.complexity.Store.Address == nil {
@@ -8368,6 +8376,7 @@ extend type Mutation {
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/inventory/inventory.graphql", Input: `type StockItem {
   productId: ID!
+  variantId: String
   availableQuantity: Int!
   reservedQuantity: Int!
 }
@@ -8466,7 +8475,7 @@ type DeleteWarehouseResponse {
 }
 
 extend type Query {
-  stock(productId: ID!): StockItem
+  stock(productId: ID!, variantId: String): StockItem
   inventory(productId: ID, variantId: String, inventoryId: ID, warehouseId: ID): InventoryItem @auth(requires: [ADMIN, MERCHANT])
   warehouse(id: ID!, deliveryPartnerId: ID, storeId: ID): Warehouse @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
   myWarehouses(deliveryPartnerId: ID, storeId: ID): [Warehouse!]! @auth(requires: [DELIVERY_PARTNER, MERCHANT, ADMIN])
@@ -13046,6 +13055,15 @@ func (ec *executionContext) field_Query_stock_args(ctx context.Context, rawArgs 
 		}
 	}
 	args["productId"] = arg0
+	var arg1 *string
+	if tmp, ok := rawArgs["variantId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("variantId"))
+		arg1, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["variantId"] = arg1
 	return args, nil
 }
 
@@ -28915,6 +28933,8 @@ func (ec *executionContext) fieldContext_Mutation_updateStock(ctx context.Contex
 			switch field.Name {
 			case "productId":
 				return ec.fieldContext_StockItem_productId(ctx, field)
+			case "variantId":
+				return ec.fieldContext_StockItem_variantId(ctx, field)
 			case "availableQuantity":
 				return ec.fieldContext_StockItem_availableQuantity(ctx, field)
 			case "reservedQuantity":
@@ -45644,7 +45664,7 @@ func (ec *executionContext) _Query_stock(ctx context.Context, field graphql.Coll
 	}()
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		ctx = rctx // use context from middleware stack in children
-		return ec.resolvers.Query().Stock(rctx, fc.Args["productId"].(string))
+		return ec.resolvers.Query().Stock(rctx, fc.Args["productId"].(string), fc.Args["variantId"].(*string))
 	})
 	if err != nil {
 		ec.Error(ctx, err)
@@ -45668,6 +45688,8 @@ func (ec *executionContext) fieldContext_Query_stock(ctx context.Context, field 
 			switch field.Name {
 			case "productId":
 				return ec.fieldContext_StockItem_productId(ctx, field)
+			case "variantId":
+				return ec.fieldContext_StockItem_variantId(ctx, field)
 			case "availableQuantity":
 				return ec.fieldContext_StockItem_availableQuantity(ctx, field)
 			case "reservedQuantity":
@@ -53534,6 +53556,47 @@ func (ec *executionContext) fieldContext_StockItem_productId(_ context.Context, 
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _StockItem_variantId(ctx context.Context, field graphql.CollectedField, obj *model.StockItem) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_StockItem_variantId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.VariantID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_StockItem_variantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "StockItem",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -70668,6 +70731,8 @@ func (ec *executionContext) _StockItem(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "variantId":
+			out.Values[i] = ec._StockItem_variantId(ctx, field, obj)
 		case "availableQuantity":
 			out.Values[i] = ec._StockItem_availableQuantity(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

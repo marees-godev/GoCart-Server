@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/adaptor"
+	"github.com/marees-godev/GoCart-Server/contracts/events"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	"github.com/marees-godev/GoCart-Server/pkg/database"
@@ -24,6 +26,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/pkg/tracing"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/config"
+	"github.com/marees-godev/GoCart-Server/services/product-service/internal/consumer"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/handler"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/repository"
 	"github.com/marees-godev/GoCart-Server/services/product-service/internal/service"
@@ -135,6 +138,24 @@ func main() {
 			DLQTopic:       cfg.Outbox.DLQTopic,
 		})
 		go outboxPublisher.Start(ctx)
+
+		consumerCfg := kafka.ConsumerConfig{
+			GroupID: "product-service-inventory-sync",
+			Topics:  []string{events.TopicInventoryCreated},
+		}
+		kafkaConsumer := kafka.NewConsumer(kafka.Config{
+			Brokers:       cfg.Kafka.Brokers,
+			ClientID:      cfg.Kafka.ClientID,
+			MaxRetries:    3,
+			RetryInterval: 500 * time.Millisecond,
+		}, consumerCfg, producer)
+		invConsumer := consumer.NewInventoryEventConsumer(productService)
+		go func() {
+			if err := kafkaConsumer.Start(ctx, invConsumer.HandleEvent); err != nil && !errors.Is(err, context.Canceled) {
+				log.Error("Product inventory sync consumer failed", "error", err)
+			}
+		}()
+		defer func() { _ = kafkaConsumer.Close() }()
 	}
 
 	productMethodRoles := map[string][]string{

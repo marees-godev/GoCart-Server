@@ -118,6 +118,7 @@ const (
 	TopicInventoryLow          = "gocart.orders"
 	TopicInventoryCreated      = "gocart.orders"
 	TopicInventoryRestocked    = "gocart.orders"
+	TopicInventoryUpdated      = "gocart.orders"
 
 	// Store Service Topics
 	TopicStoreCreated     = "gocart.accounts"

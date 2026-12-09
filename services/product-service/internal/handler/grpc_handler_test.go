@@ -239,6 +239,10 @@ func (m *mockProductService) ListProductReports(ctx context.Context, req dto.Lis
 	return reports, int32(len(reports)), nil
 }
 
+func (m *mockProductService) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {
+	return nil
+}
+
 func TestProductGRPCHandler(t *testing.T) {
 	svc := newMockProductService()
 	h := handler.NewProductGRPCHandler(svc)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
@@ -126,4 +127,14 @@ func resolveWarehouseOwner(ctx context.Context, storeClient storepb.StoreService
 		return "", "", err
 	}
 	return pID, "", nil
+}
+
+func (r *Resolver) getInventoryClient() inventorypb.InventoryServiceClient {
+	if r.Clients != nil && r.Clients.InventoryClient != nil {
+		return r.Clients.InventoryClient
+	}
+	if r.ClientMgr != nil && r.ClientMgr.InventoryClient != nil {
+		return r.ClientMgr.InventoryClient
+	}
+	return nil
 }
