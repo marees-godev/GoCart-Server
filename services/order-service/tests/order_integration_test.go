@@ -325,8 +325,9 @@ func (p *inMemProductClient) GetProduct(ctx context.Context, id string) (*produc
 }
 
 type inMemInventoryClient struct {
-	mu     sync.RWMutex
-	stocks map[string]*inventorypb.StockItem
+	mu           sync.RWMutex
+	stocks       map[string]*inventorypb.StockItem
+	reservations map[string][]*inventorypb.ReservationItem
 }
 
 func (i *inMemInventoryClient) GetStock(ctx context.Context, id string) (*inventorypb.StockItem, error) {
@@ -337,6 +338,52 @@ func (i *inMemInventoryClient) GetStock(ctx context.Context, id string) (*invent
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}
 	return st, nil
+}
+
+func (i *inMemInventoryClient) ReserveStock(ctx context.Context, orderID string, items []*inventorypb.ReservationItem, expirationMinutes int32) (string, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.reservations == nil {
+		i.reservations = make(map[string][]*inventorypb.ReservationItem)
+	}
+	if _, exists := i.reservations[orderID]; exists {
+		return "res-" + orderID, nil
+	}
+	for _, it := range items {
+		st, ok := i.stocks[it.ProductId]
+		if !ok {
+			return "", status.Error(codes.NotFound, "stock not found")
+		}
+		if st.AvailableQuantity < it.Quantity {
+			return "", status.Errorf(codes.FailedPrecondition, "insufficient stock for product %s", it.ProductId)
+		}
+	}
+	for _, it := range items {
+		st := i.stocks[it.ProductId]
+		st.AvailableQuantity -= it.Quantity
+		st.ReservedQuantity += it.Quantity
+	}
+	i.reservations[orderID] = items
+	return "res-" + orderID, nil
+}
+
+func (i *inMemInventoryClient) ReleaseStock(ctx context.Context, orderID, reason string) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	items, exists := i.reservations[orderID]
+	if !exists {
+		return nil
+	}
+	for _, it := range items {
+		if st, ok := i.stocks[it.ProductId]; ok {
+			st.AvailableQuantity += it.Quantity
+			if st.ReservedQuantity >= it.Quantity {
+				st.ReservedQuantity -= it.Quantity
+			}
+		}
+	}
+	delete(i.reservations, orderID)
+	return nil
 }
 
 func (i *inMemInventoryClient) setStockQuantity(id string, qty int32) {

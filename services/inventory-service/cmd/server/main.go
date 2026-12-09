@@ -147,6 +147,7 @@ func main() {
 				events.TopicPaymentFailed,
 				events.TopicOrderCancelled,
 				events.TopicOrderConfirmed,
+				events.TopicOrderPaymentConfirmed,
 			},
 		}
 		kafkaConsumer := kafka.NewConsumer(kafkaCfg, consumerCfg, kp)

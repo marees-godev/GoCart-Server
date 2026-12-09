@@ -374,9 +374,11 @@ func (m *mockProductClient) GetProduct(ctx context.Context, productID string) (*
 
 // Mock Inventory Client
 type mockInventoryClient struct {
-	mu     sync.RWMutex
-	stocks map[string]*inventorypb.StockItem
-	err    error
+	mu           sync.RWMutex
+	stocks       map[string]*inventorypb.StockItem
+	reservations map[string][]*inventorypb.ReservationItem
+	err          error
+	reserveErr   error
 }
 
 func (m *mockInventoryClient) GetStock(ctx context.Context, productID string) (*inventorypb.StockItem, error) {
@@ -390,6 +392,55 @@ func (m *mockInventoryClient) GetStock(ctx context.Context, productID string) (*
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}
 	return s, nil
+}
+
+func (m *mockInventoryClient) ReserveStock(ctx context.Context, orderID string, items []*inventorypb.ReservationItem, expirationMinutes int32) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reserveErr != nil {
+		return "", m.reserveErr
+	}
+	if m.reservations == nil {
+		m.reservations = make(map[string][]*inventorypb.ReservationItem)
+	}
+	if _, exists := m.reservations[orderID]; exists {
+		return "res-" + orderID, nil
+	}
+	for _, it := range items {
+		st, ok := m.stocks[it.ProductId]
+		if !ok {
+			return "", appErrors.Conflict("product not found in inventory")
+		}
+		if st.AvailableQuantity < it.Quantity {
+			return "", appErrors.Conflict("insufficient stock")
+		}
+	}
+	for _, it := range items {
+		st := m.stocks[it.ProductId]
+		st.AvailableQuantity -= it.Quantity
+		st.ReservedQuantity += it.Quantity
+	}
+	m.reservations[orderID] = items
+	return "res-" + orderID, nil
+}
+
+func (m *mockInventoryClient) ReleaseStock(ctx context.Context, orderID, reason string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items, exists := m.reservations[orderID]
+	if !exists {
+		return nil
+	}
+	for _, it := range items {
+		if st, ok := m.stocks[it.ProductId]; ok {
+			st.AvailableQuantity += it.Quantity
+			if st.ReservedQuantity >= it.Quantity {
+				st.ReservedQuantity -= it.Quantity
+			}
+		}
+	}
+	delete(m.reservations, orderID)
+	return nil
 }
 
 func TestOrderService_CreateOrder_SingleStore_Success(t *testing.T) {
@@ -2181,4 +2232,139 @@ func TestOrderService_ExpireUnpaidOrders_SkipsAlreadyPaidOrder(t *testing.T) {
 	if ord.Status != model.OrderStatusPaid || ord.PaymentStatus != model.PaymentStatusPaid {
 		t.Fatalf("expected order to be synced to PAID instead of cancelled, got status=%s payment=%s", ord.Status, ord.PaymentStatus)
 	}
+}
+
+func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing.T) {
+	ctx := context.Background()
+	storeA := uuid.New().String()
+	storeB := uuid.New().String()
+	prod1 := uuid.New().String()
+	prod2 := uuid.New().String()
+
+	t.Run("rejects order beyond available stock with CONFLICT", func(t *testing.T) {
+		userID := uuid.New().String()
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				userID: {
+					Id: "c1", UserId: userID,
+					Items: []*cartpb.CartItem{{ProductId: prod1, StoreId: storeA, Quantity: 3, UnitPrice: 50}},
+				},
+			},
+		}
+		prodClient := &mockProductClient{
+			products: map[string]*productpb.Product{
+				prod1: {Id: prod1, StoreId: storeA, Sku: "S1", Name: "P1", Price: 50, Status: "PUBLISHED"},
+			},
+		}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prod1: {ProductId: prod1, AvailableQuantity: 1},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		_, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: userID, ShippingAddress: "123 St", OrderType: "ONLINE", IdempotencyKey: "k-over",
+		})
+		if err == nil {
+			t.Fatal("expected insufficient stock error, got nil")
+		}
+		if appErr := appErrors.AsAppError(err); appErr == nil || appErr.Code != appErrors.CodeConflict {
+			t.Fatalf("expected CONFLICT error, got %v", err)
+		}
+		if invClient.stocks[prod1].AvailableQuantity != 1 {
+			t.Fatalf("expected stock to remain 1, got %d", invClient.stocks[prod1].AvailableQuantity)
+		}
+	})
+
+	t.Run("multi-store rollback releases first store reservation when second store fails", func(t *testing.T) {
+		userID := uuid.New().String()
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				userID: {
+					Id: "c2", UserId: userID,
+					Items: []*cartpb.CartItem{
+						{ProductId: prod1, StoreId: storeA, Quantity: 2, UnitPrice: 50},
+						{ProductId: prod2, StoreId: storeB, Quantity: 2, UnitPrice: 50},
+					},
+				},
+			},
+		}
+		prodClient := &mockProductClient{
+			products: map[string]*productpb.Product{
+				prod1: {Id: prod1, StoreId: storeA, Sku: "S1", Name: "P1", Price: 50, Status: "PUBLISHED"},
+				prod2: {Id: prod2, StoreId: storeB, Sku: "S2", Name: "P2", Price: 50, Status: "PUBLISHED"},
+			},
+		}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prod1: {ProductId: prod1, AvailableQuantity: 5},
+				prod2: {ProductId: prod2, AvailableQuantity: 1},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		if _, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: userID, ShippingAddress: "123 St", OrderType: "ONLINE", IdempotencyKey: "k-ms-fail",
+		}); err == nil {
+			t.Fatal("expected multi-store order to fail when storeB lacks stock")
+		}
+		if invClient.stocks[prod1].AvailableQuantity != 5 || invClient.stocks[prod1].ReservedQuantity != 0 {
+			t.Fatalf("expected storeA stock to roll back to available=5 reserved=0, got %+v", invClient.stocks[prod1])
+		}
+	})
+
+	t.Run("concurrent orders cannot oversell single available item", func(t *testing.T) {
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{carts: map[string]*cartpb.Cart{}}
+		prodClient := &mockProductClient{
+			products: map[string]*productpb.Product{
+				prod1: {Id: prod1, StoreId: storeA, Sku: "S1", Name: "Limited", Price: 100, Status: "PUBLISHED"},
+			},
+		}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prod1: {ProductId: prod1, AvailableQuantity: 1},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		const workers = 5
+		var wg sync.WaitGroup
+		results := make(chan error, workers)
+		for i := 0; i < workers; i++ {
+			uid := uuid.New().String()
+			cartClient.carts[uid] = &cartpb.Cart{
+				Id: "cart-" + uid, UserId: uid,
+				Items: []*cartpb.CartItem{{ProductId: prod1, StoreId: storeA, Quantity: 1, UnitPrice: 100}},
+			}
+			wg.Add(1)
+			go func(u string) {
+				defer wg.Done()
+				_, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+					UserID: u, ShippingAddress: "123 St", OrderType: "ONLINE", IdempotencyKey: "k-" + u,
+				})
+				results <- err
+			}(uid)
+		}
+		wg.Wait()
+		close(results)
+
+		var successes, failures int
+		for err := range results {
+			if err == nil {
+				successes++
+			} else {
+				failures++
+			}
+		}
+		if successes != 1 || failures != workers-1 {
+			t.Fatalf("expected 1 success and %d failures, got successes=%d failures=%d", workers-1, successes, failures)
+		}
+		if invClient.stocks[prod1].AvailableQuantity != 0 || invClient.stocks[prod1].ReservedQuantity != 1 {
+			t.Fatalf("expected available=0 reserved=1, got %+v", invClient.stocks[prod1])
+		}
+	})
 }

@@ -62,6 +62,13 @@ func (c *InventoryEventConsumer) HandleEvent(ctx context.Context, envelope *even
 		}
 		return c.handleOrderConfirmed(ctx, &payload)
 
+	case events.EventTypeOrderPaymentConfirmed:
+		var payload events.OrderPaymentConfirmedEvent
+		if err := envelope.UnmarshalData(&payload); err != nil {
+			return fmt.Errorf("failed to unmarshal OrderPaymentConfirmedEvent payload: %w", err)
+		}
+		return c.handleOrderPaymentConfirmed(ctx, &payload)
+
 	default:
 		// Unknown or unhandled event type is ignored without retrying
 		return nil
@@ -151,6 +158,23 @@ func (c *InventoryEventConsumer) handleOrderCancelled(ctx context.Context, paylo
 func (c *InventoryEventConsumer) handleOrderConfirmed(ctx context.Context, payload *events.OrderConfirmedEvent) error {
 	if payload == nil || strings.TrimSpace(payload.OrderID) == "" {
 		return appErrors.BadRequest("order_id is required in OrderConfirmed payload")
+	}
+
+	err := c.inventoryService.CommitStock(ctx, dto.CommitStockInput{
+		OrderID: payload.OrderID,
+	})
+	if err != nil {
+		if appErrors.IsNotFound(err) || appErrors.IsConflict(err) {
+			return nil // Idempotent: already committed or status handled
+		}
+		return err
+	}
+	return nil
+}
+
+func (c *InventoryEventConsumer) handleOrderPaymentConfirmed(ctx context.Context, payload *events.OrderPaymentConfirmedEvent) error {
+	if payload == nil || strings.TrimSpace(payload.OrderID) == "" {
+		return appErrors.BadRequest("order_id is required in OrderPaymentConfirmed payload")
 	}
 
 	err := c.inventoryService.CommitStock(ctx, dto.CommitStockInput{

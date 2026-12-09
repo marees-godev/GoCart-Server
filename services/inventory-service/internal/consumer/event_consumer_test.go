@@ -742,3 +742,38 @@ func TestEventConsumer_InsufficientStock_HandledCleanly(t *testing.T) {
 		t.Errorf("expected reserved quantity to remain 0, got %d", inv.ReservedQuantity)
 	}
 }
+
+func TestHandleOrderPaymentConfirmed_CommitsStock(t *testing.T) {
+	evtConsumer, repo, _ := setupConsumerTest()
+
+	prodID := uuid.NewString()
+	orderID := uuid.NewString()
+	_ = repo.Create(context.Background(), &model.Inventory{
+		ProductID:         prodID,
+		SKU:               "SKU-PAID-1",
+		AvailableQuantity: 10,
+	}, 5, "")
+
+	createdEnv, _ := events.NewEventEnvelope(events.EventTypeOrderCreated, "order-service", events.OrderCreatedEvent{
+		OrderID: orderID,
+		UserID:  "user-1",
+		Items:   []events.OrderItemPayload{{ProductID: prodID, Quantity: 3}},
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), createdEnv); err != nil {
+		t.Fatalf("OrderCreated failed: %v", err)
+	}
+
+	paidEnv, _ := events.NewEventEnvelope(events.EventTypeOrderPaymentConfirmed, "order-service", events.OrderPaymentConfirmedEvent{
+		OrderID:       orderID,
+		UserID:        "user-1",
+		PaymentStatus: "PAID",
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), paidEnv); err != nil {
+		t.Fatalf("OrderPaymentConfirmed failed: %v", err)
+	}
+
+	inv, _ := repo.GetByProductAndVariant(context.Background(), prodID, nil)
+	if inv.AvailableQuantity != 7 || inv.ReservedQuantity != 0 {
+		t.Fatalf("expected available=7 reserved=0 after payment commit, got available=%d reserved=%d", inv.AvailableQuantity, inv.ReservedQuantity)
+	}
+}
