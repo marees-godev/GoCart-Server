@@ -742,3 +742,78 @@ func TestEventConsumer_InsufficientStock_HandledCleanly(t *testing.T) {
 		t.Errorf("expected reserved quantity to remain 0, got %d", inv.ReservedQuantity)
 	}
 }
+
+func TestHandleOrderPaymentConfirmed_CommitsStock(t *testing.T) {
+	evtConsumer, repo, _ := setupConsumerTest()
+
+	prodID := uuid.NewString()
+	orderID := uuid.NewString()
+	_ = repo.Create(context.Background(), &model.Inventory{
+		ProductID:         prodID,
+		SKU:               "SKU-PAID-1",
+		AvailableQuantity: 10,
+	}, 5, "")
+
+	createdEnv, _ := events.NewEventEnvelope(events.EventTypeOrderCreated, "order-service", events.OrderCreatedEvent{
+		OrderID: orderID,
+		UserID:  "user-1",
+		Items:   []events.OrderItemPayload{{ProductID: prodID, Quantity: 3}},
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), createdEnv); err != nil {
+		t.Fatalf("OrderCreated failed: %v", err)
+	}
+
+	paidEnv, _ := events.NewEventEnvelope(events.EventTypeOrderPaymentConfirmed, "order-service", events.OrderPaymentConfirmedEvent{
+		OrderID:       orderID,
+		UserID:        "user-1",
+		PaymentStatus: "PAID",
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), paidEnv); err != nil {
+		t.Fatalf("OrderPaymentConfirmed failed: %v", err)
+	}
+
+	inv, _ := repo.GetByProductAndVariant(context.Background(), prodID, nil)
+	if inv.AvailableQuantity != 7 || inv.ReservedQuantity != 0 {
+		t.Fatalf("expected available=7 reserved=0 after payment commit, got available=%d reserved=%d", inv.AvailableQuantity, inv.ReservedQuantity)
+	}
+}
+
+func TestHandleOrderPaymentConfirmed_DoesNotSwallowGenuineConflict(t *testing.T) {
+	evtConsumer, repo, _ := setupConsumerTest()
+
+	prodID := uuid.NewString()
+	orderID := uuid.NewString()
+	_ = repo.Create(context.Background(), &model.Inventory{
+		ProductID:         prodID,
+		SKU:               "SKU-CONFLICT-1",
+		AvailableQuantity: 10,
+	}, 5, "")
+
+	createdEnv, _ := events.NewEventEnvelope(events.EventTypeOrderCreated, "order-service", events.OrderCreatedEvent{
+		OrderID: orderID,
+		UserID:  "user-1",
+		Items:   []events.OrderItemPayload{{ProductID: prodID, Quantity: 2}},
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), createdEnv); err != nil {
+		t.Fatalf("OrderCreated failed: %v", err)
+	}
+
+	// Simulate reservation released/expired before payment confirmation arrives
+	cancelledEnv, _ := events.NewEventEnvelope(events.EventTypeOrderCancelled, "order-service", events.OrderCancelledEvent{
+		OrderID: orderID,
+		Reason:  "EXPIRED",
+	})
+	if err := evtConsumer.HandleEvent(context.Background(), cancelledEnv); err != nil {
+		t.Fatalf("OrderCancelled failed: %v", err)
+	}
+
+	paidEnv, _ := events.NewEventEnvelope(events.EventTypeOrderPaymentConfirmed, "order-service", events.OrderPaymentConfirmedEvent{
+		OrderID:       orderID,
+		UserID:        "user-1",
+		PaymentStatus: "PAID",
+	})
+	err := evtConsumer.HandleEvent(context.Background(), paidEnv)
+	if err == nil || !appErrors.IsConflict(err) {
+		t.Fatalf("expected Conflict error when committing released/expired reservation, got %v", err)
+	}
+}

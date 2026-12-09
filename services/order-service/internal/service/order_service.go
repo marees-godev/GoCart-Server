@@ -17,6 +17,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/contracts/events"
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
+	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
@@ -100,6 +101,7 @@ func NewOrderService(
 
 type checkoutItem struct {
 	ProductID string
+	VariantID string
 	StoreID   string
 	Quantity  int
 }
@@ -167,6 +169,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 	// 2. Validate product availability and authoritative pricing per item
 	type enrichedItem struct {
 		productID   string
+		variantID   string
 		storeID     string
 		sku         string
 		productName string
@@ -184,6 +187,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 	for i := range rawItems {
 		item := &rawItems[i]
 		item.ProductID = strings.TrimSpace(item.ProductID)
+		item.VariantID = strings.TrimSpace(item.VariantID)
 		item.StoreID = strings.TrimSpace(item.StoreID)
 		if item.Quantity <= 0 {
 			return nil, appErrors.BadRequest(fmt.Sprintf("invalid quantity %d for product %s", item.Quantity, item.ProductID))
@@ -294,6 +298,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		}
 		storeMap[storeID] = append(storeMap[storeID], enrichedItem{
 			productID:   item.ProductID,
+			variantID:   item.VariantID,
 			storeID:     storeID,
 			sku:         sku,
 			productName: productName,
@@ -442,6 +447,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 				ID:          uuid.New().String(),
 				OrderID:     orderID,
 				ProductID:   it.productID,
+				VariantID:   it.variantID,
 				StoreID:     storeID,
 				SKU:         it.sku,
 				ProductName: it.productName,
@@ -594,9 +600,33 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			}
 		}
 	}
+ 
+	// 3b. Atomically reserve inventory synchronously per store order before persisting.
+	var reservedOrderIDs []string
+	if s.inventoryClient != nil {
+		for _, ord := range orders {
+			resItems := make([]*inventorypb.ReservationItem, 0, len(ord.Items))
+			for _, it := range ord.Items {
+				resItems = append(resItems, &inventorypb.ReservationItem{
+					ProductId: it.ProductID,
+					VariantId: it.VariantID,
+					Quantity:  int32(it.Quantity),
+				})
+			}
+			callCtx, cancel := context.WithTimeout(ctx, s.clientTimeout)
+			_, resErr := s.inventoryClient.ReserveStock(callCtx, ord.ID, resItems, 15)
+			cancel()
+			if resErr != nil {
+				s.releaseReservedOrders(reservedOrderIDs, "Order reservation rollback")
+				return nil, mapInventoryReserveError(resErr)
+			}
+			reservedOrderIDs = append(reservedOrderIDs, ord.ID)
+		}
+	}
 
 	// 4. Persist orders and transactional outbox events in a single database transaction
 	if err := s.repo.CreateOrdersWithOutbox(ctx, orders, envelopes, OrderCreatedTopic); err != nil {
+		s.releaseReservedOrders(reservedOrderIDs, "Order persistence failed")
 		s.log.Error("Failed to persist orders with outbox", "error", err, "user_id", input.UserID)
 		return nil, appErrors.Internal(err, "failed to create order")
 	}
@@ -628,6 +658,7 @@ func (s *orderService) fetchCheckoutItems(ctx context.Context, input dto.CreateO
 		for i, it := range input.Items {
 			items[i] = checkoutItem{
 				ProductID: strings.TrimSpace(it.ProductID),
+				VariantID: strings.TrimSpace(it.VariantID),
 				StoreID:   strings.TrimSpace(it.StoreID),
 				Quantity:  it.Quantity,
 			}
@@ -656,6 +687,7 @@ func (s *orderService) fetchCheckoutItems(ctx context.Context, input dto.CreateO
 		for _, it := range cart.GetItems() {
 			items = append(items, checkoutItem{
 				ProductID: strings.TrimSpace(it.GetProductId()),
+				VariantID: strings.TrimSpace(it.GetVariantId()),
 				StoreID:   strings.TrimSpace(it.GetStoreId()),
 				Quantity:  int(it.GetQuantity()),
 			})
@@ -1321,6 +1353,42 @@ func (s *orderService) GetOrderStatusHistory(ctx context.Context, orderID string
 	}
 
 	return history, nil
+}
+
+func (s *orderService) releaseReservedOrders(orderIDs []string, reason string) {
+	if s.inventoryClient == nil || len(orderIDs) == 0 {
+		return
+	}
+	for _, oid := range orderIDs {
+		relCtx, cancel := context.WithTimeout(context.Background(), s.clientTimeout)
+		if err := s.inventoryClient.ReleaseStock(relCtx, oid, reason); err != nil {
+			s.log.Warn("Failed to release reserved inventory during order rollback", "order_id", oid, "error", err)
+		}
+		cancel()
+	}
+}
+
+func mapInventoryReserveError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if appErr := appErrors.AsAppError(err); appErr != nil {
+		return appErr
+	}
+	if st, ok := status.FromError(err); ok {
+		switch st.Code() {
+		case codes.AlreadyExists, codes.FailedPrecondition, codes.Aborted, codes.NotFound, codes.ResourceExhausted:
+			return appErrors.Conflict(st.Message())
+		case codes.InvalidArgument:
+			return appErrors.BadRequest(st.Message())
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return appErrors.ServiceUnavailable(fmt.Sprintf("inventory service unavailable while reserving stock: %s", st.Message()))
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return appErrors.ServiceUnavailable("inventory service unavailable while reserving stock")
+	}
+	return appErrors.Internal(err, "failed to reserve stock")
 }
 
 func generateOrderNumber() string {

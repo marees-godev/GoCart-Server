@@ -692,6 +692,11 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 
 	now := time.Now().UTC()
 
+	// Serialize concurrent reservation attempts for the same order_id so idempotency check is race-free.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1));`, orderID); err != nil {
+		return "", appErrors.Internal(err, "failed to acquire reservation lock")
+	}
+
 	var existingResID string
 	checkQuery := `
 		SELECT id FROM inventory_reservations
@@ -704,9 +709,13 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 		return existingResID, nil
 	}
 
-	reservationID := uuid.NewString()
+	var firstReservationID string
 
 	for _, item := range items {
+		rowReservationID := uuid.NewString()
+		if firstReservationID == "" {
+			firstReservationID = rowReservationID
+		}
 		if item.Quantity <= 0 {
 			return "", appErrors.BadRequest(fmt.Sprintf("invalid quantity %d for product %s", item.Quantity, item.ProductID))
 		}
@@ -772,7 +781,7 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 				$1, $2, $3, $4, $5, $6, 'RESERVED', $7, $8, $9
 			);
 		`
-		_, err = tx.Exec(ctx, resQuery, reservationID, invID, orderID, item.ProductID, item.VariantID, item.Quantity, expiresAt, now, now)
+		_, err = tx.Exec(ctx, resQuery, rowReservationID, invID, orderID, item.ProductID, item.VariantID, item.Quantity, expiresAt, now, now)
 		if err != nil {
 			return "", appErrors.Internal(err, "failed to insert reservation record")
 		}
@@ -800,7 +809,7 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 			VariantID:              item.VariantID,
 			SKU:                    sku,
 			OrderID:                orderID,
-			ReservationID:          reservationID,
+			ReservationID:          rowReservationID,
 			Quantity:               item.Quantity,
 			AvailableQuantity:      newAvailable,
 			TotalAvailableQuantity: totalAvail,
@@ -834,7 +843,7 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 		return "", appErrors.Internal(err, "failed to commit stock reservation")
 	}
 
-	return reservationID, nil
+	return firstReservationID, nil
 }
 
 func (r *pgInventoryRepository) ReleaseStock(ctx context.Context, input dto.ReleaseStockInput) error {

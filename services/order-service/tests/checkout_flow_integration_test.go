@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -442,5 +443,68 @@ func TestCheckoutFlow_MissingInventory_Rejected(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "out of stock (not found in inventory)") {
 		t.Errorf("expected error to mention 'out of stock (not found in inventory)', got: %v", err)
+	}
+}
+
+func TestCheckoutFlow_ConcurrentOrders_PreventOversell(t *testing.T) {
+	grpcClient, _, _, _, _, _, cleanup := setupCheckoutIntegration(t)
+	defer cleanup()
+
+	ctx := context.Background()
+	// Re-verify using a fresh setup with 1 item in stock via setupInProcessGRPC
+	repo := newInMemOrderRepo()
+	storeID := uuid.New().String()
+	prodID := uuid.New().String()
+
+	cartClient := &inMemCartClient{carts: make(map[string]*cartpb.Cart)}
+	prodClient := &inMemProductClient{
+		products: map[string]*productpb.Product{
+			prodID: {Id: prodID, StoreId: storeID, Sku: "SKU-RACE", Name: "Last Item", Price: 100.0, Tax: 10.0, Status: "PUBLISHED"},
+		},
+	}
+	invClient := &inMemInventoryClient{
+		stocks: map[string]*inventorypb.StockItem{
+			prodID: {ProductId: prodID, AvailableQuantity: 1},
+		},
+	}
+
+	raceClient, raceCleanup := setupInProcessGRPC(t, repo, cartClient, prodClient, invClient)
+	defer raceCleanup()
+	_ = grpcClient
+
+	const totalRequests = 5
+	errs := make(chan error, totalRequests)
+	var wg sync.WaitGroup
+	for i := 0; i < totalRequests; i++ {
+		uid := uuid.New().String()
+		cartClient.carts[uid] = &cartpb.Cart{
+			Id: "cart-" + uid, UserId: uid,
+			Items: []*cartpb.CartItem{{Id: "ci-" + uid, ProductId: prodID, StoreId: storeID, Quantity: 1, UnitPrice: 100.0}},
+		}
+		wg.Add(1)
+		go func(u string) {
+			defer wg.Done()
+			_, err := raceClient.CreateOrder(ctx, &orderpb.CreateOrderRequest{
+				UserId: u, IdempotencyKey: "race-" + u, CartId: "cart-" + u, ShippingAddress: "100 Pine St", ShippingFee: 10.0,
+			})
+			errs <- err
+		}(uid)
+	}
+	wg.Wait()
+	close(errs)
+
+	var okCount, errCount int
+	for err := range errs {
+		if err == nil {
+			okCount++
+		} else {
+			errCount++
+		}
+	}
+	if okCount != 1 || errCount != totalRequests-1 {
+		t.Fatalf("expected 1 order to succeed and %d to be rejected, got ok=%d err=%d", totalRequests-1, okCount, errCount)
+	}
+	if invClient.stocks[prodID].AvailableQuantity != 0 || invClient.stocks[prodID].ReservedQuantity != 1 {
+		t.Fatalf("expected final stock available=0 reserved=1, got %+v", invClient.stocks[prodID])
 	}
 }
