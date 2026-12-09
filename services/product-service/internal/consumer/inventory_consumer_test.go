@@ -110,4 +110,19 @@ func TestInventoryEventConsumer_HandleEvent(t *testing.T) {
 	if len(svc.calls) != 6 {
 		t.Fatalf("expected no additional calls for unrelated event, got %d", len(svc.calls))
 	}
+
+	// Multi-warehouse event uses total_available_quantity (30) instead of single-warehouse available_quantity (10)
+	multiWhPayload, _ := json.Marshal(map[string]interface{}{
+		"product_id":               "prod-1",
+		"variant_id":               varID,
+		"available_quantity":       10,
+		"total_available_quantity": 30,
+		"low_stock_threshold":      5,
+	})
+	if err := c.HandleEvent(context.Background(), &events.EventEnvelope{EventType: "InventoryRestocked", Data: multiWhPayload}); err != nil {
+		t.Fatalf("HandleEvent(multi-warehouse) failed: %v", err)
+	}
+	if got := svc.calls[len(svc.calls)-1].availableQuantity; got != 30 {
+		t.Fatalf("expected aggregate multi-warehouse stock 30, got %d", got)
+	}
 }

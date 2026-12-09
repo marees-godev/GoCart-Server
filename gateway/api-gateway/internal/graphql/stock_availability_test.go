@@ -23,10 +23,13 @@ import (
 
 type stubInventoryGRPCClient struct {
 	inventorypb.InventoryServiceClient
-	stockByKey map[string]*inventorypb.StockItem
+	stockByKey     map[string]*inventorypb.StockItem
+	getStockCalls  int
+	batchCalls     int
 }
 
 func (m *stubInventoryGRPCClient) GetStock(ctx context.Context, in *inventorypb.GetStockRequest, opts ...grpclib.CallOption) (*inventorypb.GetStockResponse, error) {
+	m.getStockCalls++
 	if in.VariantId != "" {
 		if item, ok := m.stockByKey[in.ProductId+":"+in.VariantId]; ok {
 			return &inventorypb.GetStockResponse{Stock: item}, nil
@@ -37,6 +40,21 @@ func (m *stubInventoryGRPCClient) GetStock(ctx context.Context, in *inventorypb.
 		return &inventorypb.GetStockResponse{Stock: item}, nil
 	}
 	return nil, status.Error(codes.NotFound, "product stock not found")
+}
+
+func (m *stubInventoryGRPCClient) GetBatchStock(ctx context.Context, in *inventorypb.GetBatchStockRequest, opts ...grpclib.CallOption) (*inventorypb.GetBatchStockResponse, error) {
+	m.batchCalls++
+	stocks := make([]*inventorypb.StockItem, 0, len(in.GetItems()))
+	for _, it := range in.GetItems() {
+		if it.VariantId != "" {
+			if item, ok := m.stockByKey[it.ProductId+":"+it.VariantId]; ok {
+				stocks = append(stocks, item)
+			}
+		} else if item, ok := m.stockByKey[it.ProductId]; ok {
+			stocks = append(stocks, item)
+		}
+	}
+	return &inventorypb.GetBatchStockResponse{Stocks: stocks}, nil
 }
 
 func (m *stubInventoryGRPCClient) GetInventory(ctx context.Context, in *inventorypb.GetInventoryRequest, opts ...grpclib.CallOption) (*inventorypb.GetInventoryResponse, error) {
@@ -202,10 +220,16 @@ func TestGuestAndAuthStockAndProductSync(t *testing.T) {
 	}
 
 	// 6. Guest products query synchronizes stale stock (50 -> 0) and updates status from PUBLISHED to OUT_OF_STOCK
+	// Verify it uses a single GetBatchStock call rather than N+1 GetStock calls.
+	invClient.getStockCalls = 0
+	invClient.batchCalls = 0
 	productsQuery := `query { products { products { id status variants { id stock status } } } }`
 	resp = executeGraphQL(t, srv, nil, productsQuery, nil)
 	if resp["errors"] != nil {
 		t.Fatalf("expected guest products query to succeed, got errors: %v", resp["errors"])
+	}
+	if invClient.getStockCalls != 0 || invClient.batchCalls != 1 {
+		t.Fatalf("expected 0 GetStock calls and 1 GetBatchStock call, got getStock=%d batch=%d", invClient.getStockCalls, invClient.batchCalls)
 	}
 	prods := resp["data"].(map[string]interface{})["products"].(map[string]interface{})["products"].([]interface{})
 	for _, raw := range prods {
@@ -245,6 +269,48 @@ func TestGuestAndAuthStockAndProductSync(t *testing.T) {
 				}
 				if v["id"] == "var-2" && (int(v["stock"].(float64)) != 0 || v["status"] != "OUT_OF_STOCK") {
 					t.Errorf("expected var-2 stock=0 OUT_OF_STOCK, got stock=%v status=%v", v["stock"], v["status"])
+				}
+			}
+		}
+	}
+
+	// 8. Low-stock threshold handling: 0 -> 3 (threshold 5) => LOW_STOCK; then 3 -> 12 => IN_STOCK
+	invClient.stockByKey["prod-with-vars:var-2"].AvailableQuantity = 3
+	invClient.stockByKey["prod-with-vars:var-2"].LowStockThreshold = 5
+	resp = executeGraphQL(t, srv, nil, productsQuery, nil)
+	if resp["errors"] != nil {
+		t.Fatalf("expected guest products query for low stock to succeed, got errors: %v", resp["errors"])
+	}
+	prods = resp["data"].(map[string]interface{})["products"].(map[string]interface{})["products"].([]interface{})
+	for _, raw := range prods {
+		p := raw.(map[string]interface{})
+		if p["id"] == "prod-with-vars" {
+			vars := p["variants"].([]interface{})
+			for _, rv := range vars {
+				v := rv.(map[string]interface{})
+				if v["id"] == "var-2" && (int(v["stock"].(float64)) != 3 || v["status"] != "LOW_STOCK") {
+					t.Errorf("expected var-2 stock=3 LOW_STOCK, got stock=%v status=%v", v["stock"], v["status"])
+				}
+			}
+		}
+	}
+
+	// Variant previously marked LOW_STOCK transitions to IN_STOCK when quantity exceeds threshold
+	prodClient.products["prod-with-vars"].Variants[1].Status = "LOW_STOCK"
+	invClient.stockByKey["prod-with-vars:var-2"].AvailableQuantity = 12
+	resp = executeGraphQL(t, srv, nil, productsQuery, nil)
+	if resp["errors"] != nil {
+		t.Fatalf("expected guest products query after restock above threshold to succeed, got errors: %v", resp["errors"])
+	}
+	prods = resp["data"].(map[string]interface{})["products"].(map[string]interface{})["products"].([]interface{})
+	for _, raw := range prods {
+		p := raw.(map[string]interface{})
+		if p["id"] == "prod-with-vars" {
+			vars := p["variants"].([]interface{})
+			for _, rv := range vars {
+				v := rv.(map[string]interface{})
+				if v["id"] == "var-2" && (int(v["stock"].(float64)) != 12 || v["status"] != "IN_STOCK") {
+					t.Errorf("expected var-2 stock=12 IN_STOCK, got stock=%v status=%v", v["stock"], v["status"])
 				}
 			}
 		}

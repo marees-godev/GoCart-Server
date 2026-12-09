@@ -23,6 +23,7 @@ type InventoryRepository interface {
 	GetByID(ctx context.Context, id string) (*model.Inventory, error)
 	GetByProductAndVariant(ctx context.Context, productID string, variantID *string) (*model.Inventory, error)
 	GetStock(ctx context.Context, productID string, variantID *string) (*model.Inventory, error)
+	GetBatchStock(ctx context.Context, items []dto.BatchStockQueryItem) ([]*model.Inventory, error)
 	Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error)
 	UpdateStock(ctx context.Context, input dto.UpdateStockInput) (*model.Inventory, error)
 	ReserveStock(ctx context.Context, orderID string, items []model.ReserveItem, expiresAt time.Time) (string, error)
@@ -146,17 +147,20 @@ func (r *pgInventoryRepository) Create(ctx context.Context, inv *model.Inventory
 		}
 	}
 
+	totalAvail, _ := getAggregateAvailableInTx(ctx, tx, inv.ProductID, inv.VariantID)
+
 	createdEvent := events.InventoryCreatedEvent{
-		EventType:         events.EventInventoryCreated,
-		InventoryID:       inv.ID,
-		WarehouseID:       inv.WarehouseID,
-		ProductID:         inv.ProductID,
-		VariantID:         inv.VariantID,
-		SKU:               inv.SKU,
-		AvailableQuantity: inv.AvailableQuantity,
-		ReservedQuantity:  inv.ReservedQuantity,
-		LowStockThreshold: inv.LowStockThreshold,
-		Timestamp:         now,
+		EventType:              events.EventInventoryCreated,
+		InventoryID:            inv.ID,
+		WarehouseID:            inv.WarehouseID,
+		ProductID:              inv.ProductID,
+		VariantID:              inv.VariantID,
+		SKU:                    inv.SKU,
+		AvailableQuantity:      inv.AvailableQuantity,
+		TotalAvailableQuantity: totalAvail,
+		ReservedQuantity:       inv.ReservedQuantity,
+		LowStockThreshold:      inv.LowStockThreshold,
+		Timestamp:              now,
 	}
 	if err := writeOutboxEvent(ctx, tx, "INVENTORY", inv.ID, events.EventInventoryCreated, contractsEvents.TopicInventoryCreated, createdEvent, now); err != nil {
 		return appErrors.Internal(err, "failed to write outbox event")
@@ -265,6 +269,7 @@ func (r *pgInventoryRepository) GetStock(ctx context.Context, productID string, 
 			SELECT 
 				COALESCE(SUM(available_quantity), 0),
 				COALESCE(SUM(reserved_quantity), 0),
+				COALESCE(MAX(low_stock_threshold), 5),
 				COUNT(*)
 			FROM inventories
 			WHERE product_id = $1 AND variant_id = $2;
@@ -275,14 +280,15 @@ func (r *pgInventoryRepository) GetStock(ctx context.Context, productID string, 
 			SELECT 
 				COALESCE(SUM(available_quantity), 0),
 				COALESCE(SUM(reserved_quantity), 0),
+				COALESCE(MAX(low_stock_threshold), 5),
 				COUNT(*)
 			FROM inventories
 			WHERE product_id = $1;
 		`
 		args = []interface{}{productID}
 	}
-	var available, reserved, count int
-	err := r.pool.QueryRow(ctx, query, args...).Scan(&available, &reserved, &count)
+	var available, reserved, threshold, count int
+	err := r.pool.QueryRow(ctx, query, args...).Scan(&available, &reserved, &threshold, &count)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to get stock for product")
 	}
@@ -292,12 +298,117 @@ func (r *pgInventoryRepository) GetStock(ctx context.Context, productID string, 
 		}
 		return nil, appErrors.NotFound(fmt.Sprintf("product %s not found in inventory", productID))
 	}
+	if threshold <= 0 {
+		threshold = 5
+	}
 	return &model.Inventory{
 		ProductID:         productID,
 		VariantID:         cleanedVariantID,
 		AvailableQuantity: available,
 		ReservedQuantity:  reserved,
+		LowStockThreshold: threshold,
 	}, nil
+}
+
+func (r *pgInventoryRepository) GetBatchStock(ctx context.Context, items []dto.BatchStockQueryItem) ([]*model.Inventory, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+
+	seenProd := make(map[string]struct{}, len(items))
+	productIDs := make([]string, 0, len(items))
+	for _, it := range items {
+		pID := strings.TrimSpace(it.ProductID)
+		if pID == "" {
+			continue
+		}
+		if _, ok := seenProd[pID]; !ok {
+			seenProd[pID] = struct{}{}
+			productIDs = append(productIDs, pID)
+		}
+	}
+	if len(productIDs) == 0 {
+		return nil, nil
+	}
+
+	query := `
+		SELECT
+			product_id,
+			variant_id,
+			COALESCE(SUM(available_quantity), 0),
+			COALESCE(SUM(reserved_quantity), 0),
+			COALESCE(MAX(low_stock_threshold), 5)
+		FROM inventories
+		WHERE product_id = ANY($1)
+		GROUP BY product_id, variant_id;
+	`
+	rows, err := r.pool.Query(ctx, query, productIDs)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to get batch stock")
+	}
+	defer rows.Close()
+
+	byVariant := make(map[string]*model.Inventory)
+	byProduct := make(map[string]*model.Inventory)
+
+	for rows.Next() {
+		var pID string
+		var vID *string
+		var avail, res, thresh int
+		if err := rows.Scan(&pID, &vID, &avail, &res, &thresh); err != nil {
+			return nil, appErrors.Internal(err, "failed to scan batch stock row")
+		}
+		if thresh <= 0 {
+			thresh = 5
+		}
+		if vID != nil && *vID != "" {
+			v := *vID
+			byVariant[pID+":"+v] = &model.Inventory{
+				ProductID:         pID,
+				VariantID:         &v,
+				AvailableQuantity: avail,
+				ReservedQuantity:  res,
+				LowStockThreshold: thresh,
+			}
+		}
+		agg, exists := byProduct[pID]
+		if !exists {
+			byProduct[pID] = &model.Inventory{
+				ProductID:         pID,
+				AvailableQuantity: avail,
+				ReservedQuantity:  res,
+				LowStockThreshold: thresh,
+			}
+		} else {
+			agg.AvailableQuantity += avail
+			agg.ReservedQuantity += res
+			if thresh > agg.LowStockThreshold {
+				agg.LowStockThreshold = thresh
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, appErrors.Internal(err, "failed to iterate batch stock rows")
+	}
+
+	out := make([]*model.Inventory, 0, len(items))
+	for _, it := range items {
+		pID := strings.TrimSpace(it.ProductID)
+		if pID == "" {
+			continue
+		}
+		if it.VariantID != nil && strings.TrimSpace(*it.VariantID) != "" {
+			vID := strings.TrimSpace(*it.VariantID)
+			if inv, ok := byVariant[pID+":"+vID]; ok {
+				out = append(out, inv)
+			}
+		} else {
+			if inv, ok := byProduct[pID]; ok {
+				out = append(out, inv)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (r *pgInventoryRepository) Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error) {
@@ -362,15 +473,18 @@ func (r *pgInventoryRepository) Restock(ctx context.Context, id string, quantity
 		return nil, appErrors.Internal(err, "failed to record restock inventory transaction")
 	}
 
+	totalAvail, _ := getAggregateAvailableInTx(ctx, tx, inv.ProductID, inv.VariantID)
+
 	restockedEvent := events.InventoryRestockedEvent{
-		EventType:         events.EventInventoryRestocked,
-		InventoryID:       inv.ID,
-		ProductID:         inv.ProductID,
-		VariantID:         inv.VariantID,
-		RestockQuantity:   quantity,
-		AvailableQuantity: inv.AvailableQuantity,
-		ReservedQuantity:  inv.ReservedQuantity,
-		Timestamp:         now,
+		EventType:              events.EventInventoryRestocked,
+		InventoryID:            inv.ID,
+		ProductID:              inv.ProductID,
+		VariantID:              inv.VariantID,
+		RestockQuantity:        quantity,
+		AvailableQuantity:      inv.AvailableQuantity,
+		TotalAvailableQuantity: totalAvail,
+		ReservedQuantity:       inv.ReservedQuantity,
+		Timestamp:              now,
 	}
 	if err := writeOutboxEvent(ctx, tx, "INVENTORY", inv.ID, events.EventInventoryRestocked, contractsEvents.TopicInventoryRestocked, restockedEvent, now); err != nil {
 		return nil, appErrors.Internal(err, "failed to record restock outbox event")
@@ -484,15 +598,18 @@ func (r *pgInventoryRepository) UpdateStock(ctx context.Context, input dto.Updat
 		return nil, appErrors.Internal(err, "failed to record stock adjustment transaction")
 	}
 
+	totalAvail, _ := getAggregateAvailableInTx(ctx, tx, inv.ProductID, inv.VariantID)
+
 	updatedEvent := events.InventoryUpdatedEvent{
-		EventType:         events.EventInventoryUpdated,
-		InventoryID:       inv.ID,
-		ProductID:         inv.ProductID,
-		VariantID:         inv.VariantID,
-		AvailableQuantity: inv.AvailableQuantity,
-		ReservedQuantity:  inv.ReservedQuantity,
-		LowStockThreshold: inv.LowStockThreshold,
-		Timestamp:         now,
+		EventType:              events.EventInventoryUpdated,
+		InventoryID:            inv.ID,
+		ProductID:              inv.ProductID,
+		VariantID:              inv.VariantID,
+		AvailableQuantity:      inv.AvailableQuantity,
+		TotalAvailableQuantity: totalAvail,
+		ReservedQuantity:       inv.ReservedQuantity,
+		LowStockThreshold:      inv.LowStockThreshold,
+		Timestamp:              now,
 	}
 	if err := writeOutboxEvent(ctx, tx, "INVENTORY", inv.ID, events.EventInventoryUpdated, contractsEvents.TopicInventoryUpdated, updatedEvent, now); err != nil {
 		return nil, appErrors.Internal(err, "failed to record InventoryUpdated outbox event")
@@ -518,6 +635,28 @@ func (r *pgInventoryRepository) UpdateStock(ctx context.Context, input dto.Updat
 	}
 
 	return &inv, nil
+}
+
+func getAggregateAvailableInTx(ctx context.Context, tx pgx.Tx, productID string, variantID *string) (*int, error) {
+	var total int
+	var err error
+	if variantID != nil && strings.TrimSpace(*variantID) != "" {
+		err = tx.QueryRow(ctx, `
+			SELECT COALESCE(SUM(available_quantity), 0)
+			FROM inventories
+			WHERE product_id = $1 AND variant_id = $2;
+		`, productID, strings.TrimSpace(*variantID)).Scan(&total)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT COALESCE(SUM(available_quantity), 0)
+			FROM inventories
+			WHERE product_id = $1 AND variant_id IS NULL;
+		`, productID).Scan(&total)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &total, nil
 }
 
 func writeOutboxEvent(ctx context.Context, tx pgx.Tx, aggregateType, aggregateID, eventType, topic string, payload interface{}, createdAt time.Time) error {
@@ -652,19 +791,22 @@ func (r *pgInventoryRepository) ReserveStock(ctx context.Context, orderID string
 			return "", appErrors.Internal(err, "failed to insert reservation transaction")
 		}
 
+		totalAvail, _ := getAggregateAvailableInTx(ctx, tx, item.ProductID, item.VariantID)
+
 		resEvent := events.InventoryReservedEvent{
-			EventType:         events.EventInventoryReserved,
-			InventoryID:       invID,
-			ProductID:         item.ProductID,
-			VariantID:         item.VariantID,
-			SKU:               sku,
-			OrderID:           orderID,
-			ReservationID:     reservationID,
-			Quantity:          item.Quantity,
-			AvailableQuantity: newAvailable,
-			ReservedQuantity:  newReserved,
-			LowStockThreshold: lowStockThreshold,
-			Timestamp:         now,
+			EventType:              events.EventInventoryReserved,
+			InventoryID:            invID,
+			ProductID:              item.ProductID,
+			VariantID:              item.VariantID,
+			SKU:                    sku,
+			OrderID:                orderID,
+			ReservationID:          reservationID,
+			Quantity:               item.Quantity,
+			AvailableQuantity:      newAvailable,
+			TotalAvailableQuantity: totalAvail,
+			ReservedQuantity:       newReserved,
+			LowStockThreshold:      lowStockThreshold,
+			Timestamp:              now,
 		}
 		if err := writeOutboxEvent(ctx, tx, "INVENTORY", invID, events.EventInventoryReserved, contractsEvents.TopicInventoryReserved, resEvent, now); err != nil {
 			return "", appErrors.Internal(err, "failed to record InventoryReserved outbox event")
@@ -849,19 +991,22 @@ func (r *pgInventoryRepository) ReleaseStock(ctx context.Context, input dto.Rele
 			return appErrors.Internal(err, "failed to update reservation status")
 		}
 
+		totalAvail, _ := getAggregateAvailableInTx(ctx, tx, row.productID, row.variantID)
+
 		relEvent := events.InventoryReleasedEvent{
-			EventType:         events.EventInventoryReleased,
-			InventoryID:       invID,
-			ProductID:         row.productID,
-			VariantID:         row.variantID,
-			SKU:               sku,
-			OrderID:           row.orderID,
-			ReservationID:     row.id,
-			Quantity:          row.quantity,
-			Reason:            input.Reason,
-			AvailableQuantity: newAvail,
-			ReservedQuantity:  newRes,
-			Timestamp:         now,
+			EventType:              events.EventInventoryReleased,
+			InventoryID:            invID,
+			ProductID:              row.productID,
+			VariantID:              row.variantID,
+			SKU:                    sku,
+			OrderID:                row.orderID,
+			ReservationID:          row.id,
+			Quantity:               row.quantity,
+			Reason:                 input.Reason,
+			AvailableQuantity:      newAvail,
+			TotalAvailableQuantity: totalAvail,
+			ReservedQuantity:       newRes,
+			Timestamp:              now,
 		}
 		if err := writeOutboxEvent(ctx, tx, "INVENTORY", invID, events.EventInventoryReleased, contractsEvents.TopicInventoryReleased, relEvent, now); err != nil {
 			return appErrors.Internal(err, "failed to record InventoryReleased outbox event")
@@ -1032,18 +1177,21 @@ func (r *pgInventoryRepository) CommitStock(ctx context.Context, input dto.Commi
 			return appErrors.Internal(err, "failed to update reservation status to CONFIRMED")
 		}
 
+		totalAvail, _ := getAggregateAvailableInTx(ctx, tx, row.productID, row.variantID)
+
 		commitEvent := events.InventoryCommittedEvent{
-			EventType:         events.EventInventoryCommitted,
-			InventoryID:       invID,
-			ProductID:         row.productID,
-			VariantID:         row.variantID,
-			SKU:               sku,
-			OrderID:           row.orderID,
-			ReservationID:     row.id,
-			Quantity:          row.quantity,
-			AvailableQuantity: avail,
-			ReservedQuantity:  newRes,
-			Timestamp:         now,
+			EventType:              events.EventInventoryCommitted,
+			InventoryID:            invID,
+			ProductID:              row.productID,
+			VariantID:              row.variantID,
+			SKU:                    sku,
+			OrderID:                row.orderID,
+			ReservationID:          row.id,
+			Quantity:               row.quantity,
+			AvailableQuantity:      avail,
+			TotalAvailableQuantity: totalAvail,
+			ReservedQuantity:       newRes,
+			Timestamp:              now,
 		}
 		if err := writeOutboxEvent(ctx, tx, "INVENTORY", invID, events.EventInventoryCommitted, contractsEvents.TopicInventoryCommitted, commitEvent, now); err != nil {
 			return appErrors.Internal(err, "failed to record InventoryCommitted outbox event")

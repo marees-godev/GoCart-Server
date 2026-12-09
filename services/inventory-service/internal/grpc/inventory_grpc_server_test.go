@@ -136,6 +136,17 @@ func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string, va
 	}, nil
 }
 
+func (r *memoryInventoryRepo) GetBatchStock(ctx context.Context, items []dto.BatchStockQueryItem) ([]*model.Inventory, error) {
+	var out []*model.Inventory
+	for _, it := range items {
+		inv, err := r.GetStock(ctx, it.ProductID, it.VariantID)
+		if err == nil && inv != nil {
+			out = append(out, inv)
+		}
+	}
+	return out, nil
+}
+
 func (r *memoryInventoryRepo) Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1469,5 +1480,43 @@ func TestInventoryGRPCServer_GetStock_VariantLevelAndOrderUpdates(t *testing.T) 
 	}
 	if v1AfterUpdate.Stock.AvailableQuantity != 15 {
 		t.Fatalf("expected var1 available=15 after UpdateStock, got %d", v1AfterUpdate.Stock.AvailableQuantity)
+	}
+}
+
+func TestInventoryGRPCServer_GetBatchStock(t *testing.T) {
+	repo := newMemoryInventoryRepo()
+	svc := service.NewInventoryService(repo, nil)
+	server := inventoryGRPC.NewInventoryGRPCServer(svc)
+
+	prod1 := uuid.NewString()
+	var1 := uuid.NewString()
+	var2 := uuid.NewString()
+	prod2 := uuid.NewString()
+
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod1, VariantId: var1, Sku: "B-1", InitialQuantity: 4, LowStockThreshold: 5,
+	})
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod1, VariantId: var2, Sku: "B-2", InitialQuantity: 20, LowStockThreshold: 5,
+	})
+	_, _ = server.CreateInventory(context.Background(), &inventorypb.CreateInventoryRequest{
+		ProductId: prod2, Sku: "B-3", InitialQuantity: 0, LowStockThreshold: 5,
+	})
+
+	resp, err := server.GetBatchStock(context.Background(), &inventorypb.GetBatchStockRequest{
+		Items: []*inventorypb.BatchStockQueryItem{
+			{ProductId: prod1, VariantId: var1},
+			{ProductId: prod1, VariantId: var2},
+			{ProductId: prod2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("GetBatchStock failed: %v", err)
+	}
+	if len(resp.Stocks) != 3 {
+		t.Fatalf("expected 3 batch stock items, got %d", len(resp.Stocks))
+	}
+	if resp.Stocks[0].AvailableQuantity != 4 || resp.Stocks[1].AvailableQuantity != 20 || resp.Stocks[2].AvailableQuantity != 0 {
+		t.Fatalf("unexpected batch stock quantities: %+v", resp.Stocks)
 	}
 }

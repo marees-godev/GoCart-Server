@@ -57,3 +57,8 @@ type CommitStockInput struct {
 	ReservationID string
 	OrderID       string
 }
+
+type BatchStockQueryItem struct {
+	ProductID string
+	VariantID *string
+}

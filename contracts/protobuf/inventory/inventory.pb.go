@@ -543,6 +543,7 @@ type StockItem struct {
 	AvailableQuantity int32                  `protobuf:"varint,2,opt,name=available_quantity,json=availableQuantity,proto3" json:"available_quantity,omitempty"`
 	ReservedQuantity  int32                  `protobuf:"varint,3,opt,name=reserved_quantity,json=reservedQuantity,proto3" json:"reserved_quantity,omitempty"`
 	VariantId         string                 `protobuf:"bytes,4,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
+	LowStockThreshold int32                  `protobuf:"varint,5,opt,name=low_stock_threshold,json=lowStockThreshold,proto3" json:"low_stock_threshold,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -603,6 +604,13 @@ func (x *StockItem) GetVariantId() string {
 		return x.VariantId
 	}
 	return ""
+}
+
+func (x *StockItem) GetLowStockThreshold() int32 {
+	if x != nil {
+		return x.LowStockThreshold
+	}
+	return 0
 }
 
 type GetStockRequest struct {
@@ -701,6 +709,146 @@ func (x *GetStockResponse) GetStock() *StockItem {
 	return nil
 }
 
+type BatchStockQueryItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProductId     string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	VariantId     string                 `protobuf:"bytes,2,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchStockQueryItem) Reset() {
+	*x = BatchStockQueryItem{}
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchStockQueryItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchStockQueryItem) ProtoMessage() {}
+
+func (x *BatchStockQueryItem) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchStockQueryItem.ProtoReflect.Descriptor instead.
+func (*BatchStockQueryItem) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *BatchStockQueryItem) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *BatchStockQueryItem) GetVariantId() string {
+	if x != nil {
+		return x.VariantId
+	}
+	return ""
+}
+
+type GetBatchStockRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*BatchStockQueryItem `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBatchStockRequest) Reset() {
+	*x = GetBatchStockRequest{}
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBatchStockRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBatchStockRequest) ProtoMessage() {}
+
+func (x *GetBatchStockRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBatchStockRequest.ProtoReflect.Descriptor instead.
+func (*GetBatchStockRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetBatchStockRequest) GetItems() []*BatchStockQueryItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type GetBatchStockResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stocks        []*StockItem           `protobuf:"bytes,1,rep,name=stocks,proto3" json:"stocks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBatchStockResponse) Reset() {
+	*x = GetBatchStockResponse{}
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBatchStockResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBatchStockResponse) ProtoMessage() {}
+
+func (x *GetBatchStockResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBatchStockResponse.ProtoReflect.Descriptor instead.
+func (*GetBatchStockResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetBatchStockResponse) GetStocks() []*StockItem {
+	if x != nil {
+		return x.Stocks
+	}
+	return nil
+}
+
 type ReservationItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProductId     string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
@@ -712,7 +860,7 @@ type ReservationItem struct {
 
 func (x *ReservationItem) Reset() {
 	*x = ReservationItem{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[10]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +872,7 @@ func (x *ReservationItem) String() string {
 func (*ReservationItem) ProtoMessage() {}
 
 func (x *ReservationItem) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[10]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +885,7 @@ func (x *ReservationItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReservationItem.ProtoReflect.Descriptor instead.
 func (*ReservationItem) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{10}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ReservationItem) GetProductId() string {
@@ -772,7 +920,7 @@ type ReserveStockRequest struct {
 
 func (x *ReserveStockRequest) Reset() {
 	*x = ReserveStockRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[11]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -784,7 +932,7 @@ func (x *ReserveStockRequest) String() string {
 func (*ReserveStockRequest) ProtoMessage() {}
 
 func (x *ReserveStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[11]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -797,7 +945,7 @@ func (x *ReserveStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReserveStockRequest.ProtoReflect.Descriptor instead.
 func (*ReserveStockRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{11}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReserveStockRequest) GetOrderId() string {
@@ -832,7 +980,7 @@ type ReserveStockResponse struct {
 
 func (x *ReserveStockResponse) Reset() {
 	*x = ReserveStockResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[12]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -844,7 +992,7 @@ func (x *ReserveStockResponse) String() string {
 func (*ReserveStockResponse) ProtoMessage() {}
 
 func (x *ReserveStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[12]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -857,7 +1005,7 @@ func (x *ReserveStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReserveStockResponse.ProtoReflect.Descriptor instead.
 func (*ReserveStockResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{12}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ReserveStockResponse) GetReservationId() string {
@@ -892,7 +1040,7 @@ type ReleaseStockRequest struct {
 
 func (x *ReleaseStockRequest) Reset() {
 	*x = ReleaseStockRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[13]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -904,7 +1052,7 @@ func (x *ReleaseStockRequest) String() string {
 func (*ReleaseStockRequest) ProtoMessage() {}
 
 func (x *ReleaseStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[13]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -917,7 +1065,7 @@ func (x *ReleaseStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseStockRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseStockRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{13}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReleaseStockRequest) GetReservationId() string {
@@ -950,7 +1098,7 @@ type ReleaseStockResponse struct {
 
 func (x *ReleaseStockResponse) Reset() {
 	*x = ReleaseStockResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[14]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -962,7 +1110,7 @@ func (x *ReleaseStockResponse) String() string {
 func (*ReleaseStockResponse) ProtoMessage() {}
 
 func (x *ReleaseStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[14]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -975,7 +1123,7 @@ func (x *ReleaseStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseStockResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseStockResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{14}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReleaseStockResponse) GetSuccess() bool {
@@ -993,7 +1141,7 @@ type ReleaseExpiredReservationsRequest struct {
 
 func (x *ReleaseExpiredReservationsRequest) Reset() {
 	*x = ReleaseExpiredReservationsRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[15]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1153,7 @@ func (x *ReleaseExpiredReservationsRequest) String() string {
 func (*ReleaseExpiredReservationsRequest) ProtoMessage() {}
 
 func (x *ReleaseExpiredReservationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[15]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1166,7 @@ func (x *ReleaseExpiredReservationsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReleaseExpiredReservationsRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseExpiredReservationsRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{15}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{18}
 }
 
 type ReleaseExpiredReservationsResponse struct {
@@ -1030,7 +1178,7 @@ type ReleaseExpiredReservationsResponse struct {
 
 func (x *ReleaseExpiredReservationsResponse) Reset() {
 	*x = ReleaseExpiredReservationsResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[16]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1042,7 +1190,7 @@ func (x *ReleaseExpiredReservationsResponse) String() string {
 func (*ReleaseExpiredReservationsResponse) ProtoMessage() {}
 
 func (x *ReleaseExpiredReservationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[16]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1055,7 +1203,7 @@ func (x *ReleaseExpiredReservationsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReleaseExpiredReservationsResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseExpiredReservationsResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{16}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReleaseExpiredReservationsResponse) GetReleasedCount() int32 {
@@ -1077,7 +1225,7 @@ type UpdateStockRequest struct {
 
 func (x *UpdateStockRequest) Reset() {
 	*x = UpdateStockRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[17]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1089,7 +1237,7 @@ func (x *UpdateStockRequest) String() string {
 func (*UpdateStockRequest) ProtoMessage() {}
 
 func (x *UpdateStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[17]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1102,7 +1250,7 @@ func (x *UpdateStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStockRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStockRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{17}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UpdateStockRequest) GetInventoryId() string {
@@ -1142,7 +1290,7 @@ type UpdateStockResponse struct {
 
 func (x *UpdateStockResponse) Reset() {
 	*x = UpdateStockResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[18]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1302,7 @@ func (x *UpdateStockResponse) String() string {
 func (*UpdateStockResponse) ProtoMessage() {}
 
 func (x *UpdateStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[18]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1315,7 @@ func (x *UpdateStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStockResponse.ProtoReflect.Descriptor instead.
 func (*UpdateStockResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{18}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UpdateStockResponse) GetStock() *StockItem {
@@ -1187,7 +1335,7 @@ type CommitStockRequest struct {
 
 func (x *CommitStockRequest) Reset() {
 	*x = CommitStockRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[19]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1199,7 +1347,7 @@ func (x *CommitStockRequest) String() string {
 func (*CommitStockRequest) ProtoMessage() {}
 
 func (x *CommitStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[19]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1212,7 +1360,7 @@ func (x *CommitStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitStockRequest.ProtoReflect.Descriptor instead.
 func (*CommitStockRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{19}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CommitStockRequest) GetReservationId() string {
@@ -1238,7 +1386,7 @@ type CommitStockResponse struct {
 
 func (x *CommitStockResponse) Reset() {
 	*x = CommitStockResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[20]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1250,7 +1398,7 @@ func (x *CommitStockResponse) String() string {
 func (*CommitStockResponse) ProtoMessage() {}
 
 func (x *CommitStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[20]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1263,7 +1411,7 @@ func (x *CommitStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitStockResponse.ProtoReflect.Descriptor instead.
 func (*CommitStockResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{20}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CommitStockResponse) GetSuccess() bool {
@@ -1293,7 +1441,7 @@ type Warehouse struct {
 
 func (x *Warehouse) Reset() {
 	*x = Warehouse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[21]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1453,7 @@ func (x *Warehouse) String() string {
 func (*Warehouse) ProtoMessage() {}
 
 func (x *Warehouse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[21]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1466,7 @@ func (x *Warehouse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Warehouse.ProtoReflect.Descriptor instead.
 func (*Warehouse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{21}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Warehouse) GetId() string {
@@ -1422,7 +1570,7 @@ type CreateWarehouseRequest struct {
 
 func (x *CreateWarehouseRequest) Reset() {
 	*x = CreateWarehouseRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[22]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1434,7 +1582,7 @@ func (x *CreateWarehouseRequest) String() string {
 func (*CreateWarehouseRequest) ProtoMessage() {}
 
 func (x *CreateWarehouseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[22]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1447,7 +1595,7 @@ func (x *CreateWarehouseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWarehouseRequest.ProtoReflect.Descriptor instead.
 func (*CreateWarehouseRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{22}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CreateWarehouseRequest) GetDeliveryPartnerId() string {
@@ -1531,7 +1679,7 @@ type UpdateWarehouseRequest struct {
 
 func (x *UpdateWarehouseRequest) Reset() {
 	*x = UpdateWarehouseRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[23]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +1691,7 @@ func (x *UpdateWarehouseRequest) String() string {
 func (*UpdateWarehouseRequest) ProtoMessage() {}
 
 func (x *UpdateWarehouseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[23]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +1704,7 @@ func (x *UpdateWarehouseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWarehouseRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWarehouseRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{23}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *UpdateWarehouseRequest) GetDeliveryPartnerId() string {
@@ -1640,7 +1788,7 @@ type DeleteWarehouseRequest struct {
 
 func (x *DeleteWarehouseRequest) Reset() {
 	*x = DeleteWarehouseRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[24]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1652,7 +1800,7 @@ func (x *DeleteWarehouseRequest) String() string {
 func (*DeleteWarehouseRequest) ProtoMessage() {}
 
 func (x *DeleteWarehouseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[24]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1665,7 +1813,7 @@ func (x *DeleteWarehouseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWarehouseRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWarehouseRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{24}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DeleteWarehouseRequest) GetDeliveryPartnerId() string {
@@ -1699,7 +1847,7 @@ type DeleteWarehouseResponse struct {
 
 func (x *DeleteWarehouseResponse) Reset() {
 	*x = DeleteWarehouseResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[25]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1711,7 +1859,7 @@ func (x *DeleteWarehouseResponse) String() string {
 func (*DeleteWarehouseResponse) ProtoMessage() {}
 
 func (x *DeleteWarehouseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[25]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1724,7 +1872,7 @@ func (x *DeleteWarehouseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWarehouseResponse.ProtoReflect.Descriptor instead.
 func (*DeleteWarehouseResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{25}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DeleteWarehouseResponse) GetSuccess() bool {
@@ -1752,7 +1900,7 @@ type GetWarehouseRequest struct {
 
 func (x *GetWarehouseRequest) Reset() {
 	*x = GetWarehouseRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[26]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1764,7 +1912,7 @@ func (x *GetWarehouseRequest) String() string {
 func (*GetWarehouseRequest) ProtoMessage() {}
 
 func (x *GetWarehouseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[26]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1777,7 +1925,7 @@ func (x *GetWarehouseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWarehouseRequest.ProtoReflect.Descriptor instead.
 func (*GetWarehouseRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{26}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetWarehouseRequest) GetDeliveryPartnerId() string {
@@ -1811,7 +1959,7 @@ type ListWarehousesRequest struct {
 
 func (x *ListWarehousesRequest) Reset() {
 	*x = ListWarehousesRequest{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[27]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1823,7 +1971,7 @@ func (x *ListWarehousesRequest) String() string {
 func (*ListWarehousesRequest) ProtoMessage() {}
 
 func (x *ListWarehousesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[27]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1836,7 +1984,7 @@ func (x *ListWarehousesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWarehousesRequest.ProtoReflect.Descriptor instead.
 func (*ListWarehousesRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{27}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListWarehousesRequest) GetDeliveryPartnerId() string {
@@ -1862,7 +2010,7 @@ type ListWarehousesResponse struct {
 
 func (x *ListWarehousesResponse) Reset() {
 	*x = ListWarehousesResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[28]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1874,7 +2022,7 @@ func (x *ListWarehousesResponse) String() string {
 func (*ListWarehousesResponse) ProtoMessage() {}
 
 func (x *ListWarehousesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[28]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1887,7 +2035,7 @@ func (x *ListWarehousesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWarehousesResponse.ProtoReflect.Descriptor instead.
 func (*ListWarehousesResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{28}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListWarehousesResponse) GetWarehouses() []*Warehouse {
@@ -1906,7 +2054,7 @@ type WarehouseResponse struct {
 
 func (x *WarehouseResponse) Reset() {
 	*x = WarehouseResponse{}
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[29]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1918,7 +2066,7 @@ func (x *WarehouseResponse) String() string {
 func (*WarehouseResponse) ProtoMessage() {}
 
 func (x *WarehouseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[29]
+	mi := &file_contracts_protobuf_inventory_inventory_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1931,7 +2079,7 @@ func (x *WarehouseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarehouseResponse.ProtoReflect.Descriptor instead.
 func (*WarehouseResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{29}
+	return file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *WarehouseResponse) GetWarehouse() *Warehouse {
@@ -1999,21 +2147,31 @@ const file_contracts_protobuf_inventory_inventory_proto_rawDesc = "" +
 	"\x05notes\x18\a \x01(\tR\x05notes\"v\n" +
 	"\x18RestockInventoryResponse\x12@\n" +
 	"\tinventory\x18\x01 \x01(\v2\".gocart.inventory.v1.InventoryItemR\tinventory\x12\x18\n" +
-	"\asuccess\x18\x02 \x01(\bR\asuccess\"\xa5\x01\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess\"\xd5\x01\n" +
 	"\tStockItem\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12-\n" +
 	"\x12available_quantity\x18\x02 \x01(\x05R\x11availableQuantity\x12+\n" +
 	"\x11reserved_quantity\x18\x03 \x01(\x05R\x10reservedQuantity\x12\x1d\n" +
 	"\n" +
-	"variant_id\x18\x04 \x01(\tR\tvariantId\"O\n" +
+	"variant_id\x18\x04 \x01(\tR\tvariantId\x12.\n" +
+	"\x13low_stock_threshold\x18\x05 \x01(\x05R\x11lowStockThreshold\"O\n" +
 	"\x0fGetStockRequest\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +
 	"\n" +
 	"variant_id\x18\x02 \x01(\tR\tvariantId\"H\n" +
 	"\x10GetStockResponse\x124\n" +
-	"\x05stock\x18\x01 \x01(\v2\x1e.gocart.inventory.v1.StockItemR\x05stock\"k\n" +
+	"\x05stock\x18\x01 \x01(\v2\x1e.gocart.inventory.v1.StockItemR\x05stock\"S\n" +
+	"\x13BatchStockQueryItem\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +
+	"\n" +
+	"variant_id\x18\x02 \x01(\tR\tvariantId\"V\n" +
+	"\x14GetBatchStockRequest\x12>\n" +
+	"\x05items\x18\x01 \x03(\v2(.gocart.inventory.v1.BatchStockQueryItemR\x05items\"O\n" +
+	"\x15GetBatchStockResponse\x126\n" +
+	"\x06stocks\x18\x01 \x03(\v2\x1e.gocart.inventory.v1.StockItemR\x06stocks\"k\n" +
 	"\x0fReservationItem\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +
@@ -2120,12 +2278,13 @@ const file_contracts_protobuf_inventory_inventory_proto_rawDesc = "" +
 	"warehouses\x18\x01 \x03(\v2\x1e.gocart.inventory.v1.WarehouseR\n" +
 	"warehouses\"Q\n" +
 	"\x11WarehouseResponse\x12<\n" +
-	"\twarehouse\x18\x01 \x01(\v2\x1e.gocart.inventory.v1.WarehouseR\twarehouse2\xd8\v\n" +
+	"\twarehouse\x18\x01 \x01(\v2\x1e.gocart.inventory.v1.WarehouseR\twarehouse2\xc0\f\n" +
 	"\x10InventoryService\x12c\n" +
 	"\fGetInventory\x12(.gocart.inventory.v1.GetInventoryRequest\x1a).gocart.inventory.v1.GetInventoryResponse\x12l\n" +
 	"\x0fCreateInventory\x12+.gocart.inventory.v1.CreateInventoryRequest\x1a,.gocart.inventory.v1.CreateInventoryResponse\x12o\n" +
 	"\x10RestockInventory\x12,.gocart.inventory.v1.RestockInventoryRequest\x1a-.gocart.inventory.v1.RestockInventoryResponse\x12W\n" +
-	"\bGetStock\x12$.gocart.inventory.v1.GetStockRequest\x1a%.gocart.inventory.v1.GetStockResponse\x12c\n" +
+	"\bGetStock\x12$.gocart.inventory.v1.GetStockRequest\x1a%.gocart.inventory.v1.GetStockResponse\x12f\n" +
+	"\rGetBatchStock\x12).gocart.inventory.v1.GetBatchStockRequest\x1a*.gocart.inventory.v1.GetBatchStockResponse\x12c\n" +
 	"\fReserveStock\x12(.gocart.inventory.v1.ReserveStockRequest\x1a).gocart.inventory.v1.ReserveStockResponse\x12c\n" +
 	"\fReleaseStock\x12(.gocart.inventory.v1.ReleaseStockRequest\x1a).gocart.inventory.v1.ReleaseStockResponse\x12\x8d\x01\n" +
 	"\x1aReleaseExpiredReservations\x126.gocart.inventory.v1.ReleaseExpiredReservationsRequest\x1a7.gocart.inventory.v1.ReleaseExpiredReservationsResponse\x12`\n" +
@@ -2149,7 +2308,7 @@ func file_contracts_protobuf_inventory_inventory_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_inventory_inventory_proto_rawDescData
 }
 
-var file_contracts_protobuf_inventory_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_contracts_protobuf_inventory_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_contracts_protobuf_inventory_inventory_proto_goTypes = []any{
 	(*InventoryItem)(nil),                      // 0: gocart.inventory.v1.InventoryItem
 	(*GetInventoryRequest)(nil),                // 1: gocart.inventory.v1.GetInventoryRequest
@@ -2161,69 +2320,76 @@ var file_contracts_protobuf_inventory_inventory_proto_goTypes = []any{
 	(*StockItem)(nil),                          // 7: gocart.inventory.v1.StockItem
 	(*GetStockRequest)(nil),                    // 8: gocart.inventory.v1.GetStockRequest
 	(*GetStockResponse)(nil),                   // 9: gocart.inventory.v1.GetStockResponse
-	(*ReservationItem)(nil),                    // 10: gocart.inventory.v1.ReservationItem
-	(*ReserveStockRequest)(nil),                // 11: gocart.inventory.v1.ReserveStockRequest
-	(*ReserveStockResponse)(nil),               // 12: gocart.inventory.v1.ReserveStockResponse
-	(*ReleaseStockRequest)(nil),                // 13: gocart.inventory.v1.ReleaseStockRequest
-	(*ReleaseStockResponse)(nil),               // 14: gocart.inventory.v1.ReleaseStockResponse
-	(*ReleaseExpiredReservationsRequest)(nil),  // 15: gocart.inventory.v1.ReleaseExpiredReservationsRequest
-	(*ReleaseExpiredReservationsResponse)(nil), // 16: gocart.inventory.v1.ReleaseExpiredReservationsResponse
-	(*UpdateStockRequest)(nil),                 // 17: gocart.inventory.v1.UpdateStockRequest
-	(*UpdateStockResponse)(nil),                // 18: gocart.inventory.v1.UpdateStockResponse
-	(*CommitStockRequest)(nil),                 // 19: gocart.inventory.v1.CommitStockRequest
-	(*CommitStockResponse)(nil),                // 20: gocart.inventory.v1.CommitStockResponse
-	(*Warehouse)(nil),                          // 21: gocart.inventory.v1.Warehouse
-	(*CreateWarehouseRequest)(nil),             // 22: gocart.inventory.v1.CreateWarehouseRequest
-	(*UpdateWarehouseRequest)(nil),             // 23: gocart.inventory.v1.UpdateWarehouseRequest
-	(*DeleteWarehouseRequest)(nil),             // 24: gocart.inventory.v1.DeleteWarehouseRequest
-	(*DeleteWarehouseResponse)(nil),            // 25: gocart.inventory.v1.DeleteWarehouseResponse
-	(*GetWarehouseRequest)(nil),                // 26: gocart.inventory.v1.GetWarehouseRequest
-	(*ListWarehousesRequest)(nil),              // 27: gocart.inventory.v1.ListWarehousesRequest
-	(*ListWarehousesResponse)(nil),             // 28: gocart.inventory.v1.ListWarehousesResponse
-	(*WarehouseResponse)(nil),                  // 29: gocart.inventory.v1.WarehouseResponse
+	(*BatchStockQueryItem)(nil),                // 10: gocart.inventory.v1.BatchStockQueryItem
+	(*GetBatchStockRequest)(nil),               // 11: gocart.inventory.v1.GetBatchStockRequest
+	(*GetBatchStockResponse)(nil),              // 12: gocart.inventory.v1.GetBatchStockResponse
+	(*ReservationItem)(nil),                    // 13: gocart.inventory.v1.ReservationItem
+	(*ReserveStockRequest)(nil),                // 14: gocart.inventory.v1.ReserveStockRequest
+	(*ReserveStockResponse)(nil),               // 15: gocart.inventory.v1.ReserveStockResponse
+	(*ReleaseStockRequest)(nil),                // 16: gocart.inventory.v1.ReleaseStockRequest
+	(*ReleaseStockResponse)(nil),               // 17: gocart.inventory.v1.ReleaseStockResponse
+	(*ReleaseExpiredReservationsRequest)(nil),  // 18: gocart.inventory.v1.ReleaseExpiredReservationsRequest
+	(*ReleaseExpiredReservationsResponse)(nil), // 19: gocart.inventory.v1.ReleaseExpiredReservationsResponse
+	(*UpdateStockRequest)(nil),                 // 20: gocart.inventory.v1.UpdateStockRequest
+	(*UpdateStockResponse)(nil),                // 21: gocart.inventory.v1.UpdateStockResponse
+	(*CommitStockRequest)(nil),                 // 22: gocart.inventory.v1.CommitStockRequest
+	(*CommitStockResponse)(nil),                // 23: gocart.inventory.v1.CommitStockResponse
+	(*Warehouse)(nil),                          // 24: gocart.inventory.v1.Warehouse
+	(*CreateWarehouseRequest)(nil),             // 25: gocart.inventory.v1.CreateWarehouseRequest
+	(*UpdateWarehouseRequest)(nil),             // 26: gocart.inventory.v1.UpdateWarehouseRequest
+	(*DeleteWarehouseRequest)(nil),             // 27: gocart.inventory.v1.DeleteWarehouseRequest
+	(*DeleteWarehouseResponse)(nil),            // 28: gocart.inventory.v1.DeleteWarehouseResponse
+	(*GetWarehouseRequest)(nil),                // 29: gocart.inventory.v1.GetWarehouseRequest
+	(*ListWarehousesRequest)(nil),              // 30: gocart.inventory.v1.ListWarehousesRequest
+	(*ListWarehousesResponse)(nil),             // 31: gocart.inventory.v1.ListWarehousesResponse
+	(*WarehouseResponse)(nil),                  // 32: gocart.inventory.v1.WarehouseResponse
 }
 var file_contracts_protobuf_inventory_inventory_proto_depIdxs = []int32{
 	0,  // 0: gocart.inventory.v1.GetInventoryResponse.inventory:type_name -> gocart.inventory.v1.InventoryItem
 	0,  // 1: gocart.inventory.v1.CreateInventoryResponse.inventory:type_name -> gocart.inventory.v1.InventoryItem
 	0,  // 2: gocart.inventory.v1.RestockInventoryResponse.inventory:type_name -> gocart.inventory.v1.InventoryItem
 	7,  // 3: gocart.inventory.v1.GetStockResponse.stock:type_name -> gocart.inventory.v1.StockItem
-	10, // 4: gocart.inventory.v1.ReserveStockRequest.items:type_name -> gocart.inventory.v1.ReservationItem
-	7,  // 5: gocart.inventory.v1.UpdateStockResponse.stock:type_name -> gocart.inventory.v1.StockItem
-	21, // 6: gocart.inventory.v1.ListWarehousesResponse.warehouses:type_name -> gocart.inventory.v1.Warehouse
-	21, // 7: gocart.inventory.v1.WarehouseResponse.warehouse:type_name -> gocart.inventory.v1.Warehouse
-	1,  // 8: gocart.inventory.v1.InventoryService.GetInventory:input_type -> gocart.inventory.v1.GetInventoryRequest
-	3,  // 9: gocart.inventory.v1.InventoryService.CreateInventory:input_type -> gocart.inventory.v1.CreateInventoryRequest
-	5,  // 10: gocart.inventory.v1.InventoryService.RestockInventory:input_type -> gocart.inventory.v1.RestockInventoryRequest
-	8,  // 11: gocart.inventory.v1.InventoryService.GetStock:input_type -> gocart.inventory.v1.GetStockRequest
-	11, // 12: gocart.inventory.v1.InventoryService.ReserveStock:input_type -> gocart.inventory.v1.ReserveStockRequest
-	13, // 13: gocart.inventory.v1.InventoryService.ReleaseStock:input_type -> gocart.inventory.v1.ReleaseStockRequest
-	15, // 14: gocart.inventory.v1.InventoryService.ReleaseExpiredReservations:input_type -> gocart.inventory.v1.ReleaseExpiredReservationsRequest
-	17, // 15: gocart.inventory.v1.InventoryService.UpdateStock:input_type -> gocart.inventory.v1.UpdateStockRequest
-	19, // 16: gocart.inventory.v1.InventoryService.CommitStock:input_type -> gocart.inventory.v1.CommitStockRequest
-	22, // 17: gocart.inventory.v1.InventoryService.CreateWarehouse:input_type -> gocart.inventory.v1.CreateWarehouseRequest
-	23, // 18: gocart.inventory.v1.InventoryService.UpdateWarehouse:input_type -> gocart.inventory.v1.UpdateWarehouseRequest
-	24, // 19: gocart.inventory.v1.InventoryService.DeleteWarehouse:input_type -> gocart.inventory.v1.DeleteWarehouseRequest
-	26, // 20: gocart.inventory.v1.InventoryService.GetWarehouse:input_type -> gocart.inventory.v1.GetWarehouseRequest
-	27, // 21: gocart.inventory.v1.InventoryService.ListWarehouses:input_type -> gocart.inventory.v1.ListWarehousesRequest
-	2,  // 22: gocart.inventory.v1.InventoryService.GetInventory:output_type -> gocart.inventory.v1.GetInventoryResponse
-	4,  // 23: gocart.inventory.v1.InventoryService.CreateInventory:output_type -> gocart.inventory.v1.CreateInventoryResponse
-	6,  // 24: gocart.inventory.v1.InventoryService.RestockInventory:output_type -> gocart.inventory.v1.RestockInventoryResponse
-	9,  // 25: gocart.inventory.v1.InventoryService.GetStock:output_type -> gocart.inventory.v1.GetStockResponse
-	12, // 26: gocart.inventory.v1.InventoryService.ReserveStock:output_type -> gocart.inventory.v1.ReserveStockResponse
-	14, // 27: gocart.inventory.v1.InventoryService.ReleaseStock:output_type -> gocart.inventory.v1.ReleaseStockResponse
-	16, // 28: gocart.inventory.v1.InventoryService.ReleaseExpiredReservations:output_type -> gocart.inventory.v1.ReleaseExpiredReservationsResponse
-	18, // 29: gocart.inventory.v1.InventoryService.UpdateStock:output_type -> gocart.inventory.v1.UpdateStockResponse
-	20, // 30: gocart.inventory.v1.InventoryService.CommitStock:output_type -> gocart.inventory.v1.CommitStockResponse
-	29, // 31: gocart.inventory.v1.InventoryService.CreateWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
-	29, // 32: gocart.inventory.v1.InventoryService.UpdateWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
-	25, // 33: gocart.inventory.v1.InventoryService.DeleteWarehouse:output_type -> gocart.inventory.v1.DeleteWarehouseResponse
-	29, // 34: gocart.inventory.v1.InventoryService.GetWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
-	28, // 35: gocart.inventory.v1.InventoryService.ListWarehouses:output_type -> gocart.inventory.v1.ListWarehousesResponse
-	22, // [22:36] is the sub-list for method output_type
-	8,  // [8:22] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 4: gocart.inventory.v1.GetBatchStockRequest.items:type_name -> gocart.inventory.v1.BatchStockQueryItem
+	7,  // 5: gocart.inventory.v1.GetBatchStockResponse.stocks:type_name -> gocart.inventory.v1.StockItem
+	13, // 6: gocart.inventory.v1.ReserveStockRequest.items:type_name -> gocart.inventory.v1.ReservationItem
+	7,  // 7: gocart.inventory.v1.UpdateStockResponse.stock:type_name -> gocart.inventory.v1.StockItem
+	24, // 8: gocart.inventory.v1.ListWarehousesResponse.warehouses:type_name -> gocart.inventory.v1.Warehouse
+	24, // 9: gocart.inventory.v1.WarehouseResponse.warehouse:type_name -> gocart.inventory.v1.Warehouse
+	1,  // 10: gocart.inventory.v1.InventoryService.GetInventory:input_type -> gocart.inventory.v1.GetInventoryRequest
+	3,  // 11: gocart.inventory.v1.InventoryService.CreateInventory:input_type -> gocart.inventory.v1.CreateInventoryRequest
+	5,  // 12: gocart.inventory.v1.InventoryService.RestockInventory:input_type -> gocart.inventory.v1.RestockInventoryRequest
+	8,  // 13: gocart.inventory.v1.InventoryService.GetStock:input_type -> gocart.inventory.v1.GetStockRequest
+	11, // 14: gocart.inventory.v1.InventoryService.GetBatchStock:input_type -> gocart.inventory.v1.GetBatchStockRequest
+	14, // 15: gocart.inventory.v1.InventoryService.ReserveStock:input_type -> gocart.inventory.v1.ReserveStockRequest
+	16, // 16: gocart.inventory.v1.InventoryService.ReleaseStock:input_type -> gocart.inventory.v1.ReleaseStockRequest
+	18, // 17: gocart.inventory.v1.InventoryService.ReleaseExpiredReservations:input_type -> gocart.inventory.v1.ReleaseExpiredReservationsRequest
+	20, // 18: gocart.inventory.v1.InventoryService.UpdateStock:input_type -> gocart.inventory.v1.UpdateStockRequest
+	22, // 19: gocart.inventory.v1.InventoryService.CommitStock:input_type -> gocart.inventory.v1.CommitStockRequest
+	25, // 20: gocart.inventory.v1.InventoryService.CreateWarehouse:input_type -> gocart.inventory.v1.CreateWarehouseRequest
+	26, // 21: gocart.inventory.v1.InventoryService.UpdateWarehouse:input_type -> gocart.inventory.v1.UpdateWarehouseRequest
+	27, // 22: gocart.inventory.v1.InventoryService.DeleteWarehouse:input_type -> gocart.inventory.v1.DeleteWarehouseRequest
+	29, // 23: gocart.inventory.v1.InventoryService.GetWarehouse:input_type -> gocart.inventory.v1.GetWarehouseRequest
+	30, // 24: gocart.inventory.v1.InventoryService.ListWarehouses:input_type -> gocart.inventory.v1.ListWarehousesRequest
+	2,  // 25: gocart.inventory.v1.InventoryService.GetInventory:output_type -> gocart.inventory.v1.GetInventoryResponse
+	4,  // 26: gocart.inventory.v1.InventoryService.CreateInventory:output_type -> gocart.inventory.v1.CreateInventoryResponse
+	6,  // 27: gocart.inventory.v1.InventoryService.RestockInventory:output_type -> gocart.inventory.v1.RestockInventoryResponse
+	9,  // 28: gocart.inventory.v1.InventoryService.GetStock:output_type -> gocart.inventory.v1.GetStockResponse
+	12, // 29: gocart.inventory.v1.InventoryService.GetBatchStock:output_type -> gocart.inventory.v1.GetBatchStockResponse
+	15, // 30: gocart.inventory.v1.InventoryService.ReserveStock:output_type -> gocart.inventory.v1.ReserveStockResponse
+	17, // 31: gocart.inventory.v1.InventoryService.ReleaseStock:output_type -> gocart.inventory.v1.ReleaseStockResponse
+	19, // 32: gocart.inventory.v1.InventoryService.ReleaseExpiredReservations:output_type -> gocart.inventory.v1.ReleaseExpiredReservationsResponse
+	21, // 33: gocart.inventory.v1.InventoryService.UpdateStock:output_type -> gocart.inventory.v1.UpdateStockResponse
+	23, // 34: gocart.inventory.v1.InventoryService.CommitStock:output_type -> gocart.inventory.v1.CommitStockResponse
+	32, // 35: gocart.inventory.v1.InventoryService.CreateWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
+	32, // 36: gocart.inventory.v1.InventoryService.UpdateWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
+	28, // 37: gocart.inventory.v1.InventoryService.DeleteWarehouse:output_type -> gocart.inventory.v1.DeleteWarehouseResponse
+	32, // 38: gocart.inventory.v1.InventoryService.GetWarehouse:output_type -> gocart.inventory.v1.WarehouseResponse
+	31, // 39: gocart.inventory.v1.InventoryService.ListWarehouses:output_type -> gocart.inventory.v1.ListWarehousesResponse
+	25, // [25:40] is the sub-list for method output_type
+	10, // [10:25] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_inventory_inventory_proto_init() }
@@ -2231,14 +2397,14 @@ func file_contracts_protobuf_inventory_inventory_proto_init() {
 	if File_contracts_protobuf_inventory_inventory_proto != nil {
 		return
 	}
-	file_contracts_protobuf_inventory_inventory_proto_msgTypes[23].OneofWrappers = []any{}
+	file_contracts_protobuf_inventory_inventory_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_inventory_inventory_proto_rawDesc), len(file_contracts_protobuf_inventory_inventory_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

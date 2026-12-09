@@ -111,6 +111,17 @@ func (r *memoryInventoryRepo) GetStock(ctx context.Context, productID string, va
 	}, nil
 }
 
+func (r *memoryInventoryRepo) GetBatchStock(ctx context.Context, items []dto.BatchStockQueryItem) ([]*model.Inventory, error) {
+	var out []*model.Inventory
+	for _, it := range items {
+		inv, err := r.GetStock(ctx, it.ProductID, it.VariantID)
+		if err == nil && inv != nil {
+			out = append(out, inv)
+		}
+	}
+	return out, nil
+}
+
 func (r *memoryInventoryRepo) Restock(ctx context.Context, id string, quantity int, refID, notes *string) (*model.Inventory, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

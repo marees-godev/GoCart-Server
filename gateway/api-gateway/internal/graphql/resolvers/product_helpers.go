@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"strings"
-	"sync"
 
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
@@ -142,38 +141,120 @@ func (r *Resolver) getProductClient() (productpb.ProductServiceClient, error) {
 	return nil, appErrors.Internal(nil, "product service client unavailable")
 }
 
+func resolveVariantStockStatus(current model.ProductStatus, stock int, lowStockThreshold int) model.ProductStatus {
+	switch current {
+	case model.ProductStatusPublished, model.ProductStatusInStock, model.ProductStatusLowStock, model.ProductStatusOutOfStock:
+	default:
+		return current
+	}
+	if lowStockThreshold <= 0 {
+		lowStockThreshold = 5
+	}
+	if stock <= 0 {
+		return model.ProductStatusOutOfStock
+	}
+	if stock <= lowStockThreshold {
+		return model.ProductStatusLowStock
+	}
+	return model.ProductStatusInStock
+}
+
 func (r *Resolver) syncProductStockWithInventory(ctx context.Context, p *model.Product) {
+	if p == nil {
+		return
+	}
+	r.syncProductsStockWithInventory(ctx, []*model.Product{p})
+}
+
+func (r *Resolver) syncProductsStockWithInventory(ctx context.Context, products []*model.Product) {
 	invClient := r.getInventoryClient()
-	if invClient == nil || p == nil || strings.TrimSpace(p.ID) == "" {
+	if invClient == nil || len(products) == 0 {
 		return
 	}
 
-	if len(p.Variants) > 0 {
-		syncedAny := false
-		totalStock := 0
-		for _, v := range p.Variants {
-			if v == nil || strings.TrimSpace(v.ID) == "" {
-				continue
-			}
-			res, err := invClient.GetStock(ctx, &inventorypb.GetStockRequest{
-				ProductId: p.ID,
-				VariantId: v.ID,
-			})
-			if err == nil && res != nil && res.Stock != nil {
-				syncedAny = true
-				v.Stock = int(res.Stock.AvailableQuantity)
-				if v.Stock <= 0 {
-					if v.Status == model.ProductStatusPublished || v.Status == model.ProductStatusInStock || v.Status == model.ProductStatusLowStock {
-						v.Status = model.ProductStatusOutOfStock
-					}
-				} else if v.Status == model.ProductStatusOutOfStock {
-					v.Status = model.ProductStatusInStock
+	var items []*inventorypb.BatchStockQueryItem
+	seen := make(map[string]struct{})
+	addItem := func(productID, variantID string) {
+		key := productID + ":" + variantID
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		items = append(items, &inventorypb.BatchStockQueryItem{
+			ProductId: productID,
+			VariantId: variantID,
+		})
+	}
+
+	for _, p := range products {
+		if p == nil || strings.TrimSpace(p.ID) == "" {
+			continue
+		}
+		if len(p.Variants) > 0 {
+			for _, v := range p.Variants {
+				if v != nil && strings.TrimSpace(v.ID) != "" {
+					addItem(p.ID, v.ID)
 				}
 			}
-			totalStock += v.Stock
+		} else {
+			addItem(p.ID, "")
 		}
-		if syncedAny {
-			if totalStock <= 0 {
+	}
+
+	if len(items) == 0 {
+		return
+	}
+
+	res, err := invClient.GetBatchStock(ctx, &inventorypb.GetBatchStockRequest{Items: items})
+	if err != nil || res == nil || len(res.Stocks) == 0 {
+		return
+	}
+
+	byVariant := make(map[string]*inventorypb.StockItem, len(res.Stocks))
+	byProduct := make(map[string]*inventorypb.StockItem, len(res.Stocks))
+	for _, st := range res.Stocks {
+		if st == nil || st.ProductId == "" {
+			continue
+		}
+		if st.VariantId != "" {
+			byVariant[st.ProductId+":"+st.VariantId] = st
+		} else {
+			byProduct[st.ProductId] = st
+		}
+	}
+
+	for _, p := range products {
+		if p == nil || strings.TrimSpace(p.ID) == "" {
+			continue
+		}
+		if len(p.Variants) > 0 {
+			syncedAny := false
+			totalStock := 0
+			for _, v := range p.Variants {
+				if v == nil || strings.TrimSpace(v.ID) == "" {
+					continue
+				}
+				if st, ok := byVariant[p.ID+":"+v.ID]; ok {
+					syncedAny = true
+					v.Stock = int(st.AvailableQuantity)
+					v.Status = resolveVariantStockStatus(v.Status, v.Stock, int(st.LowStockThreshold))
+				}
+				totalStock += v.Stock
+			}
+			if syncedAny {
+				if totalStock <= 0 {
+					if p.Status == model.ProductStatusPublished || p.Status == model.ProductStatusInStock || p.Status == model.ProductStatusLowStock {
+						p.Status = model.ProductStatusOutOfStock
+					}
+				} else if p.Status == model.ProductStatusOutOfStock {
+					p.Status = model.ProductStatusPublished
+				}
+			}
+			continue
+		}
+
+		if st, ok := byProduct[p.ID]; ok {
+			if st.AvailableQuantity <= 0 {
 				if p.Status == model.ProductStatusPublished || p.Status == model.ProductStatusInStock || p.Status == model.ProductStatusLowStock {
 					p.Status = model.ProductStatusOutOfStock
 				}
@@ -181,46 +262,5 @@ func (r *Resolver) syncProductStockWithInventory(ctx context.Context, p *model.P
 				p.Status = model.ProductStatusPublished
 			}
 		}
-		return
 	}
-
-	res, err := invClient.GetStock(ctx, &inventorypb.GetStockRequest{
-		ProductId: p.ID,
-	})
-	if err == nil && res != nil && res.Stock != nil {
-		if res.Stock.AvailableQuantity <= 0 {
-			if p.Status == model.ProductStatusPublished || p.Status == model.ProductStatusInStock || p.Status == model.ProductStatusLowStock {
-				p.Status = model.ProductStatusOutOfStock
-			}
-		} else if p.Status == model.ProductStatusOutOfStock {
-			p.Status = model.ProductStatusPublished
-		}
-	}
-}
-
-func (r *Resolver) syncProductsStockWithInventory(ctx context.Context, products []*model.Product) {
-	if r.getInventoryClient() == nil || len(products) == 0 {
-		return
-	}
-	if len(products) == 1 {
-		r.syncProductStockWithInventory(ctx, products[0])
-		return
-	}
-
-	const maxWorkers = 10
-	sem := make(chan struct{}, maxWorkers)
-	var wg sync.WaitGroup
-	for _, p := range products {
-		if p == nil {
-			continue
-		}
-		wg.Add(1)
-		go func(prod *model.Product) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			r.syncProductStockWithInventory(ctx, prod)
-		}(p)
-	}
-	wg.Wait()
 }

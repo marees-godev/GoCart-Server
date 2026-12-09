@@ -9,6 +9,7 @@ service InventoryService {
   rpc CreateInventory (CreateInventoryRequest) returns (CreateInventoryResponse);
   rpc RestockInventory (RestockInventoryRequest) returns (RestockInventoryResponse);
   rpc GetStock (GetStockRequest) returns (GetStockResponse);
+  rpc GetBatchStock (GetBatchStockRequest) returns (GetBatchStockResponse);
   rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
   rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
   rpc ReleaseExpiredReservations (ReleaseExpiredReservationsRequest) returns (ReleaseExpiredReservationsResponse);
@@ -81,6 +82,7 @@ message StockItem {
   int32 available_quantity = 2;
   int32 reserved_quantity = 3;
   string variant_id = 4;
+  int32 low_stock_threshold = 5;
 }
 
 message GetStockRequest {
@@ -90,6 +92,19 @@ message GetStockRequest {
 
 message GetStockResponse {
   StockItem stock = 1;
+}
+
+message BatchStockQueryItem {
+  string product_id = 1;
+  string variant_id = 2;
+}
+
+message GetBatchStockRequest {
+  repeated BatchStockQueryItem items = 1;
+}
+
+message GetBatchStockResponse {
+  repeated StockItem stocks = 1;
 }
 
 message ReservationItem {

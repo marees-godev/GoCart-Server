@@ -12,10 +12,11 @@ import (
 )
 
 type inventoryStockPayload struct {
-	ProductID         string  `json:"product_id"`
-	VariantID         *string `json:"variant_id,omitempty"`
-	AvailableQuantity int     `json:"available_quantity"`
-	LowStockThreshold int     `json:"low_stock_threshold"`
+	ProductID              string  `json:"product_id"`
+	VariantID              *string `json:"variant_id,omitempty"`
+	AvailableQuantity      int     `json:"available_quantity"`
+	TotalAvailableQuantity *int    `json:"total_available_quantity,omitempty"`
+	LowStockThreshold      int     `json:"low_stock_threshold"`
 }
 
 // InventoryEventConsumer syncs product and variant stock/status from inventory domain events.
@@ -48,11 +49,15 @@ func (c *InventoryEventConsumer) HandleEvent(ctx context.Context, envelope *even
 		if strings.TrimSpace(payload.ProductID) == "" {
 			return nil
 		}
+		qty := payload.AvailableQuantity
+		if payload.TotalAvailableQuantity != nil {
+			qty = *payload.TotalAvailableQuantity
+		}
 		return c.productService.SyncInventoryStock(
 			ctx,
 			strings.TrimSpace(payload.ProductID),
 			payload.VariantID,
-			payload.AvailableQuantity,
+			qty,
 			payload.LowStockThreshold,
 		)
 	default:
