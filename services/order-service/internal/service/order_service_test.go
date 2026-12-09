@@ -2336,14 +2336,19 @@ func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing
 		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
 
 		const workers = 5
-		var wg sync.WaitGroup
-		results := make(chan error, workers)
+		uids := make([]string, workers)
 		for i := 0; i < workers; i++ {
 			uid := uuid.New().String()
+			uids[i] = uid
 			cartClient.carts[uid] = &cartpb.Cart{
 				Id: "cart-" + uid, UserId: uid,
 				Items: []*cartpb.CartItem{{ProductId: prod1, StoreId: storeA, Quantity: 1, UnitPrice: 100}},
 			}
+		}
+
+		var wg sync.WaitGroup
+		results := make(chan error, workers)
+		for _, u := range uids {
 			wg.Add(1)
 			go func(u string) {
 				defer wg.Done()
@@ -2351,7 +2356,7 @@ func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing
 					UserID: u, ShippingAddress: "123 St", OrderType: "ONLINE", IdempotencyKey: "k-" + u,
 				})
 				results <- err
-			}(uid)
+			}(u)
 		}
 		wg.Wait()
 		close(results)
