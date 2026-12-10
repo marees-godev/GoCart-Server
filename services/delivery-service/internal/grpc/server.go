@@ -586,7 +586,8 @@ func toProtoDelivery(d *model.Delivery) *deliverypb.Delivery {
 		return nil
 	}
 	shippingAddr := d.ShippingAddress.Street
-	if shippingAddr == "" || d.ShippingAddress.City != "" || d.ShippingAddress.State != "" {
+	if shippingAddr == "" || d.ShippingAddress.City != "" || d.ShippingAddress.State != "" ||
+		d.ShippingAddress.FullName != "" || d.ShippingAddress.Label != "" || d.ShippingAddress.EmailAddress != "" {
 		addrBytes, err := json.Marshal(d.ShippingAddress)
 		if err == nil {
 			shippingAddr = string(addrBytes)

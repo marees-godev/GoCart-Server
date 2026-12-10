@@ -527,8 +527,14 @@ func (r *queryResolver) UserAddresses(ctx context.Context, userID string) ([]*mo
 	}
 
 	userCtx, _ := auth.UserFromContext(ctx)
-	isAdmin := userCtx != nil && (userCtx.Role == "ADMIN" || userCtx.Role == auth.RoleAdmin)
-	if !isAdmin && authID != userID {
+	canViewAnyUser := false
+	if userCtx != nil {
+		switch strings.ToUpper(strings.TrimSpace(userCtx.Role)) {
+		case auth.RoleAdmin, auth.RoleMerchant, auth.RoleDeliveryPartner:
+			canViewAnyUser = true
+		}
+	}
+	if !canViewAnyUser && authID != userID {
 		return nil, appErrors.Forbidden("cannot access addresses of another user")
 	}
 

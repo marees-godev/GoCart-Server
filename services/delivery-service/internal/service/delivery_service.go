@@ -148,6 +148,15 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 			if strings.TrimSpace(addr.UserID) == "" && strings.TrimSpace(ord.UserID) != "" {
 				addr.UserID = strings.TrimSpace(ord.UserID)
 			}
+			if strings.TrimSpace(addr.Label) == "" && strings.TrimSpace(ord.ShippingAddress.Label) != "" {
+				addr.Label = strings.TrimSpace(ord.ShippingAddress.Label)
+			}
+			if strings.TrimSpace(addr.FullName) == "" && strings.TrimSpace(ord.ShippingAddress.FullName) != "" {
+				addr.FullName = strings.TrimSpace(ord.ShippingAddress.FullName)
+			}
+			if strings.TrimSpace(addr.EmailAddress) == "" && strings.TrimSpace(ord.ShippingAddress.EmailAddress) != "" {
+				addr.EmailAddress = strings.TrimSpace(ord.ShippingAddress.EmailAddress)
+			}
 		}
 	}
 

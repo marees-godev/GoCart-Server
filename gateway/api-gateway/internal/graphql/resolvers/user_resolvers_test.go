@@ -29,6 +29,26 @@ type mockUserClientForUserResolvers struct {
 	updateErr         error
 	getUserErr        error
 	getLocationFunc   func(ctx context.Context, in *userpb.GetLocationByPincodeRequest, opts ...grpcPkg.CallOption) (*userpb.GetLocationByPincodeResponse, error)
+	lastGetAddrReq    *userpb.GetUserAddressRequest
+	getAddressFunc    func(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error)
+	lastListAddrReq   *userpb.ListUserAddressesRequest
+	listAddressesFunc func(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error)
+}
+
+func (m *mockUserClientForUserResolvers) ListUserAddresses(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error) {
+	m.lastListAddrReq = in
+	if m.listAddressesFunc != nil {
+		return m.listAddressesFunc(ctx, in, opts...)
+	}
+	return nil, status.Error(codes.Unimplemented, "unimplemented")
+}
+
+func (m *mockUserClientForUserResolvers) GetUserAddress(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error) {
+	m.lastGetAddrReq = in
+	if m.getAddressFunc != nil {
+		return m.getAddressFunc(ctx, in, opts...)
+	}
+	return nil, status.Error(codes.Unimplemented, "unimplemented")
 }
 
 func (m *mockUserClientForUserResolvers) GetLocationByPincode(ctx context.Context, in *userpb.GetLocationByPincodeRequest, opts ...grpcPkg.CallOption) (*userpb.GetLocationByPincodeResponse, error) {
@@ -853,6 +873,95 @@ func TestLocationByPincode_ServiceUnavailable(t *testing.T) {
 	appErr := appErrors.AsAppError(err)
 	if appErr == nil || appErr.Code != appErrors.CodeServiceUnavailable {
 		t.Errorf("expected SERVICE_UNAVAILABLE code, got %v", err)
+	}
+}
+
+func TestUserAddress_Customer_OwnOnly(t *testing.T) {
+	userMock := &mockUserClientForUserResolvers{
+		getAddressFunc: func(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error) {
+			return &userpb.GetUserAddressResponse{
+				Address: &userpb.Address{
+					Id:          in.AddressId,
+					UserId:      in.UserId,
+					FullName:    "Alice",
+					AddressLine: "123 Main St",
+					City:        "Seattle",
+					State:       "WA",
+					PostalCode:  "98101",
+					Country:     "US",
+				},
+			}, nil
+		},
+	}
+	r := &queryResolver{
+		Resolver: &Resolver{
+			Clients: &grpc.Clients{UserClient: userMock},
+		},
+	}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "user-123",
+		Role:   "CUSTOMER",
+	})
+
+	addr, err := r.UserAddress(ctx, "addr-1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if userMock.lastGetAddrReq == nil || userMock.lastGetAddrReq.UserId != "user-123" {
+		t.Fatalf("expected UserId 'user-123', got %+v", userMock.lastGetAddrReq)
+	}
+	if addr.ID != "addr-1" || addr.UserID != "user-123" {
+		t.Errorf("unexpected address returned: %+v", addr)
+	}
+}
+
+func TestUserAddresses_RoleAccess(t *testing.T) {
+	userMock := &mockUserClientForUserResolvers{
+		listAddressesFunc: func(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error) {
+			return &userpb.ListUserAddressesResponse{
+				Addresses: []*userpb.Address{
+					{
+						Id:           "addr-1",
+						UserId:       in.UserId,
+						FullName:     "Target User",
+						EmailAddress: "target@example.com",
+						AddressLine:  "123 Main St",
+						City:         "Austin",
+						State:        "TX",
+						PostalCode:   "78701",
+						Country:      "US",
+					},
+				},
+			}, nil
+		},
+	}
+	r := &queryResolver{
+		Resolver: &Resolver{
+			Clients: &grpc.Clients{UserClient: userMock},
+		},
+	}
+
+	// Customer can view own addresses
+	custCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "cust-1", Role: "CUSTOMER"})
+	if _, err := r.UserAddresses(custCtx, "cust-1"); err != nil {
+		t.Fatalf("expected customer to view own addresses, got %v", err)
+	}
+
+	// Customer cannot view another user's addresses
+	if _, err := r.UserAddresses(custCtx, "cust-2"); err == nil {
+		t.Fatal("expected Forbidden when customer queries another user's addresses")
+	}
+
+	// ADMIN, MERCHANT, DELIVERY_PARTNER can view another user's addresses
+	for _, role := range []string{"ADMIN", "MERCHANT", "DELIVERY_PARTNER"} {
+		ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "elevated-1", Role: role})
+		addrs, err := r.UserAddresses(ctx, "cust-2")
+		if err != nil {
+			t.Fatalf("expected %s to view customer addresses, got %v", role, err)
+		}
+		if len(addrs) != 1 || addrs[0].UserID != "cust-2" {
+			t.Errorf("unexpected addresses for %s: %+v", role, addrs)
+		}
 	}
 }
 

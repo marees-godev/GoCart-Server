@@ -51,6 +51,14 @@ func TestParseShippingAddress(t *testing.T) {
 			t.Errorf("unexpected parsed address: %+v", addr)
 		}
 	})
+
+	t.Run("parses full_name, label, and email_address", func(t *testing.T) {
+		raw := `{"full_name": "Rahul Sharma", "label": "Home", "email_address": "rahul@example.com", "street": "42 MG Road", "city": "Bengaluru", "state": "Karnataka", "postal_code": "560001", "country": "IN"}`
+		addr := ParseShippingAddress(raw)
+		if addr.FullName != "Rahul Sharma" || addr.Label != "Home" || addr.EmailAddress != "rahul@example.com" {
+			t.Errorf("expected full_name, label, email_address to be parsed, got %+v", addr)
+		}
+	})
 }
 
 func TestInferCityStateFromWarehouses(t *testing.T) {
