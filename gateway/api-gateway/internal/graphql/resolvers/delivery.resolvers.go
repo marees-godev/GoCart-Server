@@ -109,7 +109,10 @@ func (r *mutationResolver) CreateDelivery(ctx context.Context, input model.Creat
 		})
 		if addrErr == nil && addrResp != nil && addrResp.Address != nil {
 			ua := addrResp.Address
-			if ua.City != "" || ua.State != "" {
+			if contactNum == "" && strings.TrimSpace(ua.PhoneNumber) != "" {
+				contactNum = strings.TrimSpace(ua.PhoneNumber)
+			}
+			if ua.City != "" || ua.State != "" || strings.TrimSpace(ua.FullName) != "" || strings.TrimSpace(ua.Label) != "" || strings.TrimSpace(ua.EmailAddress) != "" {
 				addrMap := map[string]string{
 					"user_id":     customerID,
 					"street":      ua.AddressLine,
@@ -118,14 +121,23 @@ func (r *mutationResolver) CreateDelivery(ctx context.Context, input model.Creat
 					"postal_code": ua.PostalCode,
 					"country":     ua.Country,
 				}
+				if v := strings.TrimSpace(ua.FullName); v != "" {
+					addrMap["full_name"] = v
+				}
+				if v := strings.TrimSpace(ua.Label); v != "" {
+					addrMap["label"] = v
+				}
+				if v := strings.TrimSpace(ua.EmailAddress); v != "" {
+					addrMap["email_address"] = v
+				}
+				if contactNum != "" {
+					addrMap["contact_number"] = contactNum
+				}
 				if bytes, mErr := json.Marshal(addrMap); mErr == nil {
 					shippingAddr = string(bytes)
 				}
 			} else {
 				shippingAddr = strings.TrimSpace(ua.AddressLine)
-			}
-			if contactNum == "" && strings.TrimSpace(ua.PhoneNumber) != "" {
-				contactNum = strings.TrimSpace(ua.PhoneNumber)
 			}
 		}
 	}

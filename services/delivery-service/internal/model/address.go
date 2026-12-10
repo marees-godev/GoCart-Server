@@ -126,6 +126,27 @@ func ParseShippingAddress(raw string) ShippingAddress {
 				}
 			}
 		}
+		if addr.Label == "" {
+			if v, ok := rawMap["label"].(string); ok && strings.TrimSpace(v) != "" {
+				addr.Label = strings.TrimSpace(v)
+			}
+		}
+		if addr.FullName == "" {
+			for _, k := range []string{"full_name", "fullName", "name"} {
+				if v, ok := rawMap[k].(string); ok && strings.TrimSpace(v) != "" {
+					addr.FullName = strings.TrimSpace(v)
+					break
+				}
+			}
+		}
+		if addr.EmailAddress == "" {
+			for _, k := range []string{"email_address", "emailAddress", "email"} {
+				if v, ok := rawMap[k].(string); ok && strings.TrimSpace(v) != "" {
+					addr.EmailAddress = strings.TrimSpace(v)
+					break
+				}
+			}
+		}
 	} else if addr.Street == "" {
 		addr.Street = trimmed
 	}

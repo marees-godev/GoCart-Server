@@ -104,6 +104,9 @@ func TransitionStatus(currentStatus, targetStatus DeliveryStatus) error {
 
 type ShippingAddress struct {
 	UserID        string `json:"user_id,omitempty"`
+	Label         string `json:"label,omitempty"`
+	FullName      string `json:"full_name,omitempty"`
+	EmailAddress  string `json:"email_address,omitempty"`
 	Street        string `json:"street"`
 	City          string `json:"city"`
 	State         string `json:"state"`

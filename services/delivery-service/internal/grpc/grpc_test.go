@@ -2,6 +2,7 @@ package grpc_test
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"strings"
 	"testing"
@@ -805,5 +806,34 @@ func TestGRPC_CalculateShippingFee(t *testing.T) {
 	}
 	if resp2.ShippingFee != 280.0 {
 		t.Fatalf("expected fee 280.0, got %f", resp2.ShippingFee)
+	}
+}
+
+func TestGRPC_CreateDelivery_PreservesFullAddressDetails(t *testing.T) {
+	svc := newMockDeliveryService()
+	client, cleanup := setupTestGRPCServer(t, svc)
+	defer cleanup()
+
+	rawAddr := `{"user_id":"cust-1","label":"Office","full_name":"Rahul Sharma","email_address":"rahul@example.com","street":"42 MG Road","city":"Bengaluru","state":"Karnataka","postal_code":"560001","country":"IN","contact_number":"+91-9876543210"}`
+	resp, err := client.CreateDelivery(context.Background(), &deliverypb.CreateDeliveryRequest{
+		OrderId:           "ord-full-grpc-1",
+		DeliveryPartner:   "partner-1",
+		ShippingAddress:   rawAddr,
+		ContactNumber:     "+91-9876543210",
+		ShippingAddressId: "addr-1",
+	})
+	if err != nil {
+		t.Fatalf("CreateDelivery failed: %v", err)
+	}
+	if resp.GetDelivery() == nil {
+		t.Fatal("expected non-nil delivery")
+	}
+
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(resp.Delivery.ShippingAddress), &parsed); err != nil {
+		t.Fatalf("failed to unmarshal ShippingAddress: %v", err)
+	}
+	if parsed["full_name"] != "Rahul Sharma" || parsed["label"] != "Office" || parsed["email_address"] != "rahul@example.com" {
+		t.Errorf("expected full_name, label, email_address preserved, got %+v", parsed)
 	}
 }

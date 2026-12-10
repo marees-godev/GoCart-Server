@@ -2,6 +2,7 @@ package resolvers
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -1305,5 +1306,79 @@ func TestDeliveryByOrder_Success(t *testing.T) {
 	}
 	if res == nil || res.ID != "del-123" {
 		t.Errorf("expected del-123, got %v", res)
+	}
+}
+
+func TestCreateDelivery_IncludesFullAddressDetails(t *testing.T) {
+	deliveryMock := &mockDeliveryClient{}
+	userMock := &mockUserClientForDeliveryTest{
+		address: &userpb.Address{
+			Id:           "addr-full-1",
+			UserId:       "cust-42",
+			Label:        "Office",
+			FullName:     "Rahul Sharma",
+			PhoneNumber:  "+91-9876543210",
+			EmailAddress: "rahul@example.com",
+			AddressLine:  "42 MG Road",
+			City:         "Bengaluru",
+			State:        "Karnataka",
+			PostalCode:   "560001",
+			Country:      "IN",
+		},
+	}
+	orderMock := &mockOrderClientForDeliveryTest{
+		order: &orderpb.Order{
+			Id:                "ord-full-1",
+			UserId:            "cust-42",
+			PaymentStatus:     "PAID",
+			ShippingAddressId: "addr-full-1",
+		},
+	}
+	clients := &grpc.Clients{
+		DeliveryClient: deliveryMock,
+		UserClient:     userMock,
+		OrderClient:    orderMock,
+	}
+
+	r := &mutationResolver{
+		Resolver: &Resolver{Clients: clients},
+	}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "merchant-42",
+		Role:   "MERCHANT",
+	})
+
+	res, err := r.CreateDelivery(ctx, model.CreateDeliveryInput{
+		OrderID:           "ord-full-1",
+		DeliveryPartnerID: "partner-uuid-1",
+		ShippingAddressID: "addr-full-1",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res == nil || res.ShippingAddress == nil {
+		t.Fatal("expected non-nil ShippingAddress in delivery response")
+	}
+
+	var addrMap map[string]string
+	if err := json.Unmarshal([]byte(*res.ShippingAddress), &addrMap); err != nil {
+		t.Fatalf("failed to unmarshal ShippingAddress JSON: %v", err)
+	}
+	expected := map[string]string{
+		"user_id":        "cust-42",
+		"full_name":      "Rahul Sharma",
+		"label":          "Office",
+		"email_address":  "rahul@example.com",
+		"street":         "42 MG Road",
+		"city":           "Bengaluru",
+		"state":          "Karnataka",
+		"postal_code":    "560001",
+		"country":        "IN",
+		"contact_number": "+91-9876543210",
+	}
+	for k, want := range expected {
+		if got := addrMap[k]; got != want {
+			t.Errorf("expected shippingAddress[%q] = %q, got %q", k, want, got)
+		}
 	}
 }

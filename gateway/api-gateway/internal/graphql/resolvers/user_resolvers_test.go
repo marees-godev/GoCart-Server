@@ -9,6 +9,8 @@ import (
 	authpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/auth"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	merchantpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/merchant"
+	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
+	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	userpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/user"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/grpc"
@@ -29,6 +31,26 @@ type mockUserClientForUserResolvers struct {
 	updateErr         error
 	getUserErr        error
 	getLocationFunc   func(ctx context.Context, in *userpb.GetLocationByPincodeRequest, opts ...grpcPkg.CallOption) (*userpb.GetLocationByPincodeResponse, error)
+	lastGetAddrReq    *userpb.GetUserAddressRequest
+	getAddressFunc    func(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error)
+	lastListAddrReq   *userpb.ListUserAddressesRequest
+	listAddressesFunc func(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error)
+}
+
+func (m *mockUserClientForUserResolvers) ListUserAddresses(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error) {
+	m.lastListAddrReq = in
+	if m.listAddressesFunc != nil {
+		return m.listAddressesFunc(ctx, in, opts...)
+	}
+	return nil, status.Error(codes.Unimplemented, "unimplemented")
+}
+
+func (m *mockUserClientForUserResolvers) GetUserAddress(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error) {
+	m.lastGetAddrReq = in
+	if m.getAddressFunc != nil {
+		return m.getAddressFunc(ctx, in, opts...)
+	}
+	return nil, status.Error(codes.Unimplemented, "unimplemented")
 }
 
 func (m *mockUserClientForUserResolvers) GetLocationByPincode(ctx context.Context, in *userpb.GetLocationByPincodeRequest, opts ...grpcPkg.CallOption) (*userpb.GetLocationByPincodeResponse, error) {
@@ -854,5 +876,227 @@ func TestLocationByPincode_ServiceUnavailable(t *testing.T) {
 	if appErr == nil || appErr.Code != appErrors.CodeServiceUnavailable {
 		t.Errorf("expected SERVICE_UNAVAILABLE code, got %v", err)
 	}
+}
+
+func TestUserAddress_Customer_OwnOnly(t *testing.T) {
+	userMock := &mockUserClientForUserResolvers{
+		getAddressFunc: func(ctx context.Context, in *userpb.GetUserAddressRequest, opts ...grpcPkg.CallOption) (*userpb.GetUserAddressResponse, error) {
+			return &userpb.GetUserAddressResponse{
+				Address: &userpb.Address{
+					Id:          in.AddressId,
+					UserId:      in.UserId,
+					FullName:    "Alice",
+					AddressLine: "123 Main St",
+					City:        "Seattle",
+					State:       "WA",
+					PostalCode:  "98101",
+					Country:     "US",
+				},
+			}, nil
+		},
+	}
+	r := &queryResolver{
+		Resolver: &Resolver{
+			Clients: &grpc.Clients{UserClient: userMock},
+		},
+	}
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "user-123",
+		Role:   "CUSTOMER",
+	})
+
+	addr, err := r.UserAddress(ctx, "addr-1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if userMock.lastGetAddrReq == nil || userMock.lastGetAddrReq.UserId != "user-123" {
+		t.Fatalf("expected UserId 'user-123', got %+v", userMock.lastGetAddrReq)
+	}
+	if addr.ID != "addr-1" || addr.UserID != "user-123" {
+		t.Errorf("unexpected address returned: %+v", addr)
+	}
+}
+
+func TestUserAddresses_RoleAccess(t *testing.T) {
+	userMock := &mockUserClientForUserResolvers{
+		listAddressesFunc: func(ctx context.Context, in *userpb.ListUserAddressesRequest, opts ...grpcPkg.CallOption) (*userpb.ListUserAddressesResponse, error) {
+			return &userpb.ListUserAddressesResponse{
+				Addresses: []*userpb.Address{
+					{
+						Id:           "addr-assigned",
+						UserId:       in.UserId,
+						FullName:     "Target User",
+						EmailAddress: "target@example.com",
+						AddressLine:  "123 Main St",
+						City:         "Austin",
+						State:        "TX",
+						PostalCode:   "78701",
+						Country:      "US",
+					},
+					{
+						Id:          "addr-private-other",
+						UserId:      in.UserId,
+						FullName:    "Target User",
+						AddressLine: "999 Private Ln",
+						City:        "Austin",
+						State:       "TX",
+						PostalCode:  "78702",
+						Country:     "US",
+					},
+				},
+			}, nil
+		},
+	}
+
+	deliveryMock := &mockDeliveryClientForUserAddressesTest{
+		listResp: &deliverypb.ListDeliveriesResponse{
+			Deliveries: []*deliverypb.Delivery{
+				{
+					Id:                "del-1",
+					OrderId:           "ord-cust-2",
+					DeliveryPartner:   "dp-partner-1",
+					ShippingAddressId: "addr-assigned",
+				},
+				{
+					Id:                "del-2-missing-order",
+					OrderId:           "ord-not-in-order-svc",
+					DeliveryPartner:   "dp-partner-1",
+					ShippingAddress:   `{"user_id":"cust-3","street":"10 Elm St"}`,
+					ShippingAddressId: "addr-assigned",
+				},
+			},
+			Total: 1,
+		},
+	}
+	orderMock := &mockOrderClientForUserAddressesTest{
+		ordersByID: map[string]*orderpb.Order{
+			"ord-cust-2": {
+				Id:                "ord-cust-2",
+				UserId:            "cust-2",
+				StoreId:           "store-1",
+				ShippingAddressId: "addr-assigned",
+			},
+		},
+		storeOrders: map[string][]*orderpb.Order{
+			"store-1": {
+				{
+					Id:                "ord-cust-2",
+					UserId:            "cust-2",
+					StoreId:           "store-1",
+					ShippingAddressId: "addr-assigned",
+				},
+			},
+		},
+	}
+	storeMock := &mockStoreClientForUserAddressesTest{
+		stores: []*storepb.Store{
+			{Id: "store-1", MerchantId: "merchant-1"},
+		},
+	}
+
+	r := &queryResolver{
+		Resolver: &Resolver{
+			Clients: &grpc.Clients{
+				UserClient:     userMock,
+				DeliveryClient: deliveryMock,
+				OrderClient:    orderMock,
+				StoreClient:    storeMock,
+			},
+		},
+	}
+
+	// Customer can view own addresses
+	custCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "cust-1", Role: "CUSTOMER"})
+	if _, err := r.UserAddresses(custCtx, "cust-1"); err != nil {
+		t.Fatalf("expected customer to view own addresses, got %v", err)
+	}
+
+	// Customer cannot view another user's addresses
+	if _, err := r.UserAddresses(custCtx, "cust-2"); err == nil {
+		t.Fatal("expected Forbidden when customer queries another user's addresses")
+	}
+
+	// ADMIN can view all addresses for any user
+	adminCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "admin-1", Role: "ADMIN"})
+	adminAddrs, err := r.UserAddresses(adminCtx, "cust-2")
+	if err != nil {
+		t.Fatalf("expected ADMIN to view customer addresses, got %v", err)
+	}
+	if len(adminAddrs) != 2 {
+		t.Errorf("expected ADMIN to see all 2 addresses, got %d", len(adminAddrs))
+	}
+
+	// DELIVERY_PARTNER can view only assigned delivery's customer address, and is blocked for unrelated users
+	dpCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "dp-1", PartnerID: "dp-partner-1", Role: "DELIVERY_PARTNER"})
+	dpAddrs, err := r.UserAddresses(dpCtx, "cust-2")
+	if err != nil {
+		t.Fatalf("expected DELIVERY_PARTNER to view assigned customer address, got %v", err)
+	}
+	if len(dpAddrs) != 1 || dpAddrs[0].ID != "addr-assigned" {
+		t.Errorf("expected only 'addr-assigned' for DELIVERY_PARTNER, got %+v", dpAddrs)
+	}
+	// Fallback when order is not found in order-service but delivery shipping_address has user_id
+	dpAddrsFallback, err := r.UserAddresses(dpCtx, "cust-3")
+	if err != nil {
+		t.Fatalf("expected DELIVERY_PARTNER fallback to succeed when order not found, got %v", err)
+	}
+	if len(dpAddrsFallback) != 1 || dpAddrsFallback[0].ID != "addr-assigned" {
+		t.Errorf("expected only 'addr-assigned' for fallback, got %+v", dpAddrsFallback)
+	}
+	if _, err := r.UserAddresses(dpCtx, "cust-unrelated"); err == nil {
+		t.Fatal("expected Forbidden when DELIVERY_PARTNER queries unrelated customer")
+	}
+
+	// MERCHANT can view only their store order's customer address, and is blocked for unrelated users
+	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "merchant-1", Role: "MERCHANT"})
+	merchantAddrs, err := r.UserAddresses(merchantCtx, "cust-2")
+	if err != nil {
+		t.Fatalf("expected MERCHANT to view store order customer address, got %v", err)
+	}
+	if len(merchantAddrs) != 1 || merchantAddrs[0].ID != "addr-assigned" {
+		t.Errorf("expected only 'addr-assigned' for MERCHANT, got %+v", merchantAddrs)
+	}
+	if _, err := r.UserAddresses(merchantCtx, "cust-unrelated"); err == nil {
+		t.Fatal("expected Forbidden when MERCHANT queries unrelated customer")
+	}
+}
+
+type mockDeliveryClientForUserAddressesTest struct {
+	deliverypb.DeliveryServiceClient
+	listResp *deliverypb.ListDeliveriesResponse
+}
+
+func (m *mockDeliveryClientForUserAddressesTest) ListDeliveries(ctx context.Context, in *deliverypb.ListDeliveriesRequest, opts ...grpcPkg.CallOption) (*deliverypb.ListDeliveriesResponse, error) {
+	if m.listResp != nil {
+		return m.listResp, nil
+	}
+	return &deliverypb.ListDeliveriesResponse{}, nil
+}
+
+type mockOrderClientForUserAddressesTest struct {
+	orderpb.OrderServiceClient
+	ordersByID  map[string]*orderpb.Order
+	storeOrders map[string][]*orderpb.Order
+}
+
+func (m *mockOrderClientForUserAddressesTest) GetOrder(ctx context.Context, in *orderpb.GetOrderRequest, opts ...grpcPkg.CallOption) (*orderpb.GetOrderResponse, error) {
+	if o, ok := m.ordersByID[in.GetId()]; ok {
+		return &orderpb.GetOrderResponse{Order: o}, nil
+	}
+	return nil, status.Error(codes.NotFound, "order not found")
+}
+
+func (m *mockOrderClientForUserAddressesTest) ListStoreOrders(ctx context.Context, in *orderpb.ListStoreOrdersRequest, opts ...grpcPkg.CallOption) (*orderpb.ListOrdersResponse, error) {
+	orders := m.storeOrders[in.GetStoreId()]
+	return &orderpb.ListOrdersResponse{Orders: orders, Total: int32(len(orders))}, nil
+}
+
+type mockStoreClientForUserAddressesTest struct {
+	storepb.StoreServiceClient
+	stores []*storepb.Store
+}
+
+func (m *mockStoreClientForUserAddressesTest) ListStores(ctx context.Context, in *storepb.ListStoresRequest, opts ...grpcPkg.CallOption) (*storepb.ListStoresResponse, error) {
+	return &storepb.ListStoresResponse{Stores: m.stores, Total: int32(len(m.stores))}, nil
 }
 

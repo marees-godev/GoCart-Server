@@ -517,7 +517,8 @@ func (r *queryResolver) UserAddresses(ctx context.Context, userID string) ([]*mo
 	if r.Clients == nil || r.Clients.UserClient == nil {
 		return nil, appErrors.Internal(nil, "user client unavailable")
 	}
-	if userID == "" {
+	cleanUserID := strings.TrimSpace(userID)
+	if cleanUserID == "" {
 		return nil, appErrors.BadRequest("user id is required")
 	}
 
@@ -526,17 +527,45 @@ func (r *queryResolver) UserAddresses(ctx context.Context, userID string) ([]*mo
 		return nil, appErrors.Unauthorized("authentication required")
 	}
 
-	userCtx, _ := auth.UserFromContext(ctx)
-	isAdmin := userCtx != nil && (userCtx.Role == "ADMIN" || userCtx.Role == auth.RoleAdmin)
-	if !isAdmin && authID != userID {
-		return nil, appErrors.Forbidden("cannot access addresses of another user")
+	var allowedAddressIDs map[string]struct{}
+	if authID != cleanUserID {
+		userCtx, _ := auth.UserFromContext(ctx)
+		role := ""
+		if userCtx != nil {
+			role = strings.ToUpper(strings.TrimSpace(userCtx.Role))
+		}
+		var authErr error
+		switch role {
+		case auth.RoleAdmin:
+		case auth.RoleDeliveryPartner:
+			allowedAddressIDs, authErr = r.authorizeDeliveryPartnerCustomerAddresses(ctx, userCtx, authID, cleanUserID)
+		case auth.RoleMerchant:
+			allowedAddressIDs, authErr = r.authorizeMerchantCustomerAddresses(ctx, authID, cleanUserID)
+		default:
+			return nil, appErrors.Forbidden("cannot access addresses of another user")
+		}
+		if authErr != nil {
+			return nil, authErr
+		}
 	}
 
-	res, err := r.Clients.UserClient.ListUserAddresses(ctx, &userpb.ListUserAddressesRequest{UserId: userID})
+	res, err := r.Clients.UserClient.ListUserAddresses(ctx, &userpb.ListUserAddressesRequest{UserId: cleanUserID})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
-	return toModelAddressList(res.Addresses), nil
+	addresses := toModelAddressList(res.Addresses)
+	if len(allowedAddressIDs) > 0 {
+		filtered := make([]*model.Address, 0, len(addresses))
+		for _, addr := range addresses {
+			if addr != nil {
+				if _, ok := allowedAddressIDs[addr.ID]; ok {
+					filtered = append(filtered, addr)
+				}
+			}
+		}
+		return filtered, nil
+	}
+	return addresses, nil
 }
 
 // UserAddress is the resolver for the userAddress field.
