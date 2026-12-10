@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
@@ -88,6 +89,7 @@ func (s *stubInventoryClientOps) ListWarehouses(ctx context.Context, in *invento
 
 type stubOrderClientOps struct {
 	orderpb.OrderServiceClient
+	lastAnalyticsReq *orderpb.GetStoreOrderAnalyticsRequest
 }
 
 func (s *stubOrderClientOps) ListStoreOrders(ctx context.Context, in *orderpb.ListStoreOrdersRequest, opts ...grpc.CallOption) (*orderpb.ListOrdersResponse, error) {
@@ -98,6 +100,7 @@ func (s *stubOrderClientOps) ListStoreOrders(ctx context.Context, in *orderpb.Li
 }
 
 func (s *stubOrderClientOps) GetStoreOrderAnalytics(ctx context.Context, in *orderpb.GetStoreOrderAnalyticsRequest, opts ...grpc.CallOption) (*orderpb.GetStoreOrderAnalyticsResponse, error) {
+	s.lastAnalyticsReq = in
 	return &orderpb.GetStoreOrderAnalyticsResponse{
 		StoreId:           in.StoreId,
 		TotalOrders:       10,
@@ -107,7 +110,16 @@ func (s *stubOrderClientOps) GetStoreOrderAnalytics(ctx context.Context, in *ord
 		TotalRevenue:      1500.0,
 		AverageOrderValue: 166.67,
 		OrdersByStatus:    []*orderpb.OrderStatusCount{{Status: "DELIVERED", Count: 7}},
-		TopProducts:       []*orderpb.TopSellingProduct{{ProductId: "p-1", ProductName: "Widget", TotalQuantity: 15, TotalRevenue: 750.0}},
+		TopProducts:       []*orderpb.TopSellingProduct{{ProductId: "p-1", ProductName: "Widget", TotalQuantity: 6, TotalRevenue: 5932.74}},
+		ProductSales: []*orderpb.TopSellingProduct{
+			{ProductId: "p-1", ProductName: "boat airpods", TotalQuantity: 6, TotalRevenue: 5932.74},
+			{ProductId: "p-2", ProductName: "football", TotalQuantity: 15, TotalRevenue: 360.0},
+			{ProductId: "p-3", ProductName: "t-shirt", TotalQuantity: 2, TotalRevenue: 50.72},
+		},
+		SalesTrends: []*orderpb.SalesTrendPoint{
+			{Date: "2026-12-09", Orders: 4, Revenue: 600.0},
+			{Date: "2026-12-10", Orders: 6, Revenue: 900.0},
+		},
 	}, nil
 }
 
@@ -120,7 +132,28 @@ func (s *stubProductClientOps) ListProducts(ctx context.Context, in *productpb.L
 	if s.listErr != nil {
 		return nil, s.listErr
 	}
-	return &productpb.ListProductsResponse{Total: 14}, nil
+	return &productpb.ListProductsResponse{
+		Total: 14,
+		Products: []*productpb.Product{
+			{Id: "p-1", CategoryId: "cat-elec"},
+			{Id: "p-2", CategoryId: "cat-sports"},
+			{Id: "p-3", CategoryId: "cat-apparel"},
+		},
+	}, nil
+}
+
+type stubCategoryClientOps struct {
+	categorypb.CategoryServiceClient
+}
+
+func (s *stubCategoryClientOps) ListCategories(ctx context.Context, in *categorypb.ListCategoriesRequest, opts ...grpc.CallOption) (*categorypb.ListCategoriesResponse, error) {
+	return &categorypb.ListCategoriesResponse{
+		Categories: []*categorypb.Category{
+			{Id: "cat-elec", Name: "Electronics"},
+			{Id: "cat-sports", Name: "Sports"},
+			{Id: "cat-apparel", Name: "Apparel"},
+		},
+	}, nil
 }
 
 func TestMerchantStoreOperations_OwnershipAndDelegation(t *testing.T) {
@@ -133,6 +166,7 @@ func TestMerchantStoreOperations_OwnershipAndDelegation(t *testing.T) {
 		InventoryClient: &stubInventoryClientOps{},
 		OrderClient:     &stubOrderClientOps{},
 		ProductClient:   &stubProductClientOps{},
+		CategoryClient:  &stubCategoryClientOps{},
 	}, "1.0.0")
 
 	ownerCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: ownerID, Role: auth.RoleMerchant})
@@ -198,16 +232,27 @@ func TestMerchantStoreOperations_OwnershipAndDelegation(t *testing.T) {
 		t.Fatalf("CreateCoupon failed: coupon=%+v err=%v", coupon, err)
 	}
 
-	// 4. StoreAnalytics ownership & aggregation
+	// 4. StoreAnalytics ownership, aggregation, salesTrends & date range filtering
 	if _, err := r.Query().StoreAnalytics(otherCtx, storeID, nil, nil); err == nil {
 		t.Fatal("expected forbidden for non-owner StoreAnalytics")
 	}
-	analytics, err := r.Query().StoreAnalytics(ownerCtx, storeID, nil, nil)
+	startDate := "2026-12-01"
+	endDate := "2026-12-10"
+	analytics, err := r.Query().StoreAnalytics(ownerCtx, storeID, &startDate, &endDate)
 	if err != nil {
 		t.Fatalf("StoreAnalytics failed: %v", err)
 	}
 	if analytics.TotalOrders != 10 || analytics.TotalProducts != 14 || analytics.ActiveCoupons != 2 || analytics.AvgStoreRating != 4.8 {
 		t.Fatalf("unexpected analytics aggregation: %+v", analytics)
+	}
+	if len(analytics.SalesTrends) != 2 || analytics.SalesTrends[0].Date != "2026-12-09" || analytics.SalesTrends[0].Orders != 4 || analytics.SalesTrends[0].Revenue != 600.0 {
+		t.Fatalf("unexpected salesTrends in StoreAnalytics: %+v", analytics.SalesTrends)
+	}
+	if len(analytics.OrdersByStatus) != 1 || len(analytics.TopProducts) != 1 {
+		t.Fatalf("expected status breakdown and top products, got status=%+v top=%+v", analytics.OrdersByStatus, analytics.TopProducts)
+	}
+	if len(analytics.TopCategories) != 3 || analytics.TopCategories[0].CategoryID != "cat-sports" || analytics.TopCategories[0].CategoryName != "Sports" || analytics.TopCategories[0].TotalQuantity != 15 || analytics.TopCategories[1].CategoryName != "Electronics" || analytics.TopCategories[2].CategoryName != "Apparel" {
+		t.Fatalf("unexpected TopCategories order: %+v", analytics.TopCategories)
 	}
 
 	// 5. StoreAnalytics propagates downstream product service errors

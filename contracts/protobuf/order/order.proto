@@ -138,6 +138,12 @@ message TopSellingProduct {
   double total_revenue = 4;
 }
 
+message SalesTrendPoint {
+  string date = 1;
+  int32 orders = 2;
+  double revenue = 3;
+}
+
 message GetStoreOrderAnalyticsResponse {
   string store_id = 1;
   int32 total_orders = 2;
@@ -148,5 +154,7 @@ message GetStoreOrderAnalyticsResponse {
   double average_order_value = 7;
   repeated OrderStatusCount orders_by_status = 8;
   repeated TopSellingProduct top_products = 9;
+  repeated SalesTrendPoint sales_trends = 10;
+  repeated TopSellingProduct product_sales = 11;
 }
 

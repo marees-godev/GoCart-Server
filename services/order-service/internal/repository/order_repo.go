@@ -542,6 +542,8 @@ func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, 
 		StoreID:        storeID,
 		OrdersByStatus: make([]dto.OrderStatusCount, 0),
 		TopProducts:    make([]dto.TopSellingProduct, 0),
+		SalesTrends:    make([]dto.SalesTrendPoint, 0),
+		ProductSales:   make([]dto.TopSellingProduct, 0),
 	}
 
 	if err := r.db.Pool.QueryRow(ctx, summaryQuery, args...).Scan(
@@ -595,8 +597,7 @@ func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, 
 		JOIN orders o ON o.id = oi.order_id
 		WHERE %s
 		GROUP BY oi.product_id
-		ORDER BY SUM(oi.total_price) DESC
-		LIMIT 10`, itemWhere)
+		ORDER BY SUM(oi.total_price) DESC`, itemWhere)
 	topRows, err := r.db.Pool.Query(ctx, topQuery, itemArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query top selling products: %w", err)
@@ -607,7 +608,37 @@ func (r *OrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, 
 		if err := topRows.Scan(&tp.ProductID, &tp.ProductName, &tp.TotalQuantity, &tp.TotalRevenue); err != nil {
 			return nil, fmt.Errorf("failed to scan top selling product: %w", err)
 		}
-		analytics.TopProducts = append(analytics.TopProducts, tp)
+		analytics.ProductSales = append(analytics.ProductSales, tp)
+		if len(analytics.TopProducts) < 10 {
+			analytics.TopProducts = append(analytics.TopProducts, tp)
+		}
+	}
+
+	trendQuery := fmt.Sprintf(`
+		SELECT
+			TO_CHAR((o.created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS sale_date,
+			COUNT(*)::int AS orders_count,
+			COALESCE(SUM(CASE WHEN %s THEN COALESCE(store_items.store_revenue, 0) ELSE 0 END), 0)::float8 AS revenue
+		FROM orders o
+		LEFT JOIN LATERAL (
+			SELECT SUM(oi.total_price) AS store_revenue
+			FROM order_items oi
+			WHERE oi.order_id = o.id AND oi.store_id = $1
+		) store_items ON TRUE
+		WHERE %s
+		GROUP BY (o.created_at AT TIME ZONE 'UTC')::date
+		ORDER BY (o.created_at AT TIME ZONE 'UTC')::date ASC`, successfulSaleCond, whereClause)
+	trendRows, err := r.db.Pool.Query(ctx, trendQuery, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query store sales trends: %w", err)
+	}
+	defer trendRows.Close()
+	for trendRows.Next() {
+		var pt dto.SalesTrendPoint
+		if err := trendRows.Scan(&pt.Date, &pt.Orders, &pt.Revenue); err != nil {
+			return nil, fmt.Errorf("failed to scan sales trend point: %w", err)
+		}
+		analytics.SalesTrends = append(analytics.SalesTrends, pt)
 	}
 
 	return analytics, nil

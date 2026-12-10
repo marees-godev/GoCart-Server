@@ -213,6 +213,19 @@ type TopSellingProduct {
   totalRevenue: Float!
 }
 
+type SalesTrendPoint {
+  date: String!
+  orders: Int!
+  revenue: Float!
+}
+
+type TopSellingCategory {
+  categoryId: ID!
+  categoryName: String!
+  totalQuantity: Int!
+  totalRevenue: Float!
+}
+
 type StoreAnalytics {
   storeId: ID!
   totalOrders: Int!
@@ -226,4 +239,6 @@ type StoreAnalytics {
   avgStoreRating: Float!
   ordersByStatus: [OrderStatusCount!]!
   topProducts: [TopSellingProduct!]!
+  salesTrends: [SalesTrendPoint!]!
+  topCategories: [TopSellingCategory!]!
 }

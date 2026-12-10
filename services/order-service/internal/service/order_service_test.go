@@ -188,11 +188,62 @@ func (m *mockOrderRepo) ListOrdersByStoreID(ctx context.Context, storeID, status
 }
 
 func (m *mockOrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID string, startDate, endDate *time.Time) (*dto.StoreOrderAnalytics, error) {
-	return &dto.StoreOrderAnalytics{
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	analytics := &dto.StoreOrderAnalytics{
 		StoreID:        storeID,
 		OrdersByStatus: make([]dto.OrderStatusCount, 0),
 		TopProducts:    make([]dto.TopSellingProduct, 0),
-	}, nil
+		SalesTrends:    make([]dto.SalesTrendPoint, 0),
+	}
+	statusCounts := make(map[string]int)
+	trendMap := make(map[string]*dto.SalesTrendPoint)
+	paidCount := 0
+
+	for _, o := range m.orders {
+		if o.StoreID != storeID {
+			continue
+		}
+		if startDate != nil && o.CreatedAt.Before(*startDate) {
+			continue
+		}
+		if endDate != nil && o.CreatedAt.After(*endDate) {
+			continue
+		}
+		analytics.TotalOrders++
+		statusCounts[string(o.Status)]++
+		if o.Status == model.OrderStatusDelivered {
+			analytics.CompletedOrders++
+		} else if o.Status == model.OrderStatusCancelled {
+			analytics.CancelledOrders++
+		} else {
+			analytics.PendingOrders++
+		}
+
+		day := o.CreatedAt.UTC().Format("2006-01-02")
+		pt, ok := trendMap[day]
+		if !ok {
+			pt = &dto.SalesTrendPoint{Date: day}
+			trendMap[day] = pt
+		}
+		pt.Orders++
+		if o.PaymentStatus == model.PaymentStatusPaid || o.Status == model.OrderStatusDelivered || o.Status == model.OrderStatusPaid {
+			analytics.TotalRevenue += o.TotalAmount
+			pt.Revenue += o.TotalAmount
+			paidCount++
+		}
+	}
+	if paidCount > 0 {
+		analytics.AverageOrderValue = analytics.TotalRevenue / float64(paidCount)
+	}
+	for st, cnt := range statusCounts {
+		analytics.OrdersByStatus = append(analytics.OrdersByStatus, dto.OrderStatusCount{Status: st, Count: cnt})
+	}
+	for _, pt := range trendMap {
+		analytics.SalesTrends = append(analytics.SalesTrends, *pt)
+	}
+	return analytics, nil
 }
 
 func (m *mockOrderRepo) UpdateOrderStatus(ctx context.Context, id string, orderStatus model.OrderStatus, reason ...string) (*model.Order, error) {
@@ -2415,4 +2466,48 @@ func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing
 			t.Fatalf("expected VariantId=%s passed to ReserveStock, got %+v", variantID, reserved)
 		}
 	})
+}
+
+func TestOrderService_GetStoreOrderAnalytics_DateFilteringAndSalesTrends(t *testing.T) {
+	repo := newMockOrderRepo()
+	svc := service.NewOrderService(repo, nil, nil, nil, nil, 5, nil)
+
+	storeID := uuid.NewString()
+	otherStoreID := uuid.NewString()
+	day1 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	day2 := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+
+	repo.orders["o1"] = &model.Order{ID: "o1", StoreID: storeID, Status: model.OrderStatusDelivered, PaymentStatus: model.PaymentStatusPaid, TotalAmount: 100, CreatedAt: day1}
+	repo.orders["o2"] = &model.Order{ID: "o2", StoreID: storeID, Status: model.OrderStatusPaid, PaymentStatus: model.PaymentStatusPaid, TotalAmount: 200, CreatedAt: day2}
+	repo.orders["o3"] = &model.Order{ID: "o3", StoreID: otherStoreID, Status: model.OrderStatusDelivered, PaymentStatus: model.PaymentStatusPaid, TotalAmount: 999, CreatedAt: day2}
+
+	// Unfiltered store-scoped analytics
+	all, err := svc.GetStoreOrderAnalytics(context.Background(), dto.GetStoreOrderAnalyticsInput{StoreID: storeID})
+	if err != nil {
+		t.Fatalf("GetStoreOrderAnalytics failed: %v", err)
+	}
+	if all.TotalOrders != 2 || all.TotalRevenue != 300 || all.AverageOrderValue != 150 || len(all.SalesTrends) != 2 {
+		t.Fatalf("unexpected unfiltered analytics: %+v", all)
+	}
+
+	// Date-filtered (2026-12-09 only) excludes day1 and otherStoreID
+	filtered, err := svc.GetStoreOrderAnalytics(context.Background(), dto.GetStoreOrderAnalyticsInput{
+		StoreID:   storeID,
+		StartDate: "2026-12-09",
+		EndDate:   "2026-12-09",
+	})
+	if err != nil {
+		t.Fatalf("date-filtered GetStoreOrderAnalytics failed: %v", err)
+	}
+	if filtered.TotalOrders != 1 || filtered.TotalRevenue != 200 || len(filtered.SalesTrends) != 1 || filtered.SalesTrends[0].Date != "2026-12-09" {
+		t.Fatalf("unexpected date-filtered analytics: %+v", filtered)
+	}
+
+	// Invalid date range & invalid store ID
+	if _, err := svc.GetStoreOrderAnalytics(context.Background(), dto.GetStoreOrderAnalyticsInput{StoreID: "bad-uuid"}); err == nil {
+		t.Fatal("expected error for invalid store_id")
+	}
+	if _, err := svc.GetStoreOrderAnalytics(context.Background(), dto.GetStoreOrderAnalyticsInput{StoreID: storeID, StartDate: "2026-12-10", EndDate: "2026-12-09"}); err == nil {
+		t.Fatal("expected error when end_date < start_date")
+	}
 }
