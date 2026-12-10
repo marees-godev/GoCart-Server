@@ -1192,6 +1192,12 @@ type ReturnOrder struct {
 	UpdatedAt       *string              `json:"updatedAt,omitempty"`
 }
 
+type SalesTrendPoint struct {
+	Date    string  `json:"date"`
+	Orders  int     `json:"orders"`
+	Revenue float64 `json:"revenue"`
+}
+
 type SendNotificationInput struct {
 	UserID     string  `json:"userId"`
 	Channel    string  `json:"channel"`
@@ -1255,18 +1261,20 @@ type Store struct {
 }
 
 type StoreAnalytics struct {
-	StoreID           string               `json:"storeId"`
-	TotalOrders       int                  `json:"totalOrders"`
-	CompletedOrders   int                  `json:"completedOrders"`
-	CancelledOrders   int                  `json:"cancelledOrders"`
-	PendingOrders     int                  `json:"pendingOrders"`
-	TotalRevenue      float64              `json:"totalRevenue"`
-	AverageOrderValue float64              `json:"averageOrderValue"`
-	TotalProducts     int                  `json:"totalProducts"`
-	ActiveCoupons     int                  `json:"activeCoupons"`
-	AvgStoreRating    float64              `json:"avgStoreRating"`
-	OrdersByStatus    []*OrderStatusCount  `json:"ordersByStatus"`
-	TopProducts       []*TopSellingProduct `json:"topProducts"`
+	StoreID           string                `json:"storeId"`
+	TotalOrders       int                   `json:"totalOrders"`
+	CompletedOrders   int                   `json:"completedOrders"`
+	CancelledOrders   int                   `json:"cancelledOrders"`
+	PendingOrders     int                   `json:"pendingOrders"`
+	TotalRevenue      float64               `json:"totalRevenue"`
+	AverageOrderValue float64               `json:"averageOrderValue"`
+	TotalProducts     int                   `json:"totalProducts"`
+	ActiveCoupons     int                   `json:"activeCoupons"`
+	AvgStoreRating    float64               `json:"avgStoreRating"`
+	OrdersByStatus    []*OrderStatusCount   `json:"ordersByStatus"`
+	TopProducts       []*TopSellingProduct  `json:"topProducts"`
+	SalesTrends       []*SalesTrendPoint    `json:"salesTrends"`
+	TopCategories     []*TopSellingCategory `json:"topCategories"`
 }
 
 type StoreAppeal struct {
@@ -1300,6 +1308,13 @@ type SubmitKYCInput struct {
 	AccountHolderName string  `json:"accountHolderName"`
 	IfscCode          *string `json:"ifscCode,omitempty"`
 	Gstin             string  `json:"gstin"`
+}
+
+type TopSellingCategory struct {
+	CategoryID    string  `json:"categoryId"`
+	CategoryName  string  `json:"categoryName"`
+	TotalQuantity int     `json:"totalQuantity"`
+	TotalRevenue  float64 `json:"totalRevenue"`
 }
 
 type TopSellingProduct struct {

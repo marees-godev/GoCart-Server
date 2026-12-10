@@ -6,8 +6,10 @@ package resolvers
 
 import (
 	"context"
+	"sort"
 	"strings"
 
+	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
@@ -813,13 +815,19 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 
 	prodRes, prodErr := r.Clients.ProductClient.ListProducts(ctx, &productpb.ListProductsRequest{
 		StoreId: storeID,
-		Limit:   1,
+		Limit:   500,
 		Offset:  0,
 	})
 	if prodErr != nil {
 		return nil, grpcclient.TranslateGRPCError(prodErr)
 	}
 	totalProducts := int(prodRes.GetTotal())
+	productCategoryMap := make(map[string]string, len(prodRes.GetProducts()))
+	for _, p := range prodRes.GetProducts() {
+		if p != nil && p.GetId() != "" && p.GetCategoryId() != "" {
+			productCategoryMap[p.GetId()] = p.GetCategoryId()
+		}
+	}
 
 	couponRes, couponErr := r.Clients.StoreClient.ListStoreCoupons(ctx, &storepb.ListStoreCouponsRequest{
 		StoreId:    storeID,
@@ -851,6 +859,21 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 		})
 	}
 
+	salesTrends := make([]*model.SalesTrendPoint, 0, len(orderAnalytics.GetSalesTrends()))
+	for _, st := range orderAnalytics.GetSalesTrends() {
+		salesTrends = append(salesTrends, &model.SalesTrendPoint{
+			Date:    st.GetDate(),
+			Orders:  int(st.GetOrders()),
+			Revenue: st.GetRevenue(),
+		})
+	}
+
+	sales := orderAnalytics.GetProductSales()
+	if len(sales) == 0 {
+		sales = orderAnalytics.GetTopProducts()
+	}
+	topCategories := r.aggregateTopSellingCategories(ctx, sales, productCategoryMap)
+
 	return &model.StoreAnalytics{
 		StoreID:           storeID,
 		TotalOrders:       int(orderAnalytics.GetTotalOrders()),
@@ -864,5 +887,94 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 		AvgStoreRating:    store.AvgStoreRating,
 		OrdersByStatus:    statusBreakdown,
 		TopProducts:       topProducts,
+		SalesTrends:       salesTrends,
+		TopCategories:     topCategories,
 	}, nil
+}
+
+// !!! WARNING !!!
+// The code below was going to be deleted when updating resolvers. It has been copied here so you have
+// one last chance to move it out of harms way if you want. There are two reasons this happens:
+//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
+//     it when you're done.
+//   - You have helper methods in this file. Move them out to keep these resolver files clean.
+func (r *Resolver) aggregateTopSellingCategories(
+	ctx context.Context,
+	sales []*orderpb.TopSellingProduct,
+	productCategoryMap map[string]string,
+) []*model.TopSellingCategory {
+	if len(sales) == 0 {
+		return []*model.TopSellingCategory{}
+	}
+
+	catTotals := make(map[string]*model.TopSellingCategory)
+	for _, s := range sales {
+		if s == nil || s.GetProductId() == "" {
+			continue
+		}
+		catID := productCategoryMap[s.GetProductId()]
+		if catID == "" && r.Clients != nil && r.Clients.ProductClient != nil {
+			if pResp, err := r.Clients.ProductClient.GetProduct(ctx, &productpb.GetProductRequest{Id: s.GetProductId()}); err == nil && pResp != nil && pResp.GetProduct() != nil {
+				catID = pResp.GetProduct().GetCategoryId()
+				if catID != "" {
+					productCategoryMap[s.GetProductId()] = catID
+				}
+			}
+		}
+		if catID == "" {
+			catID = "uncategorized"
+		}
+		agg, ok := catTotals[catID]
+		if !ok {
+			agg = &model.TopSellingCategory{
+				CategoryID:   catID,
+				CategoryName: catID,
+			}
+			if catID == "uncategorized" {
+				agg.CategoryName = "Uncategorized"
+			}
+			catTotals[catID] = agg
+		}
+		agg.TotalQuantity += int(s.GetTotalQuantity())
+		agg.TotalRevenue += s.GetTotalRevenue()
+	}
+
+	if catClient, err := r.getCategoryClient(); err == nil && catClient != nil {
+		catNames := make(map[string]string)
+		if catList, listErr := catClient.ListCategories(ctx, &categorypb.ListCategoriesRequest{Limit: 500, Offset: 0}); listErr == nil && catList != nil {
+			for _, c := range catList.GetCategories() {
+				if c != nil && c.GetId() != "" {
+					catNames[c.GetId()] = c.GetName()
+				}
+			}
+		}
+		for catID, agg := range catTotals {
+			if catID == "uncategorized" {
+				continue
+			}
+			if name, ok := catNames[catID]; ok && name != "" {
+				agg.CategoryName = name
+				continue
+			}
+			if cResp, getErr := catClient.GetCategory(ctx, &categorypb.GetCategoryRequest{Id: catID}); getErr == nil && cResp != nil && cResp.GetCategory() != nil && cResp.GetCategory().GetName() != "" {
+				agg.CategoryName = cResp.GetCategory().GetName()
+			}
+		}
+	}
+
+	result := make([]*model.TopSellingCategory, 0, len(catTotals))
+	for _, agg := range catTotals {
+		result = append(result, agg)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].TotalQuantity != result[j].TotalQuantity {
+			return result[i].TotalQuantity > result[j].TotalQuantity
+		}
+		if result[i].TotalRevenue != result[j].TotalRevenue {
+			return result[i].TotalRevenue > result[j].TotalRevenue
+		}
+		return result[i].CategoryID < result[j].CategoryID
+	})
+
+	return result
 }

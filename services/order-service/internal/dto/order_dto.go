@@ -69,6 +69,12 @@ type TopSellingProduct struct {
 	TotalRevenue  float64 `json:"total_revenue"`
 }
 
+type SalesTrendPoint struct {
+	Date    string  `json:"date"`
+	Orders  int     `json:"orders"`
+	Revenue float64 `json:"revenue"`
+}
+
 type StoreOrderAnalytics struct {
 	StoreID           string              `json:"store_id"`
 	TotalOrders       int                 `json:"total_orders"`
@@ -79,4 +85,6 @@ type StoreOrderAnalytics struct {
 	AverageOrderValue float64             `json:"average_order_value"`
 	OrdersByStatus    []OrderStatusCount  `json:"orders_by_status"`
 	TopProducts       []TopSellingProduct `json:"top_products"`
+	SalesTrends       []SalesTrendPoint   `json:"sales_trends"`
+	ProductSales      []TopSellingProduct `json:"product_sales"`
 }

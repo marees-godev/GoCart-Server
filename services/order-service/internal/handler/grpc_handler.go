@@ -173,6 +173,25 @@ func (h *OrderGRPCHandler) GetStoreOrderAnalytics(ctx context.Context, req *orde
 		}
 	}
 
+	salesTrends := make([]*orderpb.SalesTrendPoint, len(analytics.SalesTrends))
+	for i, st := range analytics.SalesTrends {
+		salesTrends[i] = &orderpb.SalesTrendPoint{
+			Date:    st.Date,
+			Orders:  int32(st.Orders),
+			Revenue: st.Revenue,
+		}
+	}
+
+	productSales := make([]*orderpb.TopSellingProduct, len(analytics.ProductSales))
+	for i, ps := range analytics.ProductSales {
+		productSales[i] = &orderpb.TopSellingProduct{
+			ProductId:     ps.ProductID,
+			ProductName:   ps.ProductName,
+			TotalQuantity: int32(ps.TotalQuantity),
+			TotalRevenue:  ps.TotalRevenue,
+		}
+	}
+
 	return &orderpb.GetStoreOrderAnalyticsResponse{
 		StoreId:           analytics.StoreID,
 		TotalOrders:       int32(analytics.TotalOrders),
@@ -183,6 +202,8 @@ func (h *OrderGRPCHandler) GetStoreOrderAnalytics(ctx context.Context, req *orde
 		AverageOrderValue: analytics.AverageOrderValue,
 		OrdersByStatus:    statusCounts,
 		TopProducts:       topProducts,
+		SalesTrends:       salesTrends,
+		ProductSales:      productSales,
 	}, nil
 }
 

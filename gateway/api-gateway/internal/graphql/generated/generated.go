@@ -1035,6 +1035,12 @@ type ComplexityRoot struct {
 		Verification    func(childComplexity int) int
 	}
 
+	SalesTrendPoint struct {
+		Date    func(childComplexity int) int
+		Orders  func(childComplexity int) int
+		Revenue func(childComplexity int) int
+	}
+
 	ShippingFeeCalculation struct {
 		BreakdownDetails func(childComplexity int) int
 		CalculationModel func(childComplexity int) int
@@ -1090,7 +1096,9 @@ type ComplexityRoot struct {
 		CompletedOrders   func(childComplexity int) int
 		OrdersByStatus    func(childComplexity int) int
 		PendingOrders     func(childComplexity int) int
+		SalesTrends       func(childComplexity int) int
 		StoreID           func(childComplexity int) int
+		TopCategories     func(childComplexity int) int
 		TopProducts       func(childComplexity int) int
 		TotalOrders       func(childComplexity int) int
 		TotalProducts     func(childComplexity int) int
@@ -1119,6 +1127,13 @@ type ComplexityRoot struct {
 		Key              func(childComplexity int) int
 		PublicURL        func(childComplexity int) int
 		UploadURL        func(childComplexity int) int
+	}
+
+	TopSellingCategory struct {
+		CategoryID    func(childComplexity int) int
+		CategoryName  func(childComplexity int) int
+		TotalQuantity func(childComplexity int) int
+		TotalRevenue  func(childComplexity int) int
 	}
 
 	TopSellingProduct struct {
@@ -7142,6 +7157,27 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.ReturnOrder.Verification(childComplexity), true
 
+	case "SalesTrendPoint.date":
+		if e.complexity.SalesTrendPoint.Date == nil {
+			break
+		}
+
+		return e.complexity.SalesTrendPoint.Date(childComplexity), true
+
+	case "SalesTrendPoint.orders":
+		if e.complexity.SalesTrendPoint.Orders == nil {
+			break
+		}
+
+		return e.complexity.SalesTrendPoint.Orders(childComplexity), true
+
+	case "SalesTrendPoint.revenue":
+		if e.complexity.SalesTrendPoint.Revenue == nil {
+			break
+		}
+
+		return e.complexity.SalesTrendPoint.Revenue(childComplexity), true
+
 	case "ShippingFeeCalculation.breakdownDetails":
 		if e.complexity.ShippingFeeCalculation.BreakdownDetails == nil {
 			break
@@ -7436,12 +7472,26 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.StoreAnalytics.PendingOrders(childComplexity), true
 
+	case "StoreAnalytics.salesTrends":
+		if e.complexity.StoreAnalytics.SalesTrends == nil {
+			break
+		}
+
+		return e.complexity.StoreAnalytics.SalesTrends(childComplexity), true
+
 	case "StoreAnalytics.storeId":
 		if e.complexity.StoreAnalytics.StoreID == nil {
 			break
 		}
 
 		return e.complexity.StoreAnalytics.StoreID(childComplexity), true
+
+	case "StoreAnalytics.topCategories":
+		if e.complexity.StoreAnalytics.TopCategories == nil {
+			break
+		}
+
+		return e.complexity.StoreAnalytics.TopCategories(childComplexity), true
 
 	case "StoreAnalytics.topProducts":
 		if e.complexity.StoreAnalytics.TopProducts == nil {
@@ -7575,6 +7625,34 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.StoreUploadUrlPayload.UploadURL(childComplexity), true
+
+	case "TopSellingCategory.categoryId":
+		if e.complexity.TopSellingCategory.CategoryID == nil {
+			break
+		}
+
+		return e.complexity.TopSellingCategory.CategoryID(childComplexity), true
+
+	case "TopSellingCategory.categoryName":
+		if e.complexity.TopSellingCategory.CategoryName == nil {
+			break
+		}
+
+		return e.complexity.TopSellingCategory.CategoryName(childComplexity), true
+
+	case "TopSellingCategory.totalQuantity":
+		if e.complexity.TopSellingCategory.TotalQuantity == nil {
+			break
+		}
+
+		return e.complexity.TopSellingCategory.TotalQuantity(childComplexity), true
+
+	case "TopSellingCategory.totalRevenue":
+		if e.complexity.TopSellingCategory.TotalRevenue == nil {
+			break
+		}
+
+		return e.complexity.TopSellingCategory.TotalRevenue(childComplexity), true
 
 	case "TopSellingProduct.productId":
 		if e.complexity.TopSellingProduct.ProductID == nil {
@@ -9856,6 +9934,19 @@ type TopSellingProduct {
   totalRevenue: Float!
 }
 
+type SalesTrendPoint {
+  date: String!
+  orders: Int!
+  revenue: Float!
+}
+
+type TopSellingCategory {
+  categoryId: ID!
+  categoryName: String!
+  totalQuantity: Int!
+  totalRevenue: Float!
+}
+
 type StoreAnalytics {
   storeId: ID!
   totalOrders: Int!
@@ -9869,6 +9960,8 @@ type StoreAnalytics {
   avgStoreRating: Float!
   ordersByStatus: [OrderStatusCount!]!
   topProducts: [TopSellingProduct!]!
+  salesTrends: [SalesTrendPoint!]!
+  topCategories: [TopSellingCategory!]!
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/user/user.graphql", Input: `enum Gender {
@@ -49723,6 +49816,10 @@ func (ec *executionContext) fieldContext_Query_storeAnalytics(ctx context.Contex
 				return ec.fieldContext_StoreAnalytics_ordersByStatus(ctx, field)
 			case "topProducts":
 				return ec.fieldContext_StoreAnalytics_topProducts(ctx, field)
+			case "salesTrends":
+				return ec.fieldContext_StoreAnalytics_salesTrends(ctx, field)
+			case "topCategories":
+				return ec.fieldContext_StoreAnalytics_topCategories(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type StoreAnalytics", field.Name)
 		},
@@ -53056,6 +53153,138 @@ func (ec *executionContext) fieldContext_ReturnOrder_updatedAt(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _SalesTrendPoint_date(ctx context.Context, field graphql.CollectedField, obj *model.SalesTrendPoint) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_SalesTrendPoint_date(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Date, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_SalesTrendPoint_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SalesTrendPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SalesTrendPoint_orders(ctx context.Context, field graphql.CollectedField, obj *model.SalesTrendPoint) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_SalesTrendPoint_orders(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Orders, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_SalesTrendPoint_orders(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SalesTrendPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SalesTrendPoint_revenue(ctx context.Context, field graphql.CollectedField, obj *model.SalesTrendPoint) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_SalesTrendPoint_revenue(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Revenue, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(float64)
+	fc.Result = res
+	return ec.marshalNFloat2float64(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_SalesTrendPoint_revenue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SalesTrendPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Float does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ShippingFeeCalculation_shippingFee(ctx context.Context, field graphql.CollectedField, obj *model.ShippingFeeCalculation) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_ShippingFeeCalculation_shippingFee(ctx, field)
 	if err != nil {
@@ -55116,6 +55345,112 @@ func (ec *executionContext) fieldContext_StoreAnalytics_topProducts(_ context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _StoreAnalytics_salesTrends(ctx context.Context, field graphql.CollectedField, obj *model.StoreAnalytics) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_StoreAnalytics_salesTrends(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.SalesTrends, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.SalesTrendPoint)
+	fc.Result = res
+	return ec.marshalNSalesTrendPoint2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSalesTrendPointᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_StoreAnalytics_salesTrends(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "StoreAnalytics",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "date":
+				return ec.fieldContext_SalesTrendPoint_date(ctx, field)
+			case "orders":
+				return ec.fieldContext_SalesTrendPoint_orders(ctx, field)
+			case "revenue":
+				return ec.fieldContext_SalesTrendPoint_revenue(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type SalesTrendPoint", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _StoreAnalytics_topCategories(ctx context.Context, field graphql.CollectedField, obj *model.StoreAnalytics) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_StoreAnalytics_topCategories(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TopCategories, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.TopSellingCategory)
+	fc.Result = res
+	return ec.marshalNTopSellingCategory2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐTopSellingCategoryᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_StoreAnalytics_topCategories(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "StoreAnalytics",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "categoryId":
+				return ec.fieldContext_TopSellingCategory_categoryId(ctx, field)
+			case "categoryName":
+				return ec.fieldContext_TopSellingCategory_categoryName(ctx, field)
+			case "totalQuantity":
+				return ec.fieldContext_TopSellingCategory_totalQuantity(ctx, field)
+			case "totalRevenue":
+				return ec.fieldContext_TopSellingCategory_totalRevenue(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type TopSellingCategory", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _StoreAppeal_id(ctx context.Context, field graphql.CollectedField, obj *model.StoreAppeal) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_StoreAppeal_id(ctx, field)
 	if err != nil {
@@ -55805,6 +56140,182 @@ func (ec *executionContext) fieldContext_StoreUploadUrlPayload_expiresInSeconds(
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TopSellingCategory_categoryId(ctx context.Context, field graphql.CollectedField, obj *model.TopSellingCategory) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_TopSellingCategory_categoryId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CategoryID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_TopSellingCategory_categoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TopSellingCategory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TopSellingCategory_categoryName(ctx context.Context, field graphql.CollectedField, obj *model.TopSellingCategory) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_TopSellingCategory_categoryName(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CategoryName, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_TopSellingCategory_categoryName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TopSellingCategory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TopSellingCategory_totalQuantity(ctx context.Context, field graphql.CollectedField, obj *model.TopSellingCategory) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_TopSellingCategory_totalQuantity(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TotalQuantity, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_TopSellingCategory_totalQuantity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TopSellingCategory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TopSellingCategory_totalRevenue(ctx context.Context, field graphql.CollectedField, obj *model.TopSellingCategory) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_TopSellingCategory_totalRevenue(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TotalRevenue, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(float64)
+	fc.Result = res
+	return ec.marshalNFloat2float64(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_TopSellingCategory_totalRevenue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TopSellingCategory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Float does not have child fields")
 		},
 	}
 	return fc, nil
@@ -70661,6 +71172,55 @@ func (ec *executionContext) _ReturnOrder(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var salesTrendPointImplementors = []string{"SalesTrendPoint"}
+
+func (ec *executionContext) _SalesTrendPoint(ctx context.Context, sel ast.SelectionSet, obj *model.SalesTrendPoint) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, salesTrendPointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SalesTrendPoint")
+		case "date":
+			out.Values[i] = ec._SalesTrendPoint_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "orders":
+			out.Values[i] = ec._SalesTrendPoint_orders(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "revenue":
+			out.Values[i] = ec._SalesTrendPoint_revenue(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var shippingFeeCalculationImplementors = []string{"ShippingFeeCalculation"}
 
 func (ec *executionContext) _ShippingFeeCalculation(ctx context.Context, sel ast.SelectionSet, obj *model.ShippingFeeCalculation) graphql.Marshaler {
@@ -71007,6 +71567,16 @@ func (ec *executionContext) _StoreAnalytics(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "salesTrends":
+			out.Values[i] = ec._StoreAnalytics_salesTrends(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "topCategories":
+			out.Values[i] = ec._StoreAnalytics_topCategories(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -71175,6 +71745,60 @@ func (ec *executionContext) _StoreUploadUrlPayload(ctx context.Context, sel ast.
 			}
 		case "expiresInSeconds":
 			out.Values[i] = ec._StoreUploadUrlPayload_expiresInSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var topSellingCategoryImplementors = []string{"TopSellingCategory"}
+
+func (ec *executionContext) _TopSellingCategory(ctx context.Context, sel ast.SelectionSet, obj *model.TopSellingCategory) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, topSellingCategoryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TopSellingCategory")
+		case "categoryId":
+			out.Values[i] = ec._TopSellingCategory_categoryId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "categoryName":
+			out.Values[i] = ec._TopSellingCategory_categoryName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalQuantity":
+			out.Values[i] = ec._TopSellingCategory_totalQuantity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalRevenue":
+			out.Values[i] = ec._TopSellingCategory_totalRevenue(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -74854,6 +75478,60 @@ func (ec *executionContext) marshalNRole2githubᚗcomᚋmareesᚑgodevᚋGoCart�
 	return v
 }
 
+func (ec *executionContext) marshalNSalesTrendPoint2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSalesTrendPointᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SalesTrendPoint) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNSalesTrendPoint2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSalesTrendPoint(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSalesTrendPoint2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSalesTrendPoint(ctx context.Context, sel ast.SelectionSet, v *model.SalesTrendPoint) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._SalesTrendPoint(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNSendNotificationInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSendNotificationInput(ctx context.Context, v interface{}) (model.SendNotificationInput, error) {
 	res, err := ec.unmarshalInputSendNotificationInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -75064,6 +75742,60 @@ func (ec *executionContext) marshalNString2string(ctx context.Context, sel ast.S
 func (ec *executionContext) unmarshalNSubmitKYCInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐSubmitKYCInput(ctx context.Context, v interface{}) (model.SubmitKYCInput, error) {
 	res, err := ec.unmarshalInputSubmitKYCInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTopSellingCategory2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐTopSellingCategoryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TopSellingCategory) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNTopSellingCategory2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐTopSellingCategory(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTopSellingCategory2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐTopSellingCategory(ctx context.Context, sel ast.SelectionSet, v *model.TopSellingCategory) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._TopSellingCategory(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTopSellingProduct2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐTopSellingProductᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TopSellingProduct) graphql.Marshaler {
