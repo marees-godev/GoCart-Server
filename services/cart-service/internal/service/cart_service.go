@@ -161,6 +161,9 @@ func (s *cartService) AddCartItem(ctx context.Context, req dto.AddCartItemReques
 	}
 
 	unitPrice := product.GetPrice()
+	if variantID == nil && len(product.GetVariants()) > 0 {
+		return nil, appErrors.BadRequest("variant_id is required for products with variants")
+	}
 	if variantID != nil {
 		var matchedVariant *productpb.ProductVariant
 		for _, v := range product.GetVariants() {
@@ -193,6 +196,9 @@ func (s *cartService) AddCartItem(ctx context.Context, req dto.AddCartItemReques
 
 	updatedCart, err := s.repo.AddOrUpdateItem(ctx, cart.ID, item)
 	if err != nil {
+		if s.log != nil {
+			s.log.Error("failed to add item to cart", "cart_id", cart.ID, "product_id", req.ProductID, "variant_id", variantID, "error", err)
+		}
 		return nil, appErrors.Internal(err, "failed to add item to cart")
 	}
 
@@ -367,7 +373,14 @@ func (s *cartService) ValidateCart(ctx context.Context, userID string) (*dto.Val
 			})
 		} else {
 			unitPrice := product.GetPrice()
-			if item.VariantID != nil {
+			if (item.VariantID == nil || strings.TrimSpace(*item.VariantID) == "") && len(product.GetVariants()) > 0 {
+				isValid = false
+				validationErrors = append(validationErrors, dto.ValidationError{
+					ProductID: item.ProductID,
+					Message:   "variant_id is required for products with variants",
+					Code:      dto.ErrCodeProductNotFound,
+				})
+			} else if item.VariantID != nil {
 				var matchedVariant *productpb.ProductVariant
 				for _, v := range product.GetVariants() {
 					if v.GetId() == *item.VariantID {
@@ -394,8 +407,12 @@ func (s *cartService) ValidateCart(ctx context.Context, userID string) (*dto.Val
 		}
 
 		if s.inventoryClient != nil {
+			vID := ""
+			if item.VariantID != nil {
+				vID = strings.TrimSpace(*item.VariantID)
+			}
 			callCtx, cancel := context.WithTimeout(ctx, s.clientTimeout)
-			stock, invErr := s.inventoryClient.GetStock(callCtx, item.ProductID)
+			stock, invErr := s.inventoryClient.GetStock(callCtx, item.ProductID, vID)
 			cancel()
 
 			if invErr != nil {

@@ -1,6 +1,7 @@
 type CartItem {
   id: ID!
   productId: String!
+  variantId: String
   quantity: Int!
   unitPrice: Float!
   totalPrice: Float!
@@ -16,6 +17,7 @@ type Cart {
 
 input AddToCartInput {
   productId: String!
+  variantId: String
   quantity: Int!
 }
 
@@ -25,6 +27,6 @@ extend type Query {
 
 extend type Mutation {
   addToCart(input: AddToCartInput!): Cart @auth
-  removeFromCart(userId: ID, productId: ID!): Cart @auth
+  removeFromCart(userId: ID, productId: ID!, variantId: String): Cart @auth
   clearCart(userId: ID): Boolean! @auth
 }

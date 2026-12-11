@@ -17,8 +17,9 @@ type AccountActionResponse struct {
 }
 
 type AddToCartInput struct {
-	ProductID string `json:"productId"`
-	Quantity  int    `json:"quantity"`
+	ProductID string  `json:"productId"`
+	VariantID *string `json:"variantId,omitempty"`
+	Quantity  int     `json:"quantity"`
 }
 
 type Address struct {
@@ -125,6 +126,7 @@ type Cart struct {
 type CartItem struct {
 	ID         string  `json:"id"`
 	ProductID  string  `json:"productId"`
+	VariantID  *string `json:"variantId,omitempty"`
 	Quantity   int     `json:"quantity"`
 	UnitPrice  float64 `json:"unitPrice"`
 	TotalPrice float64 `json:"totalPrice"`
@@ -798,6 +800,7 @@ type Order struct {
 type OrderItem struct {
 	ID          string   `json:"id"`
 	ProductID   string   `json:"productId"`
+	VariantID   *string  `json:"variantId,omitempty"`
 	StoreID     *string  `json:"storeId,omitempty"`
 	Sku         *string  `json:"sku,omitempty"`
 	ProductName *string  `json:"productName,omitempty"`

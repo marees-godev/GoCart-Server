@@ -432,13 +432,20 @@ type mockInventoryClient struct {
 	reserveErr   error
 }
 
-func (m *mockInventoryClient) GetStock(ctx context.Context, productID string) (*inventorypb.StockItem, error) {
+func (m *mockInventoryClient) GetStock(ctx context.Context, productID, variantID string) (*inventorypb.StockItem, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.err != nil {
 		return nil, m.err
 	}
-	s, ok := m.stocks[productID]
+	var s *inventorypb.StockItem
+	var ok bool
+	if variantID != "" {
+		s, ok = m.stocks[productID+":"+variantID]
+	}
+	if !ok {
+		s, ok = m.stocks[productID]
+	}
 	if !ok {
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}
@@ -461,8 +468,17 @@ func (m *mockInventoryClient) ReserveStock(ctx context.Context, orderID string, 
 	if _, exists := m.reservations[orderID]; exists {
 		return "res-" + orderID, nil
 	}
+	lookupStock := func(productID, variantID string) (*inventorypb.StockItem, bool) {
+		if variantID != "" {
+			if st, ok := m.stocks[productID+":"+variantID]; ok {
+				return st, true
+			}
+		}
+		st, ok := m.stocks[productID]
+		return st, ok
+	}
 	for _, it := range items {
-		st, ok := m.stocks[it.ProductId]
+		st, ok := lookupStock(it.ProductId, it.VariantId)
 		if !ok {
 			return "", appErrors.Conflict("product not found in inventory")
 		}
@@ -471,7 +487,7 @@ func (m *mockInventoryClient) ReserveStock(ctx context.Context, orderID string, 
 		}
 	}
 	for _, it := range items {
-		st := m.stocks[it.ProductId]
+		st, _ := lookupStock(it.ProductId, it.VariantId)
 		st.AvailableQuantity -= it.Quantity
 		st.ReservedQuantity += it.Quantity
 	}
@@ -2445,7 +2461,10 @@ func TestOrderService_Issue2_3_StockReservationRollbackAndConcurrency(t *testing
 		}
 		prodClient := &mockProductClient{
 			products: map[string]*productpb.Product{
-				prodID: {Id: prodID, StoreId: storeID, Sku: "SKU-VAR", Name: "Variant Tee", Price: 100, Status: "PUBLISHED"},
+				prodID: {
+					Id: prodID, StoreId: storeID, Sku: "SKU-VAR", Name: "Variant Tee", Price: 100, Status: "PUBLISHED",
+					Variants: []*productpb.ProductVariant{{Id: variantID, ProductId: prodID, Sku: "SKU-VAR", Price: 100, Status: "IN_STOCK"}},
+				},
 			},
 		}
 		invClient := &mockInventoryClient{
@@ -2510,4 +2529,114 @@ func TestOrderService_GetStoreOrderAnalytics_DateFilteringAndSalesTrends(t *test
 	if _, err := svc.GetStoreOrderAnalytics(context.Background(), dto.GetStoreOrderAnalyticsInput{StoreID: storeID, StartDate: "2026-12-10", EndDate: "2026-12-09"}); err == nil {
 		t.Fatal("expected error when end_date < start_date")
 	}
+}
+
+func TestOrderService_CreateOrder_VariantInventoryAndPricing(t *testing.T) {
+	ctx := context.Background()
+	storeID := uuid.New().String()
+	prodID := uuid.New().String()
+	varAvailableID := uuid.New().String()
+	varOOSID := uuid.New().String()
+
+	makeBaseProduct := func() *productpb.Product {
+		return &productpb.Product{
+			Id:      prodID,
+			StoreId: storeID,
+			Sku:     "PARENT-SKU",
+			Name:    "T-Shirt",
+			Price:   100,
+			Status:  "OUT_OF_STOCK",
+			Variants: []*productpb.ProductVariant{
+				{Id: varAvailableID, ProductId: prodID, Sku: "SHIRT-BLU-L", Price: 149.5, Status: "IN_STOCK"},
+				{Id: varOOSID, ProductId: prodID, Sku: "SHIRT-RED-M", Price: 129.5, Status: "IN_STOCK"},
+			},
+		}
+	}
+
+	t.Run("variant with stock succeeds even when parent product status is OUT_OF_STOCK", func(t *testing.T) {
+		uid := uuid.New().String()
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				uid: {
+					Id: "cart-1", UserId: uid,
+					Items: []*cartpb.CartItem{{ProductId: prodID, VariantId: varAvailableID, StoreId: storeID, Quantity: 2, UnitPrice: 149.5}},
+				},
+			},
+		}
+		prodClient := &mockProductClient{products: map[string]*productpb.Product{prodID: makeBaseProduct()}}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prodID + ":" + varAvailableID: {ProductId: prodID, VariantId: varAvailableID, AvailableQuantity: 40},
+				prodID + ":" + varOOSID:       {ProductId: prodID, VariantId: varOOSID, AvailableQuantity: 0},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		res, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: uid, ShippingAddress: "123 St", OrderType: "COD", IdempotencyKey: "k-var-ok",
+		})
+		if err != nil {
+			t.Fatalf("expected variant order to succeed, got error: %v", err)
+		}
+		item := res.PrimaryOrder.Items[0]
+		if item.VariantID != varAvailableID || item.SKU != "SHIRT-BLU-L" || item.UnitPrice != 149.5 {
+			t.Fatalf("expected variant item fields (variant=%s, sku=SHIRT-BLU-L, price=149.5), got %+v", varAvailableID, item)
+		}
+	})
+
+	t.Run("insufficient stock on selected variant fails even when sibling variant has stock", func(t *testing.T) {
+		uid := uuid.New().String()
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				uid: {
+					Id: "cart-2", UserId: uid,
+					Items: []*cartpb.CartItem{{ProductId: prodID, VariantId: varOOSID, StoreId: storeID, Quantity: 1, UnitPrice: 129.5}},
+				},
+			},
+		}
+		prodClient := &mockProductClient{products: map[string]*productpb.Product{prodID: makeBaseProduct()}}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prodID + ":" + varAvailableID: {ProductId: prodID, VariantId: varAvailableID, AvailableQuantity: 40},
+				prodID + ":" + varOOSID:       {ProductId: prodID, VariantId: varOOSID, AvailableQuantity: 0},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		_, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: uid, ShippingAddress: "123 St", OrderType: "COD", IdempotencyKey: "k-var-oos",
+		})
+		if err == nil {
+			t.Fatal("expected insufficient stock error for out-of-stock variant, got nil")
+		}
+	})
+
+	t.Run("missing variantId for product with variants returns BadRequest", func(t *testing.T) {
+		uid := uuid.New().String()
+		repo := newMockOrderRepo()
+		cartClient := &mockCartClient{
+			carts: map[string]*cartpb.Cart{
+				uid: {
+					Id: "cart-3", UserId: uid,
+					Items: []*cartpb.CartItem{{ProductId: prodID, StoreId: storeID, Quantity: 1, UnitPrice: 100}},
+				},
+			},
+		}
+		prodClient := &mockProductClient{products: map[string]*productpb.Product{prodID: makeBaseProduct()}}
+		invClient := &mockInventoryClient{
+			stocks: map[string]*inventorypb.StockItem{
+				prodID: {ProductId: prodID, AvailableQuantity: 40},
+			},
+		}
+		svc := service.NewOrderService(repo, cartClient, prodClient, invClient, &mockDeliveryClient{}, 5, nil)
+
+		_, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+			UserID: uid, ShippingAddress: "123 St", OrderType: "COD", IdempotencyKey: "k-var-missing",
+		})
+		if err == nil {
+			t.Fatal("expected BadRequest when variantId is missing for varianted product, got nil")
+		}
+	})
 }

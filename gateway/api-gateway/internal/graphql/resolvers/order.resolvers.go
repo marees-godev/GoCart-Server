@@ -598,9 +598,15 @@ func mapProtoOrderToGraphQL(o *orderpb.Order) *model.Order {
 		discount := it.GetDiscount()
 		totalPrice := it.GetTotalPrice()
 
+		var variantID *string
+		if vid := it.GetVariantId(); vid != "" {
+			variantID = &vid
+		}
+
 		items[i] = &model.OrderItem{
 			ID:          it.GetId(),
 			ProductID:   it.GetProductId(),
+			VariantID:   variantID,
 			StoreID:     storeID,
 			Sku:         sku,
 			ProductName: prodName,

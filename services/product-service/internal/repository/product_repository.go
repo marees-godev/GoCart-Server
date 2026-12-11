@@ -1598,7 +1598,23 @@ func (r *pgProductRepository) SyncInventoryStock(ctx context.Context, productID 
 			}
 		}
 	} else {
-		if availableQuantity <= 0 {
+		var totalStock int
+		var variantCount int
+		err = tx.QueryRow(ctx, `
+			SELECT COALESCE(SUM(stock), 0), COUNT(*)
+			FROM product_variants
+			WHERE product_id = $1 AND deleted_at IS NULL;
+		`, productID).Scan(&totalStock, &variantCount)
+		if err != nil {
+			return appErrors.Internal(err, "failed to check variant stock during inventory sync")
+		}
+
+		effectiveStock := availableQuantity
+		if variantCount > 0 {
+			effectiveStock = totalStock
+		}
+
+		if effectiveStock <= 0 {
 			_, err = tx.Exec(ctx, `
 				UPDATE products
 				SET status = 'OUT_OF_STOCK', updated_at = NOW()

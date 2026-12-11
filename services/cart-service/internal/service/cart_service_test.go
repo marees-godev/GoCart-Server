@@ -425,9 +425,14 @@ type mockInventoryClient struct {
 	err    error
 }
 
-func (m *mockInventoryClient) GetStock(ctx context.Context, productID string) (*inventorypb.StockItem, error) {
+func (m *mockInventoryClient) GetStock(ctx context.Context, productID, variantID string) (*inventorypb.StockItem, error) {
 	if m.err != nil {
 		return nil, m.err
+	}
+	if variantID != "" {
+		if s, ok := m.stocks[productID+":"+variantID]; ok {
+			return s, nil
+		}
 	}
 	s, ok := m.stocks[productID]
 	if !ok {
@@ -754,9 +759,12 @@ func TestCartService_AddCartItem_AuthoritativePricingAndVariantValidation(t *tes
 	})
 
 	t.Run("authoritative base pricing overrides untrusted client price", func(t *testing.T) {
+		prodClient.products["prod-base"] = &productpb.Product{
+			Id: "prod-base", StoreId: "store-1", Name: "Base Product", Price: 99.99, Status: string(productpb.StatusInStock),
+		}
 		cart, err := svc.AddCartItem(ctx, dto.AddCartItemRequest{
 			UserID:    "user-auth-price",
-			ProductID: "prod-catalog",
+			ProductID: "prod-base",
 			UnitPrice: 0.01,
 			Quantity:  2,
 		})
@@ -866,6 +874,64 @@ func TestCartService_ValidateCart_VariantValidation(t *testing.T) {
 	}
 	if len(res.Errors) == 0 || res.Errors[0].Code != dto.ErrCodeProductNotFound {
 		t.Errorf("expected product variant not found error, got %+v", res.Errors)
+	}
+}
+
+func TestCartService_AddCartItem_RequiresVariantWhenProductHasVariants(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockCartRepo()
+	prodClient := &mockProductClient{
+		products: map[string]*productpb.Product{
+			"prod-v": {
+				Id: "prod-v", StoreId: "store-1", Price: 50, Status: string(productpb.StatusPublished),
+				Variants: []*productpb.ProductVariant{{Id: "var-1", Price: 60}},
+			},
+		},
+	}
+	svc := service.NewCartServiceWithClients(repo, prodClient, nil, 5, 3600, nil)
+
+	_, err := svc.AddCartItem(ctx, dto.AddCartItemRequest{
+		UserID: "user-1", ProductID: "prod-v", Quantity: 1,
+	})
+	if err == nil {
+		t.Fatal("expected BadRequest when adding varianted product without variantId")
+	}
+}
+
+func TestCartService_ValidateCart_ChecksVariantSpecificStock(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockCartRepo()
+	prodClient := &mockProductClient{
+		products: map[string]*productpb.Product{
+			"prod-v": {
+				Id: "prod-v", StoreId: "store-1", Price: 50, Status: string(productpb.StatusPublished),
+				Variants: []*productpb.ProductVariant{
+					{Id: "var-oos", Price: 60},
+					{Id: "var-ok", Price: 70},
+				},
+			},
+		},
+	}
+	invClient := &mockInventoryClient{
+		stocks: map[string]*inventorypb.StockItem{
+			"prod-v:var-oos": {ProductId: "prod-v", VariantId: "var-oos", AvailableQuantity: 0},
+			"prod-v:var-ok":  {ProductId: "prod-v", VariantId: "var-ok", AvailableQuantity: 10},
+		},
+	}
+	svc := service.NewCartServiceWithClients(repo, prodClient, invClient, 5, 3600, nil)
+	vID := "var-oos"
+	if _, err := svc.AddCartItem(ctx, dto.AddCartItemRequest{
+		UserID: "user-2", ProductID: "prod-v", VariantID: &vID, Quantity: 1,
+	}); err != nil {
+		t.Fatalf("failed to add item: %v", err)
+	}
+
+	res, err := svc.ValidateCart(ctx, "user-2")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.IsValid || len(res.Errors) == 0 || res.Errors[0].Code != dto.ErrCodeOutOfStock {
+		t.Fatalf("expected out-of-stock validation error for var-oos, got isValid=%v errors=%+v", res.IsValid, res.Errors)
 	}
 }
 

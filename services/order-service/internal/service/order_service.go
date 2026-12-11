@@ -18,6 +18,7 @@ import (
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
+	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
@@ -199,7 +200,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		// 2a. Revalidate stock availability with Inventory Service
 		if s.inventoryClient != nil {
 			callCtx, cancel := context.WithTimeout(ctx, s.clientTimeout)
-			stock, invErr := s.inventoryClient.GetStock(callCtx, item.ProductID)
+			stock, invErr := s.inventoryClient.GetStock(callCtx, item.ProductID, item.VariantID)
 			cancel()
 
 			if invErr != nil {
@@ -255,8 +256,16 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 				return nil, appErrors.NotFound(fmt.Sprintf("product %s not found", item.ProductID))
 			}
 
+			if item.VariantID == "" && len(product.GetVariants()) > 0 {
+				return nil, appErrors.BadRequest(fmt.Sprintf("variant_id is required for product %s", item.ProductID))
+			}
+
 			prodStatus := strings.ToUpper(strings.TrimSpace(product.GetStatus()))
-			if prodStatus != "PUBLISHED" && prodStatus != "IN_STOCK" && prodStatus != "ACTIVE" {
+			if item.VariantID == "" {
+				if prodStatus != "PUBLISHED" && prodStatus != "IN_STOCK" && prodStatus != "ACTIVE" {
+					return nil, appErrors.BadRequest(fmt.Sprintf("product %s is currently unavailable (status: %s)", item.ProductID, product.GetStatus()))
+				}
+			} else if prodStatus == "DRAFT" || prodStatus == "PENDING_REVIEW" || prodStatus == "UNPUBLISHED" || prodStatus == "SUSPENDED" || prodStatus == "DELETED" || prodStatus == "DISCONTINUED" {
 				return nil, appErrors.BadRequest(fmt.Sprintf("product %s is currently unavailable (status: %s)", item.ProductID, product.GetStatus()))
 			}
 
@@ -273,6 +282,29 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 				storeID = product.GetStoreId()
 			}
 			taxRate = product.GetTax()
+
+			if item.VariantID != "" {
+				var matchedVariant *productpb.ProductVariant
+				for _, v := range product.GetVariants() {
+					if v.GetId() == item.VariantID {
+						matchedVariant = v
+						break
+					}
+				}
+				if matchedVariant == nil {
+					return nil, appErrors.NotFound(fmt.Sprintf("variant %s not found for product %s", item.VariantID, item.ProductID))
+				}
+				vStatus := strings.ToUpper(strings.TrimSpace(matchedVariant.GetStatus()))
+				if vStatus != "" && vStatus != "PUBLISHED" && vStatus != "IN_STOCK" && vStatus != "ACTIVE" && vStatus != "LOW_STOCK" {
+					return nil, appErrors.BadRequest(fmt.Sprintf("variant %s for product %s is currently unavailable (status: %s)", item.VariantID, item.ProductID, matchedVariant.GetStatus()))
+				}
+				if matchedVariant.GetPrice() > 0 {
+					unitPrice = matchedVariant.GetPrice()
+				}
+				if matchedVariant.GetSku() != "" {
+					sku = matchedVariant.GetSku()
+				}
+			}
 		}
 
 		if unitPrice < 0 {
@@ -460,6 +492,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 
 			itemPayloads = append(itemPayloads, events.OrderItemPayload{
 				ProductID:   it.productID,
+				VariantID:   it.variantID,
 				StoreID:     storeID,
 				SKU:         it.sku,
 				ProductName: it.productName,

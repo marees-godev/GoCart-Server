@@ -216,7 +216,7 @@ func TestSharedRoles_CartAccessAndCrossUserProtection(t *testing.T) {
 			t.Fatalf("expected forbidden error accessing another user's cart")
 		}
 
-		_, err = resolver.Mutation().RemoveFromCart(attackerCtx, &victimUserID, "prod-1")
+		_, err = resolver.Mutation().RemoveFromCart(attackerCtx, &victimUserID, "prod-1", nil)
 		if err == nil {
 			t.Fatalf("expected forbidden error removing from another user's cart")
 		}

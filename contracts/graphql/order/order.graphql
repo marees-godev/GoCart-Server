@@ -6,6 +6,7 @@ enum OrderType {
 type OrderItem {
   id: ID!
   productId: String!
+  variantId: String
   storeId: String
   sku: String
   productName: String

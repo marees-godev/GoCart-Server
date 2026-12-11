@@ -330,10 +330,17 @@ type inMemInventoryClient struct {
 	reservations map[string][]*inventorypb.ReservationItem
 }
 
-func (i *inMemInventoryClient) GetStock(ctx context.Context, id string) (*inventorypb.StockItem, error) {
+func (i *inMemInventoryClient) GetStock(ctx context.Context, id, variantID string) (*inventorypb.StockItem, error) {
 	i.mu.RLock()
 	defer i.mu.RUnlock()
-	st, ok := i.stocks[id]
+	var st *inventorypb.StockItem
+	var ok bool
+	if variantID != "" {
+		st, ok = i.stocks[id+":"+variantID]
+	}
+	if !ok {
+		st, ok = i.stocks[id]
+	}
 	if !ok {
 		return nil, status.Error(codes.NotFound, "stock not found")
 	}

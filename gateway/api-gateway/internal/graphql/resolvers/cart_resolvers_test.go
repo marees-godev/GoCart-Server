@@ -238,7 +238,7 @@ func TestCartResolvers_RemoveFromCart_Success(t *testing.T) {
 		Role:   "CUSTOMER",
 	})
 
-	cart, err := r.RemoveFromCart(ctx, nil, "prod-1")
+	cart, err := r.RemoveFromCart(ctx, nil, "prod-1", nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -277,5 +277,49 @@ func TestCartResolvers_ClearCart_Success(t *testing.T) {
 	}
 	if mockCart.lastClearReq.UserId != "jwt-user-42" {
 		t.Errorf("expected gRPC request UserId to be jwt-user-42 from JWT, got %s", mockCart.lastClearReq.UserId)
+	}
+}
+
+func TestCartResolvers_AddToCart_PassesVariantIDAndPrice(t *testing.T) {
+	mockCart := &mockCartClient{
+		addResp: &cartpb.AddCartItemResponse{
+			Cart: &cartpb.Cart{
+				Id:     "cart-1",
+				UserId: "jwt-user-42",
+				Items: []*cartpb.CartItem{
+					{Id: "item-1", ProductId: "prod-1", VariantId: "var-2", Quantity: 2, UnitPrice: 149.5},
+				},
+			},
+		},
+	}
+	mockProd := &mockProductClient{
+		getResp: &productpb.GetProductResponse{
+			Product: &productpb.Product{
+				Id: "prod-1", StoreId: "store-1", Price: 100.0,
+				Variants: []*productpb.ProductVariant{
+					{Id: "var-2", Price: 149.5},
+				},
+			},
+		},
+	}
+
+	clients := &grpc.Clients{CartClient: mockCart, ProductClient: mockProd}
+	r := &mutationResolver{Resolver: &Resolver{Clients: clients}}
+
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "jwt-user-42", Role: "CUSTOMER"})
+	vID := "var-2"
+	cart, err := r.AddToCart(ctx, model.AddToCartInput{
+		ProductID: "prod-1",
+		VariantID: &vID,
+		Quantity:  2,
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if mockCart.lastAddReq.VariantId != "var-2" || mockCart.lastAddReq.UnitPrice != 149.5 {
+		t.Fatalf("expected VariantId=var-2 and UnitPrice=149.5, got %+v", mockCart.lastAddReq)
+	}
+	if len(cart.Items) != 1 || cart.Items[0].VariantID == nil || *cart.Items[0].VariantID != "var-2" {
+		t.Fatalf("expected model CartItem VariantID=var-2, got %+v", cart.Items)
 	}
 }

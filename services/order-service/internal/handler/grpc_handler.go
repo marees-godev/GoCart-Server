@@ -247,6 +247,7 @@ func mapModelToProtoOrder(o *model.Order) *orderpb.Order {
 		protoItems[i] = &orderpb.OrderItem{
 			Id:          it.ID,
 			ProductId:   it.ProductID,
+			VariantId:   it.VariantID,
 			StoreId:     it.StoreID,
 			Sku:         it.SKU,
 			ProductName: it.ProductName,
