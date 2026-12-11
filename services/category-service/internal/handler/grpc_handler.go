@@ -44,6 +44,7 @@ func (h *CategoryGRPCHandler) CreateCategory(ctx context.Context, req *categoryp
 
 	createReq := dto.CreateCategoryRequest{
 		Name:             req.Name,
+		Icon:             req.Icon,
 		ParentCategoryID: parentIDPtr,
 		Description:      req.Description,
 		IsActive:         req.IsActive,
@@ -172,6 +173,9 @@ func (h *CategoryGRPCHandler) UpdateCategory(ctx context.Context, req *categoryp
 	}
 	if req.IsActive != nil {
 		updateReq.IsActive = req.IsActive
+	}
+	if req.Icon != nil {
+		updateReq.Icon = req.Icon
 	}
 
 	cat, err := h.categoryService.UpdateCategory(ctx, updateReq)

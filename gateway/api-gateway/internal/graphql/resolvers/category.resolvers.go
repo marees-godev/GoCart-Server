@@ -6,7 +6,9 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
 	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
@@ -31,8 +33,19 @@ func (r *mutationResolver) CreateCategory(ctx context.Context, input model.Creat
 		desc = *input.Description
 	}
 
+	resolvedIcon, err := resolveCategoryIconInput(input.Icon, input.IconUpload)
+	if err != nil {
+		return nil, err
+	}
+
+	icon := ""
+	if resolvedIcon != nil {
+		icon = *resolvedIcon
+	}
+
 	req := &categorypb.CreateCategoryRequest{
 		Name:             input.Name,
+		Icon:             icon,
 		ParentCategoryId: parentID,
 		Description:      desc,
 		IsActive:         input.IsActive,
@@ -68,9 +81,15 @@ func (r *mutationResolver) UpdateCategory(ctx context.Context, id string, input 
 		parentID = *input.ParentCategoryID
 	}
 
+	resolvedIcon, err := resolveCategoryIconInput(input.Icon, input.IconUpload)
+	if err != nil {
+		return nil, err
+	}
+
 	req := &categorypb.UpdateCategoryRequest{
 		Id:               id,
 		Name:             name,
+		Icon:             resolvedIcon,
 		Description:      desc,
 		ParentCategoryId: parentID,
 		IsActive:         input.IsActive,
@@ -233,6 +252,23 @@ func (r *queryResolver) ValidateCategoryForAssignment(ctx context.Context, categ
 //   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
 //     it when you're done.
 //   - You have helper methods in this file. Move them out to keep these resolver files clean.
+func resolveCategoryIconInput(icon *string, iconUpload *graphql.Upload) (*string, error) {
+	hasIcon := icon != nil && strings.TrimSpace(*icon) != ""
+	hasUpload := iconUpload != nil
+	if hasIcon && hasUpload {
+		return nil, appErrors.BadRequest("provide either icon or iconUpload, not both; each category supports only one icon")
+	}
+	if hasUpload {
+		dataURL, err := processUpload(iconUpload)
+		if err != nil {
+			return nil, appErrors.BadRequest("failed to process uploaded icon: " + err.Error())
+		}
+		if dataURL != "" {
+			return &dataURL, nil
+		}
+	}
+	return icon, nil
+}
 func (r *Resolver) getCategoryClient() (categorypb.CategoryServiceClient, error) {
 	if r.Clients != nil && r.Clients.CategoryClient != nil {
 		return r.Clients.CategoryClient, nil

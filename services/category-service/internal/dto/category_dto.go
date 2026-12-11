@@ -9,6 +9,7 @@ import (
 
 type CreateCategoryRequest struct {
 	Name             string  `json:"name"`
+	Icon             string  `json:"icon,omitempty"`
 	ParentCategoryID *string `json:"parent_category_id,omitempty"`
 	Description      string  `json:"description"`
 	IsActive         *bool   `json:"is_active,omitempty"`
@@ -17,6 +18,7 @@ type CreateCategoryRequest struct {
 type UpdateCategoryRequest struct {
 	ID               string  `json:"id"`
 	Name             *string `json:"name,omitempty"`
+	Icon             *string `json:"icon,omitempty"`
 	ParentCategoryID *string `json:"parent_category_id,omitempty"`
 	ClearParent      bool    `json:"clear_parent,omitempty"`
 	Description      *string `json:"description,omitempty"`
@@ -49,6 +51,7 @@ func ToCategoryPB(cat *model.Category) *categorypb.Category {
 	return &categorypb.Category{
 		Id:               cat.ID,
 		Name:             cat.Name,
+		Icon:             model.ResolveCategoryIcon(cat.Name, cat.Icon),
 		ParentCategoryId: parentID,
 		Description:      cat.Description,
 		IsActive:         cat.IsActive,

@@ -1,6 +1,7 @@
 type Category {
   id: ID!
   name: String!
+  icon: String!
   parentCategoryId: String
   description: String
   isActive: Boolean!
@@ -26,6 +27,8 @@ type ValidateCategoryResponse {
 
 input CreateCategoryInput {
   name: String!
+  icon: String
+  iconUpload: Upload
   parentCategoryId: String
   description: String
   isActive: Boolean
@@ -33,6 +36,8 @@ input CreateCategoryInput {
 
 input UpdateCategoryInput {
   name: String
+  icon: String
+  iconUpload: Upload
   parentCategoryId: String
   description: String
   isActive: Boolean

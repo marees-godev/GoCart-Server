@@ -1,6 +1,8 @@
 package maps
 
 import (
+	"strings"
+
 	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 )
@@ -31,9 +33,15 @@ func MapCategory(c *categorypb.Category) *model.Category {
 		updatedAt = &c.UpdatedAt
 	}
 
+	icon := strings.TrimSpace(c.Icon)
+	if icon == "" {
+		icon = "tag"
+	}
+
 	return &model.Category{
 		ID:               c.Id,
 		Name:             c.Name,
+		Icon:             icon,
 		ParentCategoryID: parentID,
 		Description:      desc,
 		IsActive:         c.IsActive,
