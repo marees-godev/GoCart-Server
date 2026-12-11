@@ -22,6 +22,7 @@ message Category {
   string updated_at = 7;
   string parent_category_id = 8;
   bool is_active = 9;
+  string icon = 10;
 }
 
 message CreateCategoryRequest {
@@ -29,6 +30,7 @@ message CreateCategoryRequest {
   string description = 4;
   string parent_category_id = 5;
   optional bool is_active = 6;
+  string icon = 7;
 }
 
 message CreateCategoryResponse {
@@ -72,6 +74,7 @@ message UpdateCategoryRequest {
   string description = 4;
   string parent_category_id = 5;
   optional bool is_active = 6;
+  optional string icon = 7;
 }
 
 message UpdateCategoryResponse {

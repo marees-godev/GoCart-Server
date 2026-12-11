@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"strings"
 	"time"
 
@@ -353,10 +356,115 @@ func (h *Handler) HandleQuery(c *fiber.Ctx) error {
 	return adaptor.HTTPHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(ctx)
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") && len(rawBody) > 0 {
-			r.Body = io.NopCloser(bytes.NewReader(rawBody))
+			ct, bodyBytes := normalizeGraphQLMultipart(r.Header.Get("Content-Type"), rawBody)
+			r.Header.Set("Content-Type", ct)
+			r.ContentLength = int64(len(bodyBytes))
+			r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 		}
 		h.server.ServeHTTP(w, r)
 	}))(c)
+}
+
+type multipartPartData struct {
+	name        string
+	filename    string
+	contentType string
+	data        []byte
+}
+
+// normalizeGraphQLMultipart ensures "operations" and "map" appear before file parts,
+// as required by gqlgen's multipart parser regardless of client field order.
+func normalizeGraphQLMultipart(contentType string, rawBody []byte) (string, []byte) {
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil || params["boundary"] == "" {
+		return contentType, rawBody
+	}
+
+	mr := multipart.NewReader(bytes.NewReader(rawBody), params["boundary"])
+	var opsPart, mapPart *multipartPartData
+	var otherParts []multipartPartData
+	var order []string
+
+	for {
+		p, err := mr.NextPart()
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return contentType, rawBody
+		}
+		data, err := io.ReadAll(p)
+		_ = p.Close()
+		if err != nil {
+			return contentType, rawBody
+		}
+
+		part := multipartPartData{
+			name:        p.FormName(),
+			filename:    p.FileName(),
+			contentType: p.Header.Get("Content-Type"),
+			data:        data,
+		}
+		order = append(order, part.name)
+		switch part.name {
+		case "operations":
+			opsPart = &part
+		case "map":
+			mapPart = &part
+		default:
+			otherParts = append(otherParts, part)
+		}
+	}
+
+	if opsPart == nil {
+		return contentType, rawBody
+	}
+	if len(order) >= 1 && order[0] == "operations" && (mapPart == nil || (len(order) >= 2 && order[1] == "map")) {
+		return contentType, rawBody
+	}
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+
+	ordered := make([]multipartPartData, 0, len(order))
+	ordered = append(ordered, *opsPart)
+	if mapPart != nil {
+		ordered = append(ordered, *mapPart)
+	}
+	ordered = append(ordered, otherParts...)
+
+	for _, part := range ordered {
+		var hdr textproto.MIMEHeader
+		if part.filename != "" {
+			hdr = make(textproto.MIMEHeader)
+			hdr.Set("Content-Disposition", `form-data; name="`+escapeQuotes(part.name)+`"; filename="`+escapeQuotes(part.filename)+`"`)
+			if part.contentType != "" {
+				hdr.Set("Content-Type", part.contentType)
+			} else {
+				hdr.Set("Content-Type", "application/octet-stream")
+			}
+			w, err := mw.CreatePart(hdr)
+			if err != nil {
+				return contentType, rawBody
+			}
+			if _, err := w.Write(part.data); err != nil {
+				return contentType, rawBody
+			}
+		} else {
+			if err := mw.WriteField(part.name, string(part.data)); err != nil {
+				return contentType, rawBody
+			}
+		}
+	}
+
+	if err := mw.Close(); err != nil {
+		return contentType, rawBody
+	}
+	return mw.FormDataContentType(), buf.Bytes()
+}
+
+func escapeQuotes(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s)
 }
 
 func (h *Handler) HandlePlayground(c *fiber.Ctx) error {

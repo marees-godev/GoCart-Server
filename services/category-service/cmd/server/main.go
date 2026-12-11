@@ -19,6 +19,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/logger"
 	"github.com/marees-godev/GoCart-Server/pkg/metrics"
 	"github.com/marees-godev/GoCart-Server/pkg/middleware"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/pkg/tracing"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/config"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/handler"
@@ -88,8 +89,23 @@ func main() {
 	}
 
 	// 5. Initialize application layers
+	s3Client, err := storage.NewS3Client(ctx, storage.Config{
+		Endpoint:        cfg.Storage.Endpoint,
+		Region:          cfg.Storage.Region,
+		AccessKeyID:     cfg.Storage.AccessKeyID,
+		SecretAccessKey: cfg.Storage.SecretAccessKey,
+		Bucket:          cfg.Storage.Bucket,
+		PublicURLPrefix: cfg.Storage.PublicURLPrefix,
+	})
+	var uploader storage.Uploader
+	if err != nil {
+		log.Warn("Failed to initialize S3 storage client for category service", "error", err)
+	} else if s3Client != nil {
+		uploader = s3Client
+	}
+
 	categoryRepo := repository.NewCategoryRepository(db.Pool, log)
-	categoryService := service.NewCategoryService(categoryRepo, log)
+	categoryService := service.NewCategoryServiceWithStorage(categoryRepo, uploader, log)
 	categoryGRPCHandler := handler.NewCategoryGRPCHandler(categoryService, log)
 
 	// 6. Setup gRPC Server with role-based auth interceptor

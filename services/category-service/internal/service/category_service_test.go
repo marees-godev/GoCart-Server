@@ -2,12 +2,15 @@ package service_test
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/service"
@@ -455,5 +458,168 @@ func TestCategoryService_AvailabilityControls(t *testing.T) {
 	}
 	if !validCat.IsActive {
 		t.Errorf("expected validated category to be active")
+	}
+}
+
+func TestCategoryService_IconMappingAndFallback(t *testing.T) {
+	repo := newMockCategoryRepo()
+	svc := service.NewCategoryService(repo)
+	ctx := context.Background()
+
+	// 1. Auto-mapped icon by category name
+	elec, err := svc.CreateCategory(ctx, dto.CreateCategoryRequest{Name: "Electronics"})
+	if err != nil {
+		t.Fatalf("failed to create Electronics: %v", err)
+	}
+	if elec.Icon != "cpu" {
+		t.Errorf("expected icon 'cpu' for Electronics, got %q", elec.Icon)
+	}
+
+	// 2. Fallback icon when category name has no specific mapping
+	misc, err := svc.CreateCategory(ctx, dto.CreateCategoryRequest{Name: "Collectibles"})
+	if err != nil {
+		t.Fatalf("failed to create Collectibles: %v", err)
+	}
+	if misc.Icon != model.DefaultCategoryIcon {
+		t.Errorf("expected fallback icon %q for Collectibles, got %q", model.DefaultCategoryIcon, misc.Icon)
+	}
+
+	// 3. Explicit icon overrides auto-mapping
+	custom, err := svc.CreateCategory(ctx, dto.CreateCategoryRequest{Name: "Sports", Icon: "trophy"})
+	if err != nil {
+		t.Fatalf("failed to create Sports with explicit icon: %v", err)
+	}
+	if custom.Icon != "trophy" {
+		t.Errorf("expected explicit icon 'trophy', got %q", custom.Icon)
+	}
+
+	// 4. Update icon
+	newIcon := "medal"
+	updated, err := svc.UpdateCategory(ctx, dto.UpdateCategoryRequest{ID: custom.ID, Icon: &newIcon})
+	if err != nil {
+		t.Fatalf("failed to update icon: %v", err)
+	}
+	if updated.Icon != "medal" {
+		t.Errorf("expected updated icon 'medal', got %q", updated.Icon)
+	}
+
+	// 5. Existing category in repo with empty icon resolves icon on read/list
+	rawID := "cat-legacy-1"
+	repo.categories[rawID] = &model.Category{ID: rawID, Name: "Books & Media", IsActive: true}
+	fetched, err := svc.GetCategory(ctx, rawID)
+	if err != nil {
+		t.Fatalf("GetCategory failed: %v", err)
+	}
+	if fetched.Icon != "book-open" {
+		t.Errorf("expected resolved icon 'book-open' on GetCategory, got %q", fetched.Icon)
+	}
+}
+
+type mockCategoryUploader struct {
+	uploadCount int
+	lastKey     string
+	lastType    string
+	deletedKeys []string
+	uploadErr   error
+}
+
+var _ storage.Uploader = (*mockCategoryUploader)(nil)
+
+func (m *mockCategoryUploader) Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, error) {
+	return m.UploadBytes(ctx, key, nil, contentType)
+}
+
+func (m *mockCategoryUploader) UploadBytes(ctx context.Context, key string, data []byte, contentType string) (string, error) {
+	if m.uploadErr != nil {
+		return "", m.uploadErr
+	}
+	m.uploadCount++
+	m.lastKey = key
+	m.lastType = contentType
+	return "https://cdn.example.com/" + key, nil
+}
+
+func (m *mockCategoryUploader) Delete(ctx context.Context, key string) error {
+	m.deletedKeys = append(m.deletedKeys, key)
+	return nil
+}
+
+func (m *mockCategoryUploader) GetPublicURL(key string) string {
+	return "https://cdn.example.com/" + key
+}
+
+func (m *mockCategoryUploader) GenerateKey(prefix, filename string) string {
+	return fmt.Sprintf("%s/%d-%s", prefix, m.uploadCount+1, filename)
+}
+
+func (m *mockCategoryUploader) GetPresignedPutURL(ctx context.Context, key string, contentType string, expiry time.Duration) (string, error) {
+	return "", nil
+}
+
+func TestCategoryService_IconAttachmentUpload(t *testing.T) {
+	repo := newMockCategoryRepo()
+	uploader := &mockCategoryUploader{}
+	svc := service.NewCategoryServiceWithStorage(repo, uploader)
+	ctx := context.Background()
+
+	pngB64 := base64.StdEncoding.EncodeToString([]byte("fake-png-bytes"))
+	created, err := svc.CreateCategory(ctx, dto.CreateCategoryRequest{
+		Name: "Audio Gear",
+		Icon: "data:image/png;base64," + pngB64,
+	})
+	if err != nil {
+		t.Fatalf("CreateCategory with icon attachment failed: %v", err)
+	}
+	expectedCreateURL := "https://cdn.example.com/categories/icons/1-icon.png"
+	if created.Icon != expectedCreateURL {
+		t.Errorf("expected uploaded icon URL %q, got %q", expectedCreateURL, created.Icon)
+	}
+	if uploader.lastType != "image/png" {
+		t.Errorf("expected contentType image/png, got %q", uploader.lastType)
+	}
+
+	// Updating with a new attachment replaces the single icon and deletes the previous S3 object
+	svgB64 := base64.StdEncoding.EncodeToString([]byte("<svg></svg>"))
+	svgDataURL := "data:image/svg+xml;base64," + svgB64
+	updated, err := svc.UpdateCategory(ctx, dto.UpdateCategoryRequest{
+		ID:   created.ID,
+		Icon: &svgDataURL,
+	})
+	if err != nil {
+		t.Fatalf("UpdateCategory with icon attachment failed: %v", err)
+	}
+	expectedUpdateURL := "https://cdn.example.com/categories/icons/2-icon.svg"
+	if updated.Icon != expectedUpdateURL {
+		t.Errorf("expected updated icon URL %q, got %q", expectedUpdateURL, updated.Icon)
+	}
+	if len(uploader.deletedKeys) != 1 || uploader.deletedKeys[0] != "categories/icons/1-icon.png" {
+		t.Errorf("expected old icon key to be deleted on replacement, got %+v", uploader.deletedKeys)
+	}
+
+	// Deleting the category cleans up its uploaded icon
+	if err := svc.DeleteCategory(ctx, created.ID); err != nil {
+		t.Fatalf("DeleteCategory failed: %v", err)
+	}
+	if len(uploader.deletedKeys) != 2 || uploader.deletedKeys[1] != "categories/icons/2-icon.svg" {
+		t.Errorf("expected current icon key to be deleted on category deletion, got %+v", uploader.deletedKeys)
+	}
+
+	// Reject unsupported MIME type
+	_, err = svc.CreateCategory(ctx, dto.CreateCategoryRequest{
+		Name: "Documents",
+		Icon: "data:application/pdf;base64," + pngB64,
+	})
+	if err == nil {
+		t.Fatal("expected error for unsupported icon attachment MIME type")
+	}
+
+	// Reject upload when storage is not configured
+	noStorageSvc := service.NewCategoryService(repo)
+	_, err = noStorageSvc.CreateCategory(ctx, dto.CreateCategoryRequest{
+		Name: "Cameras",
+		Icon: "data:image/png;base64," + pngB64,
+	})
+	if err == nil {
+		t.Fatal("expected error when storage uploader is nil")
 	}
 }

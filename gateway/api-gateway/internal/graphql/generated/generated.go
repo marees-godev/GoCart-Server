@@ -128,6 +128,7 @@ type ComplexityRoot struct {
 		CreatedAt        func(childComplexity int) int
 		Description      func(childComplexity int) int
 		ID               func(childComplexity int) int
+		Icon             func(childComplexity int) int
 		IsActive         func(childComplexity int) int
 		Name             func(childComplexity int) int
 		ParentCategoryID func(childComplexity int) int
@@ -1751,6 +1752,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Category.ID(childComplexity), true
+
+	case "Category.icon":
+		if e.complexity.Category.Icon == nil {
+			break
+		}
+
+		return e.complexity.Category.Icon(childComplexity), true
 
 	case "Category.isActive":
 		if e.complexity.Category.IsActive == nil {
@@ -8258,6 +8266,7 @@ extend type Mutation {
 	{Name: "../../../../../contracts/graphql/category/category.graphql", Input: `type Category {
   id: ID!
   name: String!
+  icon: String!
   parentCategoryId: String
   description: String
   isActive: Boolean!
@@ -8283,6 +8292,8 @@ type ValidateCategoryResponse {
 
 input CreateCategoryInput {
   name: String!
+  icon: String
+  iconUpload: Upload
   parentCategoryId: String
   description: String
   isActive: Boolean
@@ -8290,6 +8301,8 @@ input CreateCategoryInput {
 
 input UpdateCategoryInput {
   name: String
+  icon: String
+  iconUpload: Upload
   parentCategoryId: String
   description: String
   isActive: Boolean
@@ -15684,6 +15697,50 @@ func (ec *executionContext) fieldContext_Category_name(_ context.Context, field 
 	return fc, nil
 }
 
+func (ec *executionContext) _Category_icon(ctx context.Context, field graphql.CollectedField, obj *model.Category) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Category_icon(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Icon, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Category_icon(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Category",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Category_parentCategoryId(ctx context.Context, field graphql.CollectedField, obj *model.Category) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Category_parentCategoryId(ctx, field)
 	if err != nil {
@@ -16023,6 +16080,8 @@ func (ec *executionContext) fieldContext_CategoryList_categories(_ context.Conte
 				return ec.fieldContext_Category_id(ctx, field)
 			case "name":
 				return ec.fieldContext_Category_name(ctx, field)
+			case "icon":
+				return ec.fieldContext_Category_icon(ctx, field)
 			case "parentCategoryId":
 				return ec.fieldContext_Category_parentCategoryId(ctx, field)
 			case "description":
@@ -27517,6 +27576,8 @@ func (ec *executionContext) fieldContext_Mutation_createCategory(ctx context.Con
 				return ec.fieldContext_Category_id(ctx, field)
 			case "name":
 				return ec.fieldContext_Category_name(ctx, field)
+			case "icon":
+				return ec.fieldContext_Category_icon(ctx, field)
 			case "parentCategoryId":
 				return ec.fieldContext_Category_parentCategoryId(ctx, field)
 			case "description":
@@ -27609,6 +27670,8 @@ func (ec *executionContext) fieldContext_Mutation_updateCategory(ctx context.Con
 				return ec.fieldContext_Category_id(ctx, field)
 			case "name":
 				return ec.fieldContext_Category_name(ctx, field)
+			case "icon":
+				return ec.fieldContext_Category_icon(ctx, field)
 			case "parentCategoryId":
 				return ec.fieldContext_Category_parentCategoryId(ctx, field)
 			case "description":
@@ -45013,6 +45076,8 @@ func (ec *executionContext) fieldContext_Query_category(ctx context.Context, fie
 				return ec.fieldContext_Category_id(ctx, field)
 			case "name":
 				return ec.fieldContext_Category_name(ctx, field)
+			case "icon":
+				return ec.fieldContext_Category_icon(ctx, field)
 			case "parentCategoryId":
 				return ec.fieldContext_Category_parentCategoryId(ctx, field)
 			case "description":
@@ -57502,6 +57567,8 @@ func (ec *executionContext) fieldContext_ValidateCategoryResponse_category(_ con
 				return ec.fieldContext_Category_id(ctx, field)
 			case "name":
 				return ec.fieldContext_Category_name(ctx, field)
+			case "icon":
+				return ec.fieldContext_Category_icon(ctx, field)
 			case "parentCategoryId":
 				return ec.fieldContext_Category_parentCategoryId(ctx, field)
 			case "description":
@@ -60456,7 +60523,7 @@ func (ec *executionContext) unmarshalInputCreateCategoryInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "parentCategoryId", "description", "isActive"}
+	fieldsInOrder := [...]string{"name", "icon", "iconUpload", "parentCategoryId", "description", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -60470,6 +60537,20 @@ func (ec *executionContext) unmarshalInputCreateCategoryInput(ctx context.Contex
 				return it, err
 			}
 			it.Name = data
+		case "icon":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("icon"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Icon = data
+		case "iconUpload":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("iconUpload"))
+			data, err := ec.unmarshalOUpload2ᚖgithubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚐUpload(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IconUpload = data
 		case "parentCategoryId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("parentCategoryId"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -62841,7 +62922,7 @@ func (ec *executionContext) unmarshalInputUpdateCategoryInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "parentCategoryId", "description", "isActive"}
+	fieldsInOrder := [...]string{"name", "icon", "iconUpload", "parentCategoryId", "description", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -62855,6 +62936,20 @@ func (ec *executionContext) unmarshalInputUpdateCategoryInput(ctx context.Contex
 				return it, err
 			}
 			it.Name = data
+		case "icon":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("icon"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Icon = data
+		case "iconUpload":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("iconUpload"))
+			data, err := ec.unmarshalOUpload2ᚖgithubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚐUpload(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IconUpload = data
 		case "parentCategoryId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("parentCategoryId"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -64512,6 +64607,11 @@ func (ec *executionContext) _Category(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "name":
 			out.Values[i] = ec._Category_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "icon":
+			out.Values[i] = ec._Category_icon(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

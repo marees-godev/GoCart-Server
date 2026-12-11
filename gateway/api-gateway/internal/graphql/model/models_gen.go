@@ -135,6 +135,7 @@ type CartItem struct {
 type Category struct {
 	ID               string  `json:"id"`
 	Name             string  `json:"name"`
+	Icon             string  `json:"icon"`
 	ParentCategoryID *string `json:"parentCategoryId,omitempty"`
 	Description      *string `json:"description,omitempty"`
 	IsActive         bool    `json:"isActive"`
@@ -205,10 +206,12 @@ type CreateAddressInput struct {
 }
 
 type CreateCategoryInput struct {
-	Name             string  `json:"name"`
-	ParentCategoryID *string `json:"parentCategoryId,omitempty"`
-	Description      *string `json:"description,omitempty"`
-	IsActive         *bool   `json:"isActive,omitempty"`
+	Name             string          `json:"name"`
+	Icon             *string         `json:"icon,omitempty"`
+	IconUpload       *graphql.Upload `json:"iconUpload,omitempty"`
+	ParentCategoryID *string         `json:"parentCategoryId,omitempty"`
+	Description      *string         `json:"description,omitempty"`
+	IsActive         *bool           `json:"isActive,omitempty"`
 }
 
 type CreateCouponInput struct {
@@ -1341,10 +1344,12 @@ type UpdateAddressInput struct {
 }
 
 type UpdateCategoryInput struct {
-	Name             *string `json:"name,omitempty"`
-	ParentCategoryID *string `json:"parentCategoryId,omitempty"`
-	Description      *string `json:"description,omitempty"`
-	IsActive         *bool   `json:"isActive,omitempty"`
+	Name             *string         `json:"name,omitempty"`
+	Icon             *string         `json:"icon,omitempty"`
+	IconUpload       *graphql.Upload `json:"iconUpload,omitempty"`
+	ParentCategoryID *string         `json:"parentCategoryId,omitempty"`
+	Description      *string         `json:"description,omitempty"`
+	IsActive         *bool           `json:"isActive,omitempty"`
 }
 
 type UpdateCouponInput struct {

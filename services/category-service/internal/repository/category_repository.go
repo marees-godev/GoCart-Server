@@ -41,11 +41,11 @@ func NewCategoryRepository(pool *pgxpool.Pool, log ...*slog.Logger) CategoryRepo
 func (r *pgCategoryRepository) CreateCategory(ctx context.Context, cat *model.Category) error {
 	query := `
 		INSERT INTO categories (
-			id, parent_category_id, name, description, is_active, created_at, updated_at
+			id, parent_category_id, name, icon, description, is_active, created_at, updated_at
 		) VALUES (
 			COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()),
 			NULLIF($2, '')::uuid,
-			$3, $4, $5, NOW(), NOW()
+			$3, NULLIF($4, ''), $5, $6, NOW(), NOW()
 		)
 		RETURNING id, created_at, updated_at
 	`
@@ -54,6 +54,7 @@ func (r *pgCategoryRepository) CreateCategory(ctx context.Context, cat *model.Ca
 		cat.ID,
 		cat.ParentCategoryID,
 		cat.Name,
+		cat.Icon,
 		cat.Description,
 		cat.IsActive,
 	).Scan(&cat.ID, &cat.CreatedAt, &cat.UpdatedAt)
@@ -74,7 +75,7 @@ func (r *pgCategoryRepository) CreateCategory(ctx context.Context, cat *model.Ca
 
 func (r *pgCategoryRepository) GetByID(ctx context.Context, id string) (*model.Category, error) {
 	query := `
-		SELECT id, parent_category_id, name, COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
+		SELECT id, parent_category_id, name, COALESCE(icon, ''), COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
 		FROM categories
 		WHERE id = $1 AND deleted_at IS NULL
 	`
@@ -84,6 +85,7 @@ func (r *pgCategoryRepository) GetByID(ctx context.Context, id string) (*model.C
 		&cat.ID,
 		&cat.ParentCategoryID,
 		&cat.Name,
+		&cat.Icon,
 		&cat.Description,
 		&cat.IsActive,
 		&cat.CreatedAt,
@@ -110,14 +112,14 @@ func (r *pgCategoryRepository) GetByNameAndParent(ctx context.Context, name stri
 
 	if parentCategoryID == nil || *parentCategoryID == "" {
 		query = `
-			SELECT id, parent_category_id, name, COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
+			SELECT id, parent_category_id, name, COALESCE(icon, ''), COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
 			FROM categories
 			WHERE LOWER(name) = LOWER($1) AND parent_category_id IS NULL AND deleted_at IS NULL
 		`
 		args = []any{name}
 	} else {
 		query = `
-			SELECT id, parent_category_id, name, COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
+			SELECT id, parent_category_id, name, COALESCE(icon, ''), COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
 			FROM categories
 			WHERE LOWER(name) = LOWER($1) AND parent_category_id = $2 AND deleted_at IS NULL
 		`
@@ -129,6 +131,7 @@ func (r *pgCategoryRepository) GetByNameAndParent(ctx context.Context, name stri
 		&cat.ID,
 		&cat.ParentCategoryID,
 		&cat.Name,
+		&cat.Icon,
 		&cat.Description,
 		&cat.IsActive,
 		&cat.CreatedAt,
@@ -181,7 +184,7 @@ func (r *pgCategoryRepository) ListCategory(ctx context.Context, filter dto.List
 	}
 
 	query := `
-		SELECT id, parent_category_id, name, COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
+		SELECT id, parent_category_id, name, COALESCE(icon, ''), COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
 		FROM categories
 		WHERE deleted_at IS NULL
 		  AND ($1::uuid IS NULL OR parent_category_id = $1)
@@ -206,6 +209,7 @@ func (r *pgCategoryRepository) ListCategory(ctx context.Context, filter dto.List
 			&cat.ID,
 			&cat.ParentCategoryID,
 			&cat.Name,
+			&cat.Icon,
 			&cat.Description,
 			&cat.IsActive,
 			&cat.CreatedAt,
@@ -245,7 +249,7 @@ func (r *pgCategoryRepository) GetChildren(ctx context.Context, parentCategoryID
 	}
 
 	query := `
-		SELECT id, parent_category_id, name, COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
+		SELECT id, parent_category_id, name, COALESCE(icon, ''), COALESCE(description, ''), is_active, created_at, updated_at, deleted_at
 		FROM categories
 		WHERE parent_category_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at ASC
@@ -268,6 +272,7 @@ func (r *pgCategoryRepository) GetChildren(ctx context.Context, parentCategoryID
 			&cat.ID,
 			&cat.ParentCategoryID,
 			&cat.Name,
+			&cat.Icon,
 			&cat.Description,
 			&cat.IsActive,
 			&cat.CreatedAt,
@@ -289,9 +294,10 @@ func (r *pgCategoryRepository) UpdateCategory(ctx context.Context, cat *model.Ca
 	query := `
 		UPDATE categories
 		SET name = $2,
-		    parent_category_id = NULLIF($3, '')::uuid,
-		    description = $4,
-		    is_active = $5,
+		    icon = NULLIF($3, ''),
+		    parent_category_id = NULLIF($4, '')::uuid,
+		    description = $5,
+		    is_active = $6,
 		    updated_at = NOW()
 		WHERE id = $1::uuid AND deleted_at IS NULL
 		RETURNING updated_at
@@ -300,6 +306,7 @@ func (r *pgCategoryRepository) UpdateCategory(ctx context.Context, cat *model.Ca
 	err := r.pool.QueryRow(ctx, query,
 		cat.ID,
 		cat.Name,
+		cat.Icon,
 		cat.ParentCategoryID,
 		cat.Description,
 		cat.IsActive,

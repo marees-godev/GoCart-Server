@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"log/slog"
 	"strings"
 
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/repository"
@@ -22,8 +24,9 @@ type CategoryService interface {
 }
 
 type categoryService struct {
-	repo   repository.CategoryRepository
-	logger *slog.Logger
+	repo     repository.CategoryRepository
+	uploader storage.Uploader
+	logger   *slog.Logger
 }
 
 func NewCategoryService(repo repository.CategoryRepository, log ...*slog.Logger) CategoryService {
@@ -32,6 +35,74 @@ func NewCategoryService(repo repository.CategoryRepository, log ...*slog.Logger)
 		l = log[0]
 	}
 	return &categoryService{repo: repo, logger: l}
+}
+
+func NewCategoryServiceWithStorage(repo repository.CategoryRepository, uploader storage.Uploader, log ...*slog.Logger) CategoryService {
+	var l *slog.Logger
+	if len(log) > 0 {
+		l = log[0]
+	}
+	return &categoryService{repo: repo, uploader: uploader, logger: l}
+}
+
+const categoryIconStoragePrefix = "categories/icons/"
+
+func (s *categoryService) processIconDataURL(ctx context.Context, input string) (string, error) {
+	if !strings.HasPrefix(input, "data:") {
+		return input, nil
+	}
+
+	if s.uploader == nil {
+		return "", appErrors.Internal(nil, "storage service is not configured or unavailable")
+	}
+
+	parts := strings.SplitN(input, ";base64,", 2)
+	if len(parts) != 2 {
+		return "", appErrors.BadRequest("invalid image data URL format")
+	}
+	header := parts[0]
+	b64Data := parts[1]
+
+	var contentType, ext string
+	switch {
+	case strings.Contains(header, "image/jpeg") || strings.Contains(header, "image/jpg"):
+		contentType, ext = "image/jpeg", ".jpg"
+	case strings.Contains(header, "image/png"):
+		contentType, ext = "image/png", ".png"
+	case strings.Contains(header, "image/webp"):
+		contentType, ext = "image/webp", ".webp"
+	case strings.Contains(header, "image/svg+xml"):
+		contentType, ext = "image/svg+xml", ".svg"
+	default:
+		return "", appErrors.BadRequest("unsupported image type: only JPEG, PNG, WebP, and SVG are allowed")
+	}
+
+	decoded, err := base64.StdEncoding.DecodeString(b64Data)
+	if err != nil {
+		return "", appErrors.BadRequest("failed to decode base64 image data")
+	}
+
+	key := s.uploader.GenerateKey("categories/icons", "icon"+ext)
+	uploadedURL, err := s.uploader.UploadBytes(ctx, key, decoded, contentType)
+	if err != nil {
+		return "", appErrors.Internal(err, "failed to upload icon to storage")
+	}
+
+	return uploadedURL, nil
+}
+
+func (s *categoryService) deleteUploadedIcon(ctx context.Context, iconURL string) {
+	if s.uploader == nil {
+		return
+	}
+	idx := strings.Index(iconURL, categoryIconStoragePrefix)
+	if idx == -1 {
+		return
+	}
+	key := iconURL[idx:]
+	if err := s.uploader.Delete(ctx, key); err != nil && s.logger != nil {
+		s.logger.Warn("Failed to delete previous category icon from storage", "key", key, "error", err)
+	}
 }
 
 func (s *categoryService) CreateCategory(ctx context.Context, req dto.CreateCategoryRequest) (*model.Category, error) {
@@ -71,8 +142,21 @@ func (s *categoryService) CreateCategory(ctx context.Context, req dto.CreateCate
 		isActive = *req.IsActive
 	}
 
+	icon := strings.TrimSpace(req.Icon)
+	if strings.HasPrefix(icon, "data:") {
+		uploadedURL, err := s.processIconDataURL(ctx, icon)
+		if err != nil {
+			return nil, err
+		}
+		icon = uploadedURL
+	} else if len(icon) > 500 {
+		return nil, appErrors.BadRequest("category icon must be at most 500 characters")
+	}
+	icon = model.ResolveCategoryIcon(name, icon)
+
 	cat := &model.Category{
 		Name:             name,
+		Icon:             icon,
 		ParentCategoryID: parentID,
 		Description:      strings.TrimSpace(req.Description),
 		IsActive:         isActive,
@@ -89,6 +173,7 @@ func (s *categoryService) CreateCategory(ctx context.Context, req dto.CreateCate
 		s.logger.Info("Category created successfully", "id", cat.ID, "name", cat.Name)
 	}
 
+	cat.Icon = model.ResolveCategoryIcon(cat.Name, cat.Icon)
 	return cat, nil
 }
 
@@ -113,6 +198,7 @@ func (s *categoryService) GetCategory(ctx context.Context, id string) (*model.Ca
 		s.logger.Debug("Category retrieved", "id", cat.ID, "name", cat.Name)
 	}
 
+	cat.Icon = model.ResolveCategoryIcon(cat.Name, cat.Icon)
 	return cat, nil
 }
 
@@ -136,6 +222,11 @@ func (s *categoryService) ListCategories(ctx context.Context, req dto.ListCatego
 		s.logger.Debug("Listed categories", "count", len(categories), "total", total)
 	}
 
+	for _, c := range categories {
+		if c != nil {
+			c.Icon = model.ResolveCategoryIcon(c.Name, c.Icon)
+		}
+	}
 	return categories, total, nil
 }
 
@@ -168,6 +259,11 @@ func (s *categoryService) GetChildCategories(ctx context.Context, req dto.GetChi
 		s.logger.Debug("Retrieved child categories", "parent_id", parentID, "count", len(categories), "total", total)
 	}
 
+	for _, c := range categories {
+		if c != nil {
+			c.Icon = model.ResolveCategoryIcon(c.Name, c.Icon)
+		}
+	}
 	return categories, total, nil
 }
 
@@ -265,8 +361,26 @@ func (s *categoryService) UpdateCategory(ctx context.Context, req dto.UpdateCate
 		}
 	}
 
+	oldIcon := existing.Icon
 	existing.Name = targetName
 	existing.ParentCategoryID = targetParentID
+	if req.Icon != nil {
+		trimmedIcon := strings.TrimSpace(*req.Icon)
+		if strings.HasPrefix(trimmedIcon, "data:") {
+			uploadedURL, err := s.processIconDataURL(ctx, trimmedIcon)
+			if err != nil {
+				return nil, err
+			}
+			existing.Icon = uploadedURL
+		} else {
+			if len(trimmedIcon) > 500 {
+				return nil, appErrors.BadRequest("category icon must be at most 500 characters")
+			}
+			existing.Icon = model.ResolveCategoryIcon(targetName, trimmedIcon)
+		}
+	} else {
+		existing.Icon = model.ResolveCategoryIcon(targetName, existing.Icon)
+	}
 	if req.Description != nil {
 		existing.Description = strings.TrimSpace(*req.Description)
 	}
@@ -279,6 +393,10 @@ func (s *categoryService) UpdateCategory(ctx context.Context, req dto.UpdateCate
 			s.logger.Error("Failed to update category in repository", "id", id, "error", err)
 		}
 		return nil, err
+	}
+
+	if oldIcon != "" && oldIcon != existing.Icon {
+		s.deleteUploadedIcon(ctx, oldIcon)
 	}
 
 	if s.logger != nil {
@@ -298,7 +416,8 @@ func (s *categoryService) DeleteCategory(ctx context.Context, id string) error {
 	}
 
 	// Ensure category exists before deleting
-	if _, err := s.repo.GetByID(ctx, id); err != nil {
+	existing, err := s.repo.GetByID(ctx, id)
+	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("Category not found for deletion", "id", id, "error", err)
 		}
@@ -326,6 +445,8 @@ func (s *categoryService) DeleteCategory(ctx context.Context, id string) error {
 		}
 		return err
 	}
+
+	s.deleteUploadedIcon(ctx, existing.Icon)
 
 	if s.logger != nil {
 		s.logger.Info("Category deleted successfully", "id", id)
@@ -362,5 +483,6 @@ func (s *categoryService) ValidateCategoryForAssignment(ctx context.Context, id 
 		s.logger.Debug("Category validated successfully for assignment", "id", cat.ID, "name", cat.Name)
 	}
 
+	cat.Icon = model.ResolveCategoryIcon(cat.Name, cat.Icon)
 	return cat, nil
 }
