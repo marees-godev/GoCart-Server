@@ -20,7 +20,7 @@ type ProductClient interface {
 }
 
 type InventoryClient interface {
-	GetStock(ctx context.Context, productID string) (*inventorypb.StockItem, error)
+	GetStock(ctx context.Context, productID, variantID string) (*inventorypb.StockItem, error)
 	ReserveStock(ctx context.Context, orderID string, items []*inventorypb.ReservationItem, expirationMinutes int32) (string, error)
 	ReleaseStock(ctx context.Context, orderID, reason string) error
 }
@@ -78,8 +78,11 @@ func NewInventoryClient(c inventorypb.InventoryServiceClient) InventoryClient {
 	return &inventoryClient{client: c}
 }
 
-func (i *inventoryClient) GetStock(ctx context.Context, productID string) (*inventorypb.StockItem, error) {
-	resp, err := i.client.GetStock(ctx, &inventorypb.GetStockRequest{ProductId: productID})
+func (i *inventoryClient) GetStock(ctx context.Context, productID, variantID string) (*inventorypb.StockItem, error) {
+	resp, err := i.client.GetStock(ctx, &inventorypb.GetStockRequest{
+		ProductId: productID,
+		VariantId: variantID,
+	})
 	if err != nil {
 		return nil, err
 	}

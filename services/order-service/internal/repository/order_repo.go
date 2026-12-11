@@ -122,16 +122,21 @@ func (r *OrderRepo) CreateOrdersWithOutbox(
 
 			insertItemQuery := `
 				INSERT INTO order_items (
-					id, order_id, product_id, store_id, sku,
+					id, order_id, product_id, variant_id, store_id, sku,
 					product_name, quantity, unit_price, tax, discount, total_price
 				) VALUES (
-					$1, $2, $3, $4, $5,
-					$6, $7, $8, $9, $10, $11
+					$1, $2, $3, $4, $5, $6,
+					$7, $8, $9, $10, $11, $12
 				)`
 
 			for _, item := range order.Items {
+				var variantID *string
+				if strings.TrimSpace(item.VariantID) != "" {
+					v := strings.TrimSpace(item.VariantID)
+					variantID = &v
+				}
 				_, err := tx.Exec(ctx, insertItemQuery,
-					item.ID, item.OrderID, item.ProductID, item.StoreID, item.SKU,
+					item.ID, item.OrderID, item.ProductID, variantID, item.StoreID, item.SKU,
 					item.ProductName, item.Quantity, item.UnitPrice, item.Tax, item.Discount, item.TotalPrice,
 				)
 				if err != nil {
@@ -858,7 +863,7 @@ func (r *OrderRepo) UpdateOrderStatusWithOutbox(
 
 func (r *OrderRepo) getItemsByOrderID(ctx context.Context, orderID string) ([]model.OrderItem, error) {
 	query := `
-		SELECT id, order_id, product_id, store_id, sku, product_name, quantity, unit_price, tax, discount, total_price
+		SELECT id, order_id, product_id, COALESCE(variant_id::text, ''), store_id, sku, product_name, quantity, unit_price, tax, discount, total_price
 		FROM order_items
 		WHERE order_id = $1`
 
@@ -872,7 +877,7 @@ func (r *OrderRepo) getItemsByOrderID(ctx context.Context, orderID string) ([]mo
 	for rows.Next() {
 		var it model.OrderItem
 		if err := rows.Scan(
-			&it.ID, &it.OrderID, &it.ProductID, &it.StoreID, &it.SKU,
+			&it.ID, &it.OrderID, &it.ProductID, &it.VariantID, &it.StoreID, &it.SKU,
 			&it.ProductName, &it.Quantity, &it.UnitPrice, &it.Tax, &it.Discount, &it.TotalPrice,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan order item row: %w", err)

@@ -27,6 +27,7 @@ type OrderCreatedEvent struct {
 // OrderItemPayload represents an item entry in OrderCreatedEvent.
 type OrderItemPayload struct {
 	ProductID   string  `json:"product_id"`
+	VariantID   string  `json:"variant_id,omitempty"`
 	StoreID     string  `json:"store_id,omitempty"`
 	SKU         string  `json:"sku,omitempty"`
 	ProductName string  `json:"product_name,omitempty"`

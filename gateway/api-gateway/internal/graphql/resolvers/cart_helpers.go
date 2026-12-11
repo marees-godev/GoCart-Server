@@ -32,9 +32,15 @@ func toModelCart(c *cartpb.Cart) *model.Cart {
 		itemPrice := math.Round(it.UnitPrice*float64(it.Quantity)*100) / 100
 		totalCost += itemPrice
 		totalItems += int(it.Quantity)
+		var variantID *string
+		if it.VariantId != "" {
+			v := it.VariantId
+			variantID = &v
+		}
 		items[i] = &model.CartItem{
 			ID:         it.Id,
 			ProductID:  it.ProductId,
+			VariantID:  variantID,
 			Quantity:   int(it.Quantity),
 			UnitPrice:  it.UnitPrice,
 			TotalPrice: itemPrice,

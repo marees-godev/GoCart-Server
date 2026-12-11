@@ -121,6 +121,7 @@ type ComplexityRoot struct {
 		Quantity   func(childComplexity int) int
 		TotalPrice func(childComplexity int) int
 		UnitPrice  func(childComplexity int) int
+		VariantID  func(childComplexity int) int
 	}
 
 	Category struct {
@@ -571,7 +572,7 @@ type ComplexityRoot struct {
 		RejectReturn                   func(childComplexity int, id string, reason string) int
 		RejectStore                    func(childComplexity int, id string, reason string) int
 		ReleaseStock                   func(childComplexity int, reservationID string) int
-		RemoveFromCart                 func(childComplexity int, userID *string, productID string) int
+		RemoveFromCart                 func(childComplexity int, userID *string, productID string, variantID *string) int
 		ReportProduct                  func(childComplexity int, input model.ReportProductInput) int
 		RequestReplacement             func(childComplexity int, input model.RequestReplacementInput) int
 		RequestReturn                  func(childComplexity int, input model.RequestReturnInput) int
@@ -688,6 +689,7 @@ type ComplexityRoot struct {
 		Tax         func(childComplexity int) int
 		TotalPrice  func(childComplexity int) int
 		UnitPrice   func(childComplexity int) int
+		VariantID   func(childComplexity int) int
 	}
 
 	OrderList struct {
@@ -1215,7 +1217,7 @@ type MutationResolver interface {
 	ResetPasswordWithOtp(ctx context.Context, input model.ResetPasswordWithOtpInput) (*model.ResetPasswordPayload, error)
 	ChangePassword(ctx context.Context, input model.ChangePasswordInput) (*model.ChangePasswordPayload, error)
 	AddToCart(ctx context.Context, input model.AddToCartInput) (*model.Cart, error)
-	RemoveFromCart(ctx context.Context, userID *string, productID string) (*model.Cart, error)
+	RemoveFromCart(ctx context.Context, userID *string, productID string, variantID *string) (*model.Cart, error)
 	ClearCart(ctx context.Context, userID *string) (bool, error)
 	CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.Category, error)
 	UpdateCategory(ctx context.Context, id string, input model.UpdateCategoryInput) (*model.Category, error)
@@ -1721,6 +1723,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.CartItem.UnitPrice(childComplexity), true
+
+	case "CartItem.variantId":
+		if e.complexity.CartItem.VariantID == nil {
+			break
+		}
+
+		return e.complexity.CartItem.VariantID(childComplexity), true
 
 	case "Category.createdAt":
 		if e.complexity.Category.CreatedAt == nil {
@@ -4267,7 +4276,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Mutation.RemoveFromCart(childComplexity, args["userId"].(*string), args["productId"].(string)), true
+		return e.complexity.Mutation.RemoveFromCart(childComplexity, args["userId"].(*string), args["productId"].(string), args["variantId"].(*string)), true
 
 	case "Mutation.reportProduct":
 		if e.complexity.Mutation.ReportProduct == nil {
@@ -5149,6 +5158,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.OrderItem.UnitPrice(childComplexity), true
+
+	case "OrderItem.variantId":
+		if e.complexity.OrderItem.VariantID == nil {
+			break
+		}
+
+		return e.complexity.OrderItem.VariantID(childComplexity), true
 
 	case "OrderList.orders":
 		if e.complexity.OrderList.Orders == nil {
@@ -8209,6 +8225,7 @@ extend type Mutation {
 	{Name: "../../../../../contracts/graphql/cart/cart.graphql", Input: `type CartItem {
   id: ID!
   productId: String!
+  variantId: String
   quantity: Int!
   unitPrice: Float!
   totalPrice: Float!
@@ -8224,6 +8241,7 @@ type Cart {
 
 input AddToCartInput {
   productId: String!
+  variantId: String
   quantity: Int!
 }
 
@@ -8233,7 +8251,7 @@ extend type Query {
 
 extend type Mutation {
   addToCart(input: AddToCartInput!): Cart @auth
-  removeFromCart(userId: ID, productId: ID!): Cart @auth
+  removeFromCart(userId: ID, productId: ID!, variantId: String): Cart @auth
   clearCart(userId: ID): Boolean! @auth
 }
 `, BuiltIn: false},
@@ -8786,6 +8804,7 @@ extend type Mutation {
 type OrderItem {
   id: ID!
   productId: String!
+  variantId: String
   storeId: String
   sku: String
   productName: String
@@ -11321,6 +11340,15 @@ func (ec *executionContext) field_Mutation_removeFromCart_args(ctx context.Conte
 		}
 	}
 	args["productId"] = arg1
+	var arg2 *string
+	if tmp, ok := rawArgs["variantId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("variantId"))
+		arg2, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["variantId"] = arg2
 	return args, nil
 }
 
@@ -15204,6 +15232,8 @@ func (ec *executionContext) fieldContext_Cart_items(_ context.Context, field gra
 				return ec.fieldContext_CartItem_id(ctx, field)
 			case "productId":
 				return ec.fieldContext_CartItem_productId(ctx, field)
+			case "variantId":
+				return ec.fieldContext_CartItem_variantId(ctx, field)
 			case "quantity":
 				return ec.fieldContext_CartItem_quantity(ctx, field)
 			case "unitPrice":
@@ -15381,6 +15411,47 @@ func (ec *executionContext) _CartItem_productId(ctx context.Context, field graph
 }
 
 func (ec *executionContext) fieldContext_CartItem_productId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CartItem",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CartItem_variantId(ctx context.Context, field graphql.CollectedField, obj *model.CartItem) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CartItem_variantId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.VariantID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CartItem_variantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "CartItem",
 		Field:      field,
@@ -27238,7 +27309,7 @@ func (ec *executionContext) _Mutation_removeFromCart(ctx context.Context, field 
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		directive0 := func(rctx context.Context) (interface{}, error) {
 			ctx = rctx // use context from middleware stack in children
-			return ec.resolvers.Mutation().RemoveFromCart(rctx, fc.Args["userId"].(*string), fc.Args["productId"].(string))
+			return ec.resolvers.Mutation().RemoveFromCart(rctx, fc.Args["userId"].(*string), fc.Args["productId"].(string), fc.Args["variantId"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
 			if ec.directives.Auth == nil {
@@ -38150,6 +38221,8 @@ func (ec *executionContext) fieldContext_Order_items(_ context.Context, field gr
 				return ec.fieldContext_OrderItem_id(ctx, field)
 			case "productId":
 				return ec.fieldContext_OrderItem_productId(ctx, field)
+			case "variantId":
+				return ec.fieldContext_OrderItem_variantId(ctx, field)
 			case "storeId":
 				return ec.fieldContext_OrderItem_storeId(ctx, field)
 			case "sku":
@@ -38911,6 +38984,47 @@ func (ec *executionContext) _OrderItem_productId(ctx context.Context, field grap
 }
 
 func (ec *executionContext) fieldContext_OrderItem_productId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OrderItem",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OrderItem_variantId(ctx context.Context, field graphql.CollectedField, obj *model.OrderItem) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_OrderItem_variantId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.VariantID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_OrderItem_variantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "OrderItem",
 		Field:      field,
@@ -59908,7 +60022,7 @@ func (ec *executionContext) unmarshalInputAddToCartInput(ctx context.Context, ob
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"productId", "quantity"}
+	fieldsInOrder := [...]string{"productId", "variantId", "quantity"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -59922,6 +60036,13 @@ func (ec *executionContext) unmarshalInputAddToCartInput(ctx context.Context, ob
 				return it, err
 			}
 			it.ProductID = data
+		case "variantId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("variantId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.VariantID = data
 		case "quantity":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("quantity"))
 			data, err := ec.unmarshalNInt2int(ctx, v)
@@ -64333,6 +64454,8 @@ func (ec *executionContext) _CartItem(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "variantId":
+			out.Values[i] = ec._CartItem_variantId(ctx, field, obj)
 		case "quantity":
 			out.Values[i] = ec._CartItem_quantity(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -67912,6 +68035,8 @@ func (ec *executionContext) _OrderItem(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "variantId":
+			out.Values[i] = ec._OrderItem_variantId(ctx, field, obj)
 		case "storeId":
 			out.Values[i] = ec._OrderItem_storeId(ctx, field, obj)
 		case "sku":

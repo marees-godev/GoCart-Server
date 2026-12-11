@@ -6,6 +6,7 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
@@ -46,11 +47,26 @@ func (r *mutationResolver) AddToCart(ctx context.Context, input model.AddToCartI
 		return nil, err
 	}
 
+	variantID := ""
+	if input.VariantID != nil {
+		variantID = strings.TrimSpace(*input.VariantID)
+	}
+	unitPrice := prodResp.Product.Price
+	if variantID != "" {
+		for _, v := range prodResp.Product.Variants {
+			if v.GetId() == variantID && v.GetPrice() > 0 {
+				unitPrice = v.GetPrice()
+				break
+			}
+		}
+	}
+
 	res, err := cartClient.AddCartItem(ctx, &cartpb.AddCartItemRequest{
 		UserId:    userID,
 		ProductId: input.ProductID,
+		VariantId: variantID,
 		Quantity:  int32(input.Quantity),
-		UnitPrice: prodResp.Product.Price,
+		UnitPrice: unitPrice,
 		StoreId:   prodResp.Product.StoreId,
 	})
 	if err != nil {
@@ -61,7 +77,7 @@ func (r *mutationResolver) AddToCart(ctx context.Context, input model.AddToCartI
 }
 
 // RemoveFromCart is the resolver for the removeFromCart field.
-func (r *mutationResolver) RemoveFromCart(ctx context.Context, userID *string, productID string) (*model.Cart, error) {
+func (r *mutationResolver) RemoveFromCart(ctx context.Context, userID *string, productID string, variantID *string) (*model.Cart, error) {
 	authUID := getAuthUserIDFromCtx(ctx)
 	if authUID == "" {
 		return nil, appErrors.Unauthorized("unauthenticated: user_id is required")
@@ -85,9 +101,15 @@ func (r *mutationResolver) RemoveFromCart(ctx context.Context, userID *string, p
 		return nil, err
 	}
 
+	vID := ""
+	if variantID != nil {
+		vID = strings.TrimSpace(*variantID)
+	}
+
 	res, err := cartClient.RemoveCartItem(ctx, &cartpb.RemoveCartItemRequest{
 		UserId:    uid,
 		ProductId: productID,
+		VariantId: vID,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
