@@ -31,7 +31,6 @@ import (
 
 func main() {
 	cfg := config.LoadEnv()
-	fmt.Print("cfg ++++++",cfg.Storage)
 
 	// 1. Initialize structured logger
 	log := logger.New(logger.Config{
