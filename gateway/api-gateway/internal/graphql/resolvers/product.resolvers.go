@@ -421,6 +421,32 @@ func (r *mutationResolver) ReportProduct(ctx context.Context, input model.Report
 	}, nil
 }
 
+// UpdateProductReportStatus is the resolver for the updateProductReportStatus field.
+func (r *mutationResolver) UpdateProductReportStatus(ctx context.Context, id string, status model.ProductReportStatus) (*model.ProductReport, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	user, ok := auth.UserFromContext(ctx)
+	if !ok || user == nil || user.UserID == "" {
+		return nil, appErrors.Unauthorized("authentication required")
+	}
+	if !strings.EqualFold(user.Role, auth.RoleAdmin) && !strings.EqualFold(user.Role, "ADMIN") {
+		return nil, appErrors.Forbidden("only admins can update product report status")
+	}
+
+	resp, err := client.UpdateProductReportStatus(ctx, &productpb.UpdateProductReportStatusRequest{
+		Id:     id,
+		Status: string(status),
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapProductReport(resp.GetReport()), nil
+}
+
 // Product is the resolver for the product field.
 func (r *queryResolver) Product(ctx context.Context, id string) (*model.Product, error) {
 	client, err := r.getProductClient()

@@ -645,6 +645,19 @@ func (m *mockRepo) UpdateProduct(ctx context.Context, p *model.Product) error {
 	return nil
 }
 
+func (m *mockRepo) UpdateProductWithReportSync(ctx context.Context, p *model.Product) error {
+	if err := m.UpdateProduct(ctx, p); err != nil {
+		return err
+	}
+	for _, r := range m.reports {
+		if r.ProductID == p.ID && (r.Status == model.ReportStatusPending || r.Status == model.ReportStatusReviewed) {
+			r.Status = model.ReportStatusActionTaken
+			r.UpdatedAt = time.Now()
+		}
+	}
+	return nil
+}
+
 func (m *mockRepo) DeleteProduct(ctx context.Context, id string) error {
 	p, ok := m.products[id]
 	if !ok || p.Status == model.StatusDiscontinued || p.DeletedAt != nil {
@@ -653,6 +666,19 @@ func (m *mockRepo) DeleteProduct(ctx context.Context, id string) error {
 	now := time.Now()
 	p.Status = model.StatusDiscontinued
 	p.DeletedAt = &now
+	return nil
+}
+
+func (m *mockRepo) DeleteProductWithReportSync(ctx context.Context, id string) error {
+	if err := m.DeleteProduct(ctx, id); err != nil {
+		return err
+	}
+	for _, r := range m.reports {
+		if r.ProductID == id && (r.Status == model.ReportStatusPending || r.Status == model.ReportStatusReviewed) {
+			r.Status = model.ReportStatusActionTaken
+			r.UpdatedAt = time.Now()
+		}
+	}
 	return nil
 }
 
@@ -815,6 +841,21 @@ func (m *mockRepo) ListProductReports(ctx context.Context, req dto.ListProductRe
 	return res, int32(len(res)), nil
 }
 
+func (m *mockRepo) UpdateProductReportStatus(ctx context.Context, id string, status model.ReportStatus) (*model.ProductReport, error) {
+	r, ok := m.reports[id]
+	if !ok {
+		return nil, appErrors.NotFound("product report not found")
+	}
+	if err := model.ValidateReportStatusTransition(r.Status, status); err != nil {
+		return nil, err
+	}
+	if r.Status != status {
+		r.Status = status
+		r.UpdatedAt = time.Now()
+	}
+	return r, nil
+}
+
 type mockStoreClient struct {
 	stores map[string]*storepb.Store
 }
@@ -887,7 +928,8 @@ func TestProductService_CreateProduct(t *testing.T) {
 		},
 	}
 
-	svc := service.NewProductService(repo, storeClient, catClient, nil)
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
 
 	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{
 		UserID: merchantID,
@@ -995,7 +1037,8 @@ func TestProductService_UpdateAndDeleteProduct(t *testing.T) {
 		},
 	}
 
-	svc := service.NewProductService(repo, storeClient, catClient, nil)
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
 
 	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{
 		UserID: merchantID,
@@ -1077,7 +1120,8 @@ func TestProductService_ProductVariants(t *testing.T) {
 		},
 	}
 
-	svc := service.NewProductService(repo, storeClient, catClient, nil)
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
 
 	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{
 		UserID: merchantID,
@@ -1625,6 +1669,357 @@ func TestProductReporting(t *testing.T) {
 	})
 }
 
+func TestProductReportModerationSyncAndStatusUpdates(t *testing.T) {
+	repo := newMockRepo()
+	storeID := "11111111-1111-1111-1111-111111111111"
+	catID := "22222222-2222-2222-2222-222222222222"
+	merchantID := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	adminID := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	reporter1 := "cccccccc-cccc-cccc-cccc-cccccccccccc"
+	reporter2 := "dddddddd-dddd-dddd-dddd-dddddddddddd"
+	reporter3 := "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+
+	storeClient := &mockStoreClient{
+		stores: map[string]*storepb.Store{
+			storeID: {Id: storeID, MerchantId: merchantID, Name: "Test Store", ApprovalStatus: "APPROVED"},
+		},
+	}
+	catClient := &mockCategoryClient{
+		categories: map[string]*categorypb.Category{
+			catID: {Id: catID, IsActive: true},
+		},
+	}
+
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
+
+	adminCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: adminID, Role: auth.RoleAdmin})
+	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: merchantID, Role: auth.RoleMerchant})
+	customerCtx1 := auth.WithUser(context.Background(), &auth.UserContext{UserID: reporter1, Role: auth.RoleCustomer})
+	customerCtx2 := auth.WithUser(context.Background(), &auth.UserContext{UserID: reporter2, Role: auth.RoleCustomer})
+	customerCtx3 := auth.WithUser(context.Background(), &auth.UserContext{UserID: reporter3, Role: auth.RoleCustomer})
+
+	createPublishedProduct := func(sku string) *model.Product {
+		p, err := svc.CreateProduct(adminCtx, dto.CreateProductRequest{
+			StoreID:     storeID,
+			CategoryID:  catID,
+			SKU:         sku,
+			Name:        "Moderation Test Product " + sku,
+			Description: "Description",
+			Price:       25.0,
+			MRP:         30.0,
+			Status:      string(model.StatusPublished),
+			ImageURL:    "https://example.com/img.png",
+		})
+		if err != nil {
+			t.Fatalf("failed to create product %s: %v", sku, err)
+		}
+		return p
+	}
+
+	t.Run("Suspending reported product transitions PENDING and REVIEWED reports to ACTION_TAKEN and preserves DISMISSED and other products", func(t *testing.T) {
+		p1 := createPublishedProduct("MOD-SUSP-1")
+		p2 := createPublishedProduct("MOD-SUSP-2")
+
+		repPending, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  p1.ID,
+			ReporterID: reporter1,
+			Reason:     "COUNTERFEIT",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+		repReviewed, err := svc.ReportProduct(customerCtx2, dto.ReportProductRequest{
+			ProductID:  p1.ID,
+			ReporterID: reporter2,
+			Reason:     "SPAM",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+		repDismissed, err := svc.ReportProduct(customerCtx3, dto.ReportProductRequest{
+			ProductID:  p1.ID,
+			ReporterID: reporter3,
+			Reason:     "OTHER",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+		repOtherProduct, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  p2.ID,
+			ReporterID: reporter1,
+			Reason:     "PROHIBITED",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     repReviewed.ID,
+			Status: string(model.ReportStatusReviewed),
+		}); err != nil {
+			t.Fatalf("UpdateProductReportStatus REVIEWED failed: %v", err)
+		}
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     repDismissed.ID,
+			Status: string(model.ReportStatusDismissed),
+		}); err != nil {
+			t.Fatalf("UpdateProductReportStatus DISMISSED failed: %v", err)
+		}
+
+		suspStatus := string(model.StatusSuspended)
+		updated, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     p1.ID,
+			Status: &suspStatus,
+		})
+		if err != nil {
+			t.Fatalf("UpdateProduct SUSPENDED failed: %v", err)
+		}
+		if updated.Status != model.StatusSuspended {
+			t.Fatalf("expected SUSPENDED, got %s", updated.Status)
+		}
+
+		// Retry should be idempotent
+		if _, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     p1.ID,
+			Status: &suspStatus,
+		}); err != nil {
+			t.Fatalf("retry UpdateProduct SUSPENDED failed: %v", err)
+		}
+
+		if got := repo.reports[repPending.ID].Status; got != model.ReportStatusActionTaken {
+			t.Errorf("expected PENDING report to become ACTION_TAKEN, got %s", got)
+		}
+		if got := repo.reports[repReviewed.ID].Status; got != model.ReportStatusActionTaken {
+			t.Errorf("expected REVIEWED report to become ACTION_TAKEN, got %s", got)
+		}
+		if got := repo.reports[repDismissed.ID].Status; got != model.ReportStatusDismissed {
+			t.Errorf("expected DISMISSED report to stay DISMISSED, got %s", got)
+		}
+		if got := repo.reports[repOtherProduct.ID].Status; got != model.ReportStatusPending {
+			t.Errorf("expected unrelated product report to stay PENDING, got %s", got)
+		}
+	})
+
+	t.Run("Admin unpublishing reported product updates reports to ACTION_TAKEN while merchant unpublish does not", func(t *testing.T) {
+		pAdmin := createPublishedProduct("MOD-UNPUB-ADMIN")
+		pMerchant := createPublishedProduct("MOD-UNPUB-MERCH")
+
+		repAdmin, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  pAdmin.ID,
+			ReporterID: reporter1,
+			Reason:     "INAPPROPRIATE",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+		repMerchant, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  pMerchant.ID,
+			ReporterID: reporter1,
+			Reason:     "INAPPROPRIATE",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+
+		unpubStatus := string(model.StatusUnpublished)
+		if _, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     pAdmin.ID,
+			Status: &unpubStatus,
+		}); err != nil {
+			t.Fatalf("admin UpdateProduct UNPUBLISHED failed: %v", err)
+		}
+		if _, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:     pMerchant.ID,
+			Status: &unpubStatus,
+		}); err != nil {
+			t.Fatalf("merchant UpdateProduct UNPUBLISHED failed: %v", err)
+		}
+
+		if got := repo.reports[repAdmin.ID].Status; got != model.ReportStatusActionTaken {
+			t.Errorf("expected admin unpublish report to become ACTION_TAKEN, got %s", got)
+		}
+		if got := repo.reports[repMerchant.ID].Status; got != model.ReportStatusPending {
+			t.Errorf("expected merchant unpublish report to remain PENDING, got %s", got)
+		}
+	})
+
+	t.Run("Admin deleting reported product updates reports to ACTION_TAKEN while merchant delete does not", func(t *testing.T) {
+		pAdminDel := createPublishedProduct("MOD-DEL-ADMIN")
+		pMerchDel := createPublishedProduct("MOD-DEL-MERCH")
+
+		repAdmin, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  pAdminDel.ID,
+			ReporterID: reporter1,
+			Reason:     "PROHIBITED",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+		repMerchant, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  pMerchDel.ID,
+			ReporterID: reporter1,
+			Reason:     "PROHIBITED",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+
+		if err := svc.DeleteProduct(adminCtx, pAdminDel.ID); err != nil {
+			t.Fatalf("admin DeleteProduct failed: %v", err)
+		}
+		if err := svc.DeleteProduct(merchantCtx, pMerchDel.ID); err != nil {
+			t.Fatalf("merchant DeleteProduct failed: %v", err)
+		}
+
+		if got := repo.reports[repAdmin.ID].Status; got != model.ReportStatusActionTaken {
+			t.Errorf("expected admin delete report to become ACTION_TAKEN, got %s", got)
+		}
+		if got := repo.reports[repMerchant.ID].Status; got != model.ReportStatusPending {
+			t.Errorf("expected merchant delete report to remain PENDING, got %s", got)
+		}
+	})
+
+	t.Run("Manual UpdateProductReportStatus authorization, validation, and transitions", func(t *testing.T) {
+		p := createPublishedProduct("MOD-MANUAL-1")
+		rep, err := svc.ReportProduct(customerCtx1, dto.ReportProductRequest{
+			ProductID:  p.ID,
+			ReporterID: reporter1,
+			Reason:     "MISLEADING",
+		})
+		if err != nil {
+			t.Fatalf("ReportProduct failed: %v", err)
+		}
+
+		// Unauthenticated rejected
+		if _, err := svc.UpdateProductReportStatus(context.Background(), dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusReviewed),
+		}); err == nil {
+			t.Fatal("expected unauthorized error for unauthenticated caller")
+		}
+
+		// Customer and Merchant rejected
+		if _, err := svc.UpdateProductReportStatus(customerCtx1, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusReviewed),
+		}); err == nil {
+			t.Fatal("expected forbidden error for customer")
+		}
+		if _, err := svc.UpdateProductReportStatus(merchantCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusReviewed),
+		}); err == nil {
+			t.Fatal("expected forbidden error for merchant")
+		}
+
+		// Invalid ID or status rejected
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     "not-a-uuid",
+			Status: string(model.ReportStatusReviewed),
+		}); err == nil {
+			t.Fatal("expected error for invalid report UUID")
+		}
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: "INVALID_STATUS",
+		}); err == nil {
+			t.Fatal("expected error for invalid report status")
+		}
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     "99999999-9999-9999-9999-999999999999",
+			Status: string(model.ReportStatusReviewed),
+		}); err == nil {
+			t.Fatal("expected not found error for missing report")
+		}
+
+		// Valid: PENDING -> REVIEWED
+		updated, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusReviewed),
+		})
+		if err != nil || updated.Status != model.ReportStatusReviewed {
+			t.Fatalf("expected PENDING -> REVIEWED to succeed, got %v (status %v)", err, updated)
+		}
+
+		// Invalid: REVIEWED -> PENDING
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusPending),
+		}); err == nil {
+			t.Fatal("expected error for invalid transition REVIEWED -> PENDING")
+		}
+
+		// Idempotent: REVIEWED -> REVIEWED
+		updated, err = svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusReviewed),
+		})
+		if err != nil || updated.Status != model.ReportStatusReviewed {
+			t.Fatalf("expected idempotent REVIEWED -> REVIEWED to succeed, got %v", err)
+		}
+
+		// Valid: REVIEWED -> ACTION_TAKEN
+		updated, err = svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusActionTaken),
+		})
+		if err != nil || updated.Status != model.ReportStatusActionTaken {
+			t.Fatalf("expected REVIEWED -> ACTION_TAKEN to succeed, got %v", err)
+		}
+
+		// Invalid: ACTION_TAKEN -> DISMISSED
+		if _, err := svc.UpdateProductReportStatus(adminCtx, dto.UpdateProductReportStatusRequest{
+			ID:     rep.ID,
+			Status: string(model.ReportStatusDismissed),
+		}); err == nil {
+			t.Fatal("expected error for invalid transition ACTION_TAKEN -> DISMISSED")
+		}
+	})
+
+	t.Run("Moderation suspend and delete notify merchant", func(t *testing.T) {
+		beforeCount := len(notifClient.sentRequests)
+		pSusp := createPublishedProduct("MOD-NOTIF-SUSP")
+		suspStatus := string(model.StatusSuspended)
+		if _, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     pSusp.ID,
+			Status: &suspStatus,
+		}); err != nil {
+			t.Fatalf("UpdateProduct SUSPENDED failed: %v", err)
+		}
+
+		pDel := createPublishedProduct("MOD-NOTIF-DEL")
+		if err := svc.DeleteProduct(adminCtx, pDel.ID); err != nil {
+			t.Fatalf("DeleteProduct failed: %v", err)
+		}
+
+		deadline := time.Now().Add(1 * time.Second)
+		for time.Now().Before(deadline) {
+			if len(notifClient.sentRequests) >= beforeCount+2 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		if len(notifClient.sentRequests) < beforeCount+2 {
+			t.Fatalf("expected at least 2 merchant notifications, got %d", len(notifClient.sentRequests)-beforeCount)
+		}
+
+		var sawSuspended, sawDeleted bool
+		for _, n := range notifClient.sentRequests[beforeCount:] {
+			if n.UserId == merchantID && strings.Contains(n.Subject, "Product Suspended") {
+				sawSuspended = true
+			}
+			if n.UserId == merchantID && strings.Contains(n.Subject, "Product Deleted") {
+				sawDeleted = true
+			}
+		}
+		if !sawSuspended || !sawDeleted {
+			t.Fatalf("expected both suspended (%v) and deleted (%v) merchant notifications", sawSuspended, sawDeleted)
+		}
+	})
+}
+
 type mockProductUploader struct {
 	failUpload bool
 }
@@ -1674,7 +2069,8 @@ func TestProductService_ImageUpload_StorageUnavailable(t *testing.T) {
 			validCatID: {Id: validCatID, Name: "Electronics", IsActive: true},
 		},
 	}
-	svc := service.NewProductService(repo, storeClient, catClient, nil)
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
 
 	merchantCtx := auth.WithUser(ctx, &auth.UserContext{
 		UserID: "merchant-1",
@@ -1997,7 +2393,8 @@ func TestProductService_ImageUpload_NormalURLPreserved(t *testing.T) {
 		},
 	}
 	// uploader is nil: normal URL should not need uploader
-	svc := service.NewProductService(repo, storeClient, catClient, nil)
+	notifClient := &mockNotificationClient{}
+	svc := service.NewProductServiceWithAllClients(repo, storeClient, catClient, nil, notifClient, nil)
 
 	merchantCtx := auth.WithUser(ctx, &auth.UserContext{
 		UserID: "merchant-1",

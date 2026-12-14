@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -74,6 +75,47 @@ func (s ReportStatus) IsValid() bool {
 	default:
 		return false
 	}
+}
+
+var allowedReportTransitions = map[ReportStatus][]ReportStatus{
+	ReportStatusPending: {
+		ReportStatusReviewed,
+		ReportStatusDismissed,
+		ReportStatusActionTaken,
+	},
+	ReportStatusReviewed: {
+		ReportStatusDismissed,
+		ReportStatusActionTaken,
+	},
+	ReportStatusDismissed:   {},
+	ReportStatusActionTaken: {},
+}
+
+func NormalizeReportStatus(raw string) (ReportStatus, error) {
+	clean := ReportStatus(strings.ToUpper(strings.TrimSpace(raw)))
+	if !clean.IsValid() {
+		return "", appErrors.BadRequest("invalid report status: must be one of PENDING, REVIEWED, DISMISSED, ACTION_TAKEN")
+	}
+	return clean, nil
+}
+
+func ValidateReportStatusTransition(from, to ReportStatus) error {
+	if !to.IsValid() {
+		return appErrors.BadRequest("invalid report status: must be one of PENDING, REVIEWED, DISMISSED, ACTION_TAKEN")
+	}
+	if from == to {
+		return nil
+	}
+	allowed, ok := allowedReportTransitions[from]
+	if !ok {
+		return appErrors.Conflict(fmt.Sprintf("cannot transition product report from '%s' to '%s'", from, to))
+	}
+	for _, target := range allowed {
+		if target == to {
+			return nil
+		}
+	}
+	return appErrors.Conflict(fmt.Sprintf("cannot transition product report from '%s' to '%s'", from, to))
 }
 
 type ProductReport struct {

@@ -19,19 +19,20 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ProductService_GetProduct_FullMethodName           = "/gocart.product.v1.ProductService/GetProduct"
-	ProductService_ListProducts_FullMethodName         = "/gocart.product.v1.ProductService/ListProducts"
-	ProductService_CreateProduct_FullMethodName        = "/gocart.product.v1.ProductService/CreateProduct"
-	ProductService_UpdateProduct_FullMethodName        = "/gocart.product.v1.ProductService/UpdateProduct"
-	ProductService_DeleteProduct_FullMethodName        = "/gocart.product.v1.ProductService/DeleteProduct"
-	ProductService_DeleteProductVariant_FullMethodName = "/gocart.product.v1.ProductService/DeleteProductVariant"
-	ProductService_ListRecentSearches_FullMethodName   = "/gocart.product.v1.ProductService/ListRecentSearches"
-	ProductService_RecordRecentSearch_FullMethodName   = "/gocart.product.v1.ProductService/RecordRecentSearch"
-	ProductService_DeleteRecentSearch_FullMethodName   = "/gocart.product.v1.ProductService/DeleteRecentSearch"
-	ProductService_ClearRecentSearches_FullMethodName  = "/gocart.product.v1.ProductService/ClearRecentSearches"
-	ProductService_ReportProduct_FullMethodName        = "/gocart.product.v1.ProductService/ReportProduct"
-	ProductService_ListProductReports_FullMethodName   = "/gocart.product.v1.ProductService/ListProductReports"
-	ProductService_SearchProducts_FullMethodName       = "/gocart.product.v1.ProductService/SearchProducts"
+	ProductService_GetProduct_FullMethodName                = "/gocart.product.v1.ProductService/GetProduct"
+	ProductService_ListProducts_FullMethodName              = "/gocart.product.v1.ProductService/ListProducts"
+	ProductService_CreateProduct_FullMethodName             = "/gocart.product.v1.ProductService/CreateProduct"
+	ProductService_UpdateProduct_FullMethodName             = "/gocart.product.v1.ProductService/UpdateProduct"
+	ProductService_DeleteProduct_FullMethodName             = "/gocart.product.v1.ProductService/DeleteProduct"
+	ProductService_DeleteProductVariant_FullMethodName      = "/gocart.product.v1.ProductService/DeleteProductVariant"
+	ProductService_ListRecentSearches_FullMethodName        = "/gocart.product.v1.ProductService/ListRecentSearches"
+	ProductService_RecordRecentSearch_FullMethodName        = "/gocart.product.v1.ProductService/RecordRecentSearch"
+	ProductService_DeleteRecentSearch_FullMethodName        = "/gocart.product.v1.ProductService/DeleteRecentSearch"
+	ProductService_ClearRecentSearches_FullMethodName       = "/gocart.product.v1.ProductService/ClearRecentSearches"
+	ProductService_ReportProduct_FullMethodName             = "/gocart.product.v1.ProductService/ReportProduct"
+	ProductService_ListProductReports_FullMethodName        = "/gocart.product.v1.ProductService/ListProductReports"
+	ProductService_UpdateProductReportStatus_FullMethodName = "/gocart.product.v1.ProductService/UpdateProductReportStatus"
+	ProductService_SearchProducts_FullMethodName            = "/gocart.product.v1.ProductService/SearchProducts"
 )
 
 // ProductServiceClient is the client API for ProductService service.
@@ -50,6 +51,7 @@ type ProductServiceClient interface {
 	ClearRecentSearches(ctx context.Context, in *ClearRecentSearchesRequest, opts ...grpc.CallOption) (*ClearRecentSearchesResponse, error)
 	ReportProduct(ctx context.Context, in *ReportProductRequest, opts ...grpc.CallOption) (*ReportProductResponse, error)
 	ListProductReports(ctx context.Context, in *ListProductReportsRequest, opts ...grpc.CallOption) (*ListProductReportsResponse, error)
+	UpdateProductReportStatus(ctx context.Context, in *UpdateProductReportStatusRequest, opts ...grpc.CallOption) (*UpdateProductReportStatusResponse, error)
 	SearchProducts(ctx context.Context, in *SearchProductsRequest, opts ...grpc.CallOption) (*SearchProductsResponse, error)
 }
 
@@ -181,6 +183,16 @@ func (c *productServiceClient) ListProductReports(ctx context.Context, in *ListP
 	return out, nil
 }
 
+func (c *productServiceClient) UpdateProductReportStatus(ctx context.Context, in *UpdateProductReportStatusRequest, opts ...grpc.CallOption) (*UpdateProductReportStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateProductReportStatusResponse)
+	err := c.cc.Invoke(ctx, ProductService_UpdateProductReportStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *productServiceClient) SearchProducts(ctx context.Context, in *SearchProductsRequest, opts ...grpc.CallOption) (*SearchProductsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SearchProductsResponse)
@@ -207,6 +219,7 @@ type ProductServiceServer interface {
 	ClearRecentSearches(context.Context, *ClearRecentSearchesRequest) (*ClearRecentSearchesResponse, error)
 	ReportProduct(context.Context, *ReportProductRequest) (*ReportProductResponse, error)
 	ListProductReports(context.Context, *ListProductReportsRequest) (*ListProductReportsResponse, error)
+	UpdateProductReportStatus(context.Context, *UpdateProductReportStatusRequest) (*UpdateProductReportStatusResponse, error)
 	SearchProducts(context.Context, *SearchProductsRequest) (*SearchProductsResponse, error)
 	mustEmbedUnimplementedProductServiceServer()
 }
@@ -253,6 +266,9 @@ func (UnimplementedProductServiceServer) ReportProduct(context.Context, *ReportP
 }
 func (UnimplementedProductServiceServer) ListProductReports(context.Context, *ListProductReportsRequest) (*ListProductReportsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProductReports not implemented")
+}
+func (UnimplementedProductServiceServer) UpdateProductReportStatus(context.Context, *UpdateProductReportStatusRequest) (*UpdateProductReportStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateProductReportStatus not implemented")
 }
 func (UnimplementedProductServiceServer) SearchProducts(context.Context, *SearchProductsRequest) (*SearchProductsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SearchProducts not implemented")
@@ -494,6 +510,24 @@ func _ProductService_ListProductReports_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProductService_UpdateProductReportStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProductReportStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProductServiceServer).UpdateProductReportStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProductService_UpdateProductReportStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProductServiceServer).UpdateProductReportStatus(ctx, req.(*UpdateProductReportStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ProductService_SearchProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SearchProductsRequest)
 	if err := dec(in); err != nil {
@@ -566,6 +600,10 @@ var ProductService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListProductReports",
 			Handler:    _ProductService_ListProductReports_Handler,
+		},
+		{
+			MethodName: "UpdateProductReportStatus",
+			Handler:    _ProductService_UpdateProductReportStatus_Handler,
 		},
 		{
 			MethodName: "SearchProducts",

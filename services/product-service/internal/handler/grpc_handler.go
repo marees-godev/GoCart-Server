@@ -465,3 +465,28 @@ func (h *ProductGRPCHandler) ListProductReports(ctx context.Context, req *produc
 		Total:   total,
 	}, nil
 }
+
+func (h *ProductGRPCHandler) UpdateProductReportStatus(ctx context.Context, req *productpb.UpdateProductReportStatusRequest) (*productpb.UpdateProductReportStatusResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	rep, err := h.productService.UpdateProductReportStatus(ctx, dto.UpdateProductReportStatusRequest{
+		ID:     req.Id,
+		Status: req.Status,
+	})
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Error("UpdateProductReportStatus failed", "error", err)
+		}
+		return nil, grpcclient.ToGRPCError(err)
+	}
+
+	if h.logger != nil {
+		h.logger.Info("UpdateProductReportStatus RPC succeeded", "report_id", rep.ID, "status", rep.Status)
+	}
+
+	return &productpb.UpdateProductReportStatusResponse{
+		Report: dto.ToProductReportPB(rep),
+	}, nil
+}

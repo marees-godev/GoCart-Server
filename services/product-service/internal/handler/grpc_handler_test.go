@@ -239,6 +239,19 @@ func (m *mockProductService) ListProductReports(ctx context.Context, req dto.Lis
 	return reports, int32(len(reports)), nil
 }
 
+func (m *mockProductService) UpdateProductReportStatus(ctx context.Context, req dto.UpdateProductReportStatusRequest) (*model.ProductReport, error) {
+	if req.ID == "" || req.Status == "" {
+		return nil, appErrors.InvalidArgument("missing required fields")
+	}
+	return &model.ProductReport{
+		ID:         req.ID,
+		ProductID:  "33333333-3333-3333-3333-333333333333",
+		ReporterID: "user-123",
+		Reason:     model.ReportReasonInappropriateContent,
+		Status:     model.ReportStatus(req.Status),
+	}, nil
+}
+
 func (m *mockProductService) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {
 	return nil
 }
@@ -483,6 +496,19 @@ func TestProductGRPCHandler(t *testing.T) {
 		})
 		if err == nil {
 			t.Fatal("expected error when min_price > max_price")
+		}
+	})
+
+	t.Run("UpdateProductReportStatus RPC", func(t *testing.T) {
+		resp, err := h.UpdateProductReportStatus(ctx, &productpb.UpdateProductReportStatusRequest{
+			Id:     "44444444-4444-4444-4444-444444444444",
+			Status: "REVIEWED",
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if resp.GetReport() == nil || resp.GetReport().GetStatus() != "REVIEWED" {
+			t.Fatalf("expected REVIEWED status, got %+v", resp.GetReport())
 		}
 	})
 }

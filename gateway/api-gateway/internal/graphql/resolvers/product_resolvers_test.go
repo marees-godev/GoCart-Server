@@ -41,6 +41,8 @@ type mockProductClient struct {
 	reportErr            error
 	listRepResp          *productpb.ListProductReportsResponse
 	listRepErr           error
+	updateRepStatusResp  *productpb.UpdateProductReportStatusResponse
+	updateRepStatusErr   error
 	searchResp           *productpb.SearchProductsResponse
 	searchErr            error
 	lastSearchReq        *productpb.SearchProductsRequest
@@ -151,6 +153,13 @@ func (m *mockProductClient) ListProductReports(ctx context.Context, in *productp
 		return nil, m.listRepErr
 	}
 	return m.listRepResp, nil
+}
+
+func (m *mockProductClient) UpdateProductReportStatus(ctx context.Context, in *productpb.UpdateProductReportStatusRequest, opts ...grpcPkg.CallOption) (*productpb.UpdateProductReportStatusResponse, error) {
+	if m.updateRepStatusErr != nil {
+		return nil, m.updateRepStatusErr
+	}
+	return m.updateRepStatusResp, nil
 }
 
 func TestProductResolvers_CreateProduct_Success(t *testing.T) {
@@ -578,6 +587,62 @@ func TestProductResolvers_ProductReports_OmittedProductID(t *testing.T) {
 	}
 	if res.Total != 1 || len(res.Reports) != 1 {
 		t.Errorf("unexpected reports count: %d", res.Total)
+	}
+}
+
+func TestProductResolvers_UpdateProductReportStatus_AdminSuccess(t *testing.T) {
+	mockClient := &mockProductClient{
+		updateRepStatusResp: &productpb.UpdateProductReportStatusResponse{
+			Report: &productpb.ProductReport{
+				Id:         "rep-1",
+				ProductId:  "prod-1",
+				ReporterId: "cust-1",
+				Reason:     "COUNTERFEIT_OR_FRAUDULENT",
+				Status:     "ACTION_TAKEN",
+			},
+		},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &mutationResolver{Resolver: &Resolver{Clients: clients}}
+
+	adminCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "admin-1",
+		Role:   auth.RoleAdmin,
+	})
+
+	res, err := r.UpdateProductReportStatus(adminCtx, "rep-1", model.ProductReportStatusActionTaken)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res == nil || res.Status != model.ProductReportStatusActionTaken {
+		t.Fatalf("expected ACTION_TAKEN status, got %+v", res)
+	}
+}
+
+func TestProductResolvers_UpdateProductReportStatus_UnauthorizedAndForbidden(t *testing.T) {
+	mockClient := &mockProductClient{}
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &mutationResolver{Resolver: &Resolver{Clients: clients}}
+
+	if _, err := r.UpdateProductReportStatus(context.Background(), "rep-1", model.ProductReportStatusReviewed); err == nil {
+		t.Fatal("expected error for unauthenticated caller")
+	}
+
+	merchantCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "merchant-1",
+		Role:   auth.RoleMerchant,
+	})
+	if _, err := r.UpdateProductReportStatus(merchantCtx, "rep-1", model.ProductReportStatusReviewed); err == nil {
+		t.Fatal("expected forbidden error for merchant caller")
+	}
+
+	customerCtx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "customer-1",
+		Role:   auth.RoleCustomer,
+	})
+	if _, err := r.UpdateProductReportStatus(customerCtx, "rep-1", model.ProductReportStatusReviewed); err == nil {
+		t.Fatal("expected forbidden error for customer caller")
 	}
 }
 

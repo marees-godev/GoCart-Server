@@ -28,7 +28,9 @@ type ProductRepository interface {
 	SearchProducts(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) ([]*model.Product, int32, error)
 	SearchProductsWithFacets(ctx context.Context, req dto.SearchProductsRequest, matchingCategoryIDs []string) (*model.ProductListResult, error)
 	UpdateProduct(ctx context.Context, p *model.Product) error
+	UpdateProductWithReportSync(ctx context.Context, p *model.Product) error
 	DeleteProduct(ctx context.Context, id string) error
+	DeleteProductWithReportSync(ctx context.Context, id string) error
 	DeleteProductVariant(ctx context.Context, productID, variantID string) error
 	ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error)
 	RecordRecentSearch(ctx context.Context, userID, sessionID, query string) (*model.RecentSearch, error)
@@ -38,6 +40,7 @@ type ProductRepository interface {
 	GetProductReportByID(ctx context.Context, id string) (*model.ProductReport, error)
 	GetProductReportByUserAndProduct(ctx context.Context, productID, reporterID string) (*model.ProductReport, error)
 	ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error)
+	UpdateProductReportStatus(ctx context.Context, id string, status model.ReportStatus) (*model.ProductReport, error)
 	EnsureProductReportsTable(ctx context.Context) error
 	SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error
 }
@@ -208,7 +211,7 @@ func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*m
 	query := `
 		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
 		FROM products
-		WHERE id = $1 AND deleted_at IS NULL
+		WHERE id = $1 AND deleted_at IS NULL AND status != 'DELETED'
 	`
 
 	var p model.Product
@@ -944,6 +947,14 @@ func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dt
 }
 
 func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Product) error {
+	return r.updateProduct(ctx, p, false)
+}
+
+func (r *pgProductRepository) UpdateProductWithReportSync(ctx context.Context, p *model.Product) error {
+	return r.updateProduct(ctx, p, true)
+}
+
+func (r *pgProductRepository) updateProduct(ctx context.Context, p *model.Product, syncReports bool) error {
 	tx, err := r.startTx(ctx)
 	if err != nil {
 		return appErrors.Internal(err, "failed to start database transaction")
@@ -969,12 +980,12 @@ func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Produc
 		UPDATE products
 		SET category_id = $1, name = $2, description = $3, price = $4, mrp = $5, tax = $6, status = $7, image_url = $8, weight = $9, is_exchange_eligible = $10, max_exchange_discount = $11, brand = $12, updated_at = NOW()
 		WHERE id = $13 AND deleted_at IS NULL
-		RETURNING updated_at
+		RETURNING updated_at, deleted_at
 	`
 
 	err = tx.QueryRow(ctx, query,
 		p.CategoryID, p.Name, p.Description, p.Price, p.MRP, p.Tax, p.Status, p.ImageURL, p.Weight, p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand, p.ID,
-	).Scan(&p.UpdatedAt)
+	).Scan(&p.UpdatedAt, &p.DeletedAt)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1105,6 +1116,34 @@ func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Produc
 		}
 	}
 
+	if p.Status == model.StatusDeleted {
+		if _, err := tx.Exec(ctx, "UPDATE products SET deleted_at = COALESCE(deleted_at, NOW()) WHERE id = $1", p.ID); err != nil {
+			return appErrors.Internal(err, "failed to set deleted_at for deleted product")
+		}
+		now := p.UpdatedAt
+		p.DeletedAt = &now
+		_, _ = tx.Exec(ctx, "UPDATE product_variants SET status = 'DELETED', deleted_at = NOW(), updated_at = NOW() WHERE product_id = $1 AND deleted_at IS NULL", p.ID)
+		if oldStatus != model.StatusDeleted {
+			delEvt, err := productEvents.BuildProductDeletedOutboxEvent(p.ID, p.StoreID, p.UpdatedAt)
+			if err != nil {
+				return appErrors.Internal(err, "failed to build ProductDeleted outbox event")
+			}
+			if err := r.outboxStore.Insert(ctx, tx, delEvt); err != nil {
+				return appErrors.Internal(err, "failed to record outbox event for ProductDeleted")
+			}
+		}
+	}
+
+	if syncReports {
+		if _, err := tx.Exec(ctx, `
+			UPDATE product_reports
+			SET status = $1, updated_at = NOW()
+			WHERE product_id = $2 AND status IN ($3, $4)
+		`, model.ReportStatusActionTaken, p.ID, model.ReportStatusPending, model.ReportStatusReviewed); err != nil {
+			return appErrors.Internal(err, "failed to synchronize product reports")
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return appErrors.Internal(err, "failed to commit transaction")
 	}
@@ -1113,7 +1152,15 @@ func (r *pgProductRepository) UpdateProduct(ctx context.Context, p *model.Produc
 }
 
 func (r *pgProductRepository) DeleteProduct(ctx context.Context, id string) error {
-	tx, err := r.pool.Begin(ctx)
+	return r.deleteProduct(ctx, id, false)
+}
+
+func (r *pgProductRepository) DeleteProductWithReportSync(ctx context.Context, id string) error {
+	return r.deleteProduct(ctx, id, true)
+}
+
+func (r *pgProductRepository) deleteProduct(ctx context.Context, id string, syncReports bool) error {
+	tx, err := r.startTx(ctx)
 	if err != nil {
 		return appErrors.Internal(err, "failed to start database transaction")
 	}
@@ -1138,6 +1185,16 @@ func (r *pgProductRepository) DeleteProduct(ctx context.Context, id string) erro
 
 	// Also soft delete variants setting status = 'DELETED' and deleted_at = NOW()
 	_, _ = tx.Exec(ctx, "UPDATE product_variants SET status = 'DELETED', deleted_at = $2, updated_at = $2 WHERE product_id = $1 AND deleted_at IS NULL", id, now)
+
+	if syncReports {
+		if _, err := tx.Exec(ctx, `
+			UPDATE product_reports
+			SET status = $1, updated_at = NOW()
+			WHERE product_id = $2 AND status IN ($3, $4)
+		`, model.ReportStatusActionTaken, id, model.ReportStatusPending, model.ReportStatusReviewed); err != nil {
+			return appErrors.Internal(err, "failed to synchronize product reports")
+		}
+	}
 
 	// Outbox event for ProductDeleted
 	delEvt, err := productEvents.BuildProductDeletedOutboxEvent(id, storeID, now)
@@ -1532,6 +1589,56 @@ func (r *pgProductRepository) ListProductReports(ctx context.Context, req dto.Li
 	}
 
 	return reports, total, nil
+}
+
+func (r *pgProductRepository) UpdateProductReportStatus(ctx context.Context, id string, status model.ReportStatus) (*model.ProductReport, error) {
+	tx, err := r.startTx(ctx)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to start database transaction")
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var rep model.ProductReport
+	err = tx.QueryRow(ctx, `
+		SELECT id, product_id, reporter_id, reason, COALESCE(description, ''), status, created_at, updated_at
+		FROM product_reports
+		WHERE id = $1
+		FOR UPDATE
+	`, id).Scan(&rep.ID, &rep.ProductID, &rep.ReporterID, &rep.Reason, &rep.Description, &rep.Status, &rep.CreatedAt, &rep.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.NotFound("product report not found")
+		}
+		return nil, appErrors.Internal(err, "failed to query product report for update")
+	}
+
+	if err := model.ValidateReportStatusTransition(rep.Status, status); err != nil {
+		return nil, err
+	}
+
+	if rep.Status == status {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, appErrors.Internal(err, "failed to commit transaction")
+		}
+		return &rep, nil
+	}
+
+	err = tx.QueryRow(ctx, `
+		UPDATE product_reports
+		SET status = $1, updated_at = NOW()
+		WHERE id = $2
+		RETURNING updated_at
+	`, status, id).Scan(&rep.UpdatedAt)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to update product report status")
+	}
+	rep.Status = status
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, appErrors.Internal(err, "failed to commit transaction")
+	}
+
+	return &rep, nil
 }
 
 func (r *pgProductRepository) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {

@@ -291,4 +291,5 @@ extend type Mutation {
   deleteRecentSearch(id: ID!, sessionId: String): Boolean!
   clearMyRecentSearches(sessionId: String): Boolean!
   reportProduct(input: ReportProductInput!): ReportProductResponse! @auth
+  updateProductReportStatus(id: ID!, status: ProductReportStatus!): ProductReport! @auth(requires: [ADMIN])
 }

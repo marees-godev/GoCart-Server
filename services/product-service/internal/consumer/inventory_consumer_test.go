@@ -64,6 +64,9 @@ func (s *stubProductService) ReportProduct(ctx context.Context, req dto.ReportPr
 func (s *stubProductService) ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error) {
 	return nil, 0, nil
 }
+func (s *stubProductService) UpdateProductReportStatus(ctx context.Context, req dto.UpdateProductReportStatusRequest) (*model.ProductReport, error) {
+	return nil, nil
+}
 func (s *stubProductService) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {
 	s.calls = append(s.calls, syncCall{
 		productID:         productID,

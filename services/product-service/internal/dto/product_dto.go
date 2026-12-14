@@ -691,6 +691,33 @@ type ListProductReportsRequest struct {
 	Status    string   `json:"status"`
 }
 
+type UpdateProductReportStatusRequest struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+func (r *UpdateProductReportStatusRequest) Validate() error {
+	r.ID = strings.TrimSpace(r.ID)
+	if r.ID == "" {
+		return appErrors.InvalidArgument("report id is required")
+	}
+	if _, err := uuid.Parse(r.ID); err != nil {
+		return appErrors.InvalidArgument("report id must be a valid UUID")
+	}
+
+	r.Status = strings.TrimSpace(r.Status)
+	if r.Status == "" {
+		return appErrors.InvalidArgument("report status is required")
+	}
+	st, err := model.NormalizeReportStatus(r.Status)
+	if err != nil {
+		return err
+	}
+	r.Status = string(st)
+
+	return nil
+}
+
 func ToProductReportPB(r *model.ProductReport) *productpb.ProductReport {
 	if r == nil {
 		return nil
