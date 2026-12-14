@@ -43,6 +43,20 @@ func (m *mockNotificationClient) SendNotification(ctx context.Context, in *notif
 	}, nil
 }
 
+func (m *mockNotificationClient) Count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sentRequests)
+}
+
+func (m *mockNotificationClient) Snapshot() []*notificationpb.SendNotificationRequest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]*notificationpb.SendNotificationRequest, len(m.sentRequests))
+	copy(out, m.sentRequests)
+	return out
+}
+
 type mockRepo struct {
 	counter        int64
 	products       map[string]*model.Product
@@ -1978,7 +1992,7 @@ func TestProductReportModerationSyncAndStatusUpdates(t *testing.T) {
 	})
 
 	t.Run("Moderation suspend and delete notify merchant", func(t *testing.T) {
-		beforeCount := len(notifClient.sentRequests)
+		beforeCount := notifClient.Count()
 		pSusp := createPublishedProduct("MOD-NOTIF-SUSP")
 		suspStatus := string(model.StatusSuspended)
 		if _, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
@@ -1995,18 +2009,19 @@ func TestProductReportModerationSyncAndStatusUpdates(t *testing.T) {
 
 		deadline := time.Now().Add(1 * time.Second)
 		for time.Now().Before(deadline) {
-			if len(notifClient.sentRequests) >= beforeCount+2 {
+			if notifClient.Count() >= beforeCount+2 {
 				break
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		if len(notifClient.sentRequests) < beforeCount+2 {
-			t.Fatalf("expected at least 2 merchant notifications, got %d", len(notifClient.sentRequests)-beforeCount)
+		snapshot := notifClient.Snapshot()
+		if len(snapshot) < beforeCount+2 {
+			t.Fatalf("expected at least 2 merchant notifications, got %d", len(snapshot)-beforeCount)
 		}
 
 		var sawSuspended, sawDeleted bool
-		for _, n := range notifClient.sentRequests[beforeCount:] {
+		for _, n := range snapshot[beforeCount:] {
 			if n.UserId == merchantID && strings.Contains(n.Subject, "Product Suspended") {
 				sawSuspended = true
 			}
