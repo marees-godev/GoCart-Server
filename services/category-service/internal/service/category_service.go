@@ -216,34 +216,31 @@ func (s *categoryService) enqueueCategoryViewed(ctx context.Context, categoryID 
 		return
 	}
 	userID := userCtx.UserID
-
-	go func() {
-		payload := events.CustomerActivityEvent{
-			UserID:     userID,
-			EventType:  events.EventTypeCategoryViewed,
-			CategoryID: categoryID,
-			Timestamp:  time.Now().UTC(),
-		}
-		env, err := events.NewEventEnvelopeWithAggregate(events.EventTypeCategoryViewed, "category-service", categoryID, payload)
-		if err != nil {
-			return
-		}
-		raw, err := env.Marshal()
-		if err != nil {
-			return
-		}
-		callCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		if err := s.repo.EnqueueOutboxEvent(callCtx, &outbox.Event{
-			AggregateType: "category_activity",
-			AggregateID:   categoryID,
-			EventType:     events.EventTypeCategoryViewed,
-			Payload:       raw,
-			Topic:         events.TopicCustomerActivity,
-		}); err != nil && s.logger != nil {
-			s.logger.Warn("failed to enqueue category viewed outbox event", "category_id", categoryID, "error", err)
-		}
-	}()
+	payload := events.CustomerActivityEvent{
+		UserID:     userID,
+		EventType:  events.EventTypeCategoryViewed,
+		CategoryID: categoryID,
+		Timestamp:  time.Now().UTC(),
+	}
+	env, err := events.NewEventEnvelopeWithAggregate(events.EventTypeCategoryViewed, "category-service", categoryID, payload)
+	if err != nil {
+		return
+	}
+	raw, err := env.Marshal()
+	if err != nil {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := s.repo.EnqueueOutboxEvent(callCtx, &outbox.Event{
+		AggregateType: "category_activity",
+		AggregateID:   categoryID,
+		EventType:     events.EventTypeCategoryViewed,
+		Payload:       raw,
+		Topic:         events.TopicCustomerActivity,
+	}); err != nil && s.logger != nil {
+		s.logger.Warn("failed to enqueue category viewed outbox event", "category_id", categoryID, "error", err)
+	}
 }
 
 func (s *categoryService) ListCategories(ctx context.Context, req dto.ListCategoriesRequest) ([]*model.Category, int32, error) {

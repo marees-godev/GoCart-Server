@@ -564,42 +564,39 @@ func (s *productService) enqueueActivityEvent(ctx context.Context, eventType, pr
 		return
 	}
 	userID := userCtx.UserID
-
-	go func() {
-		payload := events.CustomerActivityEvent{
-			UserID:     userID,
-			EventType:  eventType,
-			ProductID:  productID,
-			CategoryID: categoryID,
-			Timestamp:  time.Now().UTC(),
-		}
-		aggID := productID
-		if aggID == "" {
-			aggID = categoryID
-		}
-		if aggID == "" {
-			aggID = userID
-		}
-		env, err := events.NewEventEnvelopeWithAggregate(eventType, "product-service", aggID, payload)
-		if err != nil {
-			return
-		}
-		raw, err := env.Marshal()
-		if err != nil {
-			return
-		}
-		callCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		if err := s.repo.EnqueueOutboxEvent(callCtx, &outbox.Event{
-			AggregateType: "product_activity",
-			AggregateID:   aggID,
-			EventType:     eventType,
-			Payload:       raw,
-			Topic:         events.TopicCustomerActivity,
-		}); err != nil && s.logger != nil {
-			s.logger.Warn("failed to enqueue product activity outbox event", "event_type", eventType, "error", err)
-		}
-	}()
+	payload := events.CustomerActivityEvent{
+		UserID:     userID,
+		EventType:  eventType,
+		ProductID:  productID,
+		CategoryID: categoryID,
+		Timestamp:  time.Now().UTC(),
+	}
+	aggID := productID
+	if aggID == "" {
+		aggID = categoryID
+	}
+	if aggID == "" {
+		aggID = userID
+	}
+	env, err := events.NewEventEnvelopeWithAggregate(eventType, "product-service", aggID, payload)
+	if err != nil {
+		return
+	}
+	raw, err := env.Marshal()
+	if err != nil {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := s.repo.EnqueueOutboxEvent(callCtx, &outbox.Event{
+		AggregateType: "product_activity",
+		AggregateID:   aggID,
+		EventType:     eventType,
+		Payload:       raw,
+		Topic:         events.TopicCustomerActivity,
+	}); err != nil && s.logger != nil {
+		s.logger.Warn("failed to enqueue product activity outbox event", "event_type", eventType, "error", err)
+	}
 }
 
 func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {
