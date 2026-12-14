@@ -12,6 +12,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/handler"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/model"
@@ -160,6 +161,10 @@ func (m *inMemoryCategoryRepo) HasChildren(ctx context.Context, parentCategoryID
 		}
 	}
 	return false, nil
+}
+
+func (m *inMemoryCategoryRepo) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	return nil
 }
 
 func (m *inMemoryCategoryRepo) IsDescendant(ctx context.Context, candidateDescendantID, ancestorID string) (bool, error) {

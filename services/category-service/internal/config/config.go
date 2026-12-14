@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -15,6 +16,8 @@ type Config struct {
 	Storage  StorageConfig
 	Logger   LoggerConfig
 	Tracing  TracingConfig
+	Kafka    KafkaConfig
+	Outbox   OutboxConfig
 }
 
 type StorageConfig struct {
@@ -59,6 +62,19 @@ type TracingConfig struct {
 	OTLPEndpoint string
 }
 
+type KafkaConfig struct {
+	Enabled  bool
+	Brokers  []string
+	ClientID string
+}
+
+type OutboxConfig struct {
+	Enabled        bool
+	PollIntervalMS int
+	BatchSize      int
+	MaxRetries     int
+}
+
 func LoadEnv() *Config {
 	_ = godotenv.Load(".env")
 	_ = godotenv.Load("services/category-service/.env")
@@ -101,7 +117,32 @@ func LoadEnv() *Config {
 			Exporter:     GetEnv("TRACING_EXPORTER", "stdout"),
 			OTLPEndpoint: GetEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4317"),
 		},
+		Kafka: KafkaConfig{
+			Enabled:  GetEnvAsBool("KAFKA_ENABLED", true),
+			Brokers:  splitAndTrim(GetEnv("KAFKA_BROKERS", "localhost:9092")),
+			ClientID: GetEnv("KAFKA_CLIENT_ID", "category-service"),
+		},
+		Outbox: OutboxConfig{
+			Enabled:        GetEnvAsBool("OUTBOX_ENABLED", true),
+			PollIntervalMS: GetEnvAsInt("OUTBOX_POLL_INTERVAL_MS", 500),
+			BatchSize:      GetEnvAsInt("OUTBOX_BATCH_SIZE", 50),
+			MaxRetries:     GetEnvAsInt("OUTBOX_MAX_RETRIES", 5),
+		},
 	}
+}
+
+func splitAndTrim(val string) []string {
+	if val == "" {
+		return nil
+	}
+	parts := strings.Split(val, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func GetEnv(key, defaultValue string) string {

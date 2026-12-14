@@ -88,9 +88,10 @@ func (s *personalizationService) TrackActivity(ctx context.Context, input *dto.T
 			s.log.Error("Failed to publish event to kafka", "error", err)
 			return err
 		}
+		return nil
 	}
 
-	return nil
+	return s.ProcessEvent(ctx, envelope)
 }
 
 // ProcessEvent is called by the background Kafka consumer to save the event to DB

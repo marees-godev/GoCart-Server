@@ -8,6 +8,7 @@ import (
 	"time"
 
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
@@ -175,6 +176,10 @@ func (m *inMemoryCartRepo) SetCartInCache(ctx context.Context, cart *model.Cart,
 
 func (m *inMemoryCartRepo) DeleteCartFromCache(ctx context.Context, userID string) error {
 	delete(m.cache, userID)
+	return nil
+}
+
+func (m *inMemoryCartRepo) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
 	return nil
 }
 

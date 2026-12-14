@@ -163,12 +163,17 @@ func (r *OrderRepo) CreateOrdersWithOutbox(
 				return fmt.Errorf("failed to marshal outbox event: %w", err)
 			}
 
+			evtTopic := topic
+			if env.EventType == events.EventTypeProductPurchased {
+				evtTopic = events.TopicCustomerActivity
+			}
+
 			evt := &outbox.Event{
 				AggregateType: "order",
 				AggregateID:   env.AggregateID,
 				EventType:     env.EventType,
 				Payload:       payload,
-				Topic:         topic,
+				Topic:         evtTopic,
 			}
 
 			if err := r.outboxStore.Insert(ctx, tx, evt); err != nil {

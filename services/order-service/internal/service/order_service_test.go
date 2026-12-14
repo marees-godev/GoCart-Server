@@ -213,11 +213,12 @@ func (m *mockOrderRepo) GetStoreOrderAnalytics(ctx context.Context, storeID stri
 		}
 		analytics.TotalOrders++
 		statusCounts[string(o.Status)]++
-		if o.Status == model.OrderStatusDelivered {
+		switch o.Status {
+		case model.OrderStatusDelivered:
 			analytics.CompletedOrders++
-		} else if o.Status == model.OrderStatusCancelled {
+		case model.OrderStatusCancelled:
 			analytics.CancelledOrders++
-		} else {
+		default:
 			analytics.PendingOrders++
 		}
 
@@ -668,9 +669,9 @@ func TestOrderService_CreateOrder_SingleStore_Success(t *testing.T) {
 		}
 	}
 
-	// Verify outbox event was recorded
-	if len(repo.outboxEnvelopes) != 1 {
-		t.Fatalf("expected 1 outbox event, got %d", len(repo.outboxEnvelopes))
+	// Verify outbox events: 1 OrderCreated + 2 ProductPurchased
+	if len(repo.outboxEnvelopes) != 3 {
+		t.Fatalf("expected 3 outbox events (1 OrderCreated + 2 ProductPurchased), got %d", len(repo.outboxEnvelopes))
 	}
 	if repo.outboxTopic != events.TopicOrderCreated {
 		t.Errorf("expected outbox topic %s, got %s", events.TopicOrderCreated, repo.outboxTopic)
@@ -788,9 +789,9 @@ func TestOrderService_CreateOrder_MultiStoreSplit(t *testing.T) {
 		t.Errorf("expected Store B to have 1 item, got %d", len(storeBOrder.Items))
 	}
 
-	// Verify 2 outbox events persisted with matching parent_order_id
-	if len(repo.outboxEnvelopes) != 2 {
-		t.Fatalf("expected 2 outbox events, got %d", len(repo.outboxEnvelopes))
+	// Verify 2 OrderCreated + 3 ProductPurchased outbox events persisted
+	if len(repo.outboxEnvelopes) != 5 {
+		t.Fatalf("expected 5 outbox events (2 OrderCreated + 3 ProductPurchased), got %d", len(repo.outboxEnvelopes))
 	}
 }
 

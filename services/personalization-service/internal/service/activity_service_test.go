@@ -149,3 +149,22 @@ func TestProcessEvent_IdempotencyAndSave(t *testing.T) {
 		t.Fatalf("expected 1 saved activity due to idempotency, got %d", len(repo.saved))
 	}
 }
+
+func TestTrackActivity_DirectSaveWhenProducerNil(t *testing.T) {
+	ctx := context.Background()
+	repo := &mockActivityRepo{processed: make(map[string]bool)}
+	svc := service.NewPersonalizationService(repo, nil, slog.New(slog.DiscardHandler))
+
+	err := svc.TrackActivity(ctx, &dto.TrackActivityInput{
+		UserID:     "user-1",
+		EventType:  events.EventTypeProductViewed,
+		ProductID:  "prod-1",
+		CategoryID: "cat-1",
+	})
+	if err != nil {
+		t.Fatalf("TrackActivity failed: %v", err)
+	}
+	if len(repo.saved) != 1 || *repo.saved[0].ProductID != "prod-1" || repo.saved[0].EventType != "PRODUCT_VIEWED" {
+		t.Fatalf("expected direct save of PRODUCT_VIEWED for prod-1, got %+v", repo.saved)
+	}
+}
