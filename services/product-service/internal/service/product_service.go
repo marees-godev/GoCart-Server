@@ -533,7 +533,7 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -542,6 +542,9 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 			if stResp.Store.MerchantId != user.UserID {
 				return nil, appErrors.Forbidden("merchant does not own this product's store")
 			}
+		}
+		if existing.Status == model.StatusSuspended {
+			return nil, appErrors.Forbidden("suspended products cannot be updated or modified")
 		}
 	}
 
@@ -678,7 +681,7 @@ func (s *productService) notifyMerchantModerationAction(ctx context.Context, pro
 	switch newStatus {
 	case model.StatusSuspended:
 		subject = fmt.Sprintf("Product Suspended: %s", prod.Name)
-		content = fmt.Sprintf("Your product %q has been suspended following a moderation review. Please review the product details, make the necessary corrections, and update its status to submit it for review.", prod.Name)
+		content = fmt.Sprintf("Your product %q has been suspended following a moderation review and can no longer be modified. Please contact support if you believe this is an error.", prod.Name)
 		eventType = events.EventTypeProductUpdated
 	case model.StatusUnpublished:
 		subject = fmt.Sprintf("Product Unpublished: %s", prod.Name)
@@ -741,7 +744,7 @@ func (s *productService) DeleteProduct(ctx context.Context, id string) error {
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -751,6 +754,9 @@ func (s *productService) DeleteProduct(ctx context.Context, id string) error {
 				return appErrors.Forbidden("merchant does not own this product's store")
 			}
 
+		}
+		if existing.Status == model.StatusSuspended {
+			return appErrors.Forbidden("suspended products cannot be deleted or modified")
 		}
 	}
 
@@ -779,7 +785,7 @@ func (s *productService) DeleteProductVariant(ctx context.Context, productID, va
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -788,6 +794,9 @@ func (s *productService) DeleteProductVariant(ctx context.Context, productID, va
 			if stResp.Store.MerchantId != user.UserID {
 				return appErrors.Forbidden("merchant does not own this product's store")
 			}
+		}
+		if existing.Status == model.StatusSuspended {
+			return appErrors.Forbidden("suspended products cannot be updated or modified")
 		}
 	}
 

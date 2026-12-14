@@ -2018,6 +2018,52 @@ func TestProductReportModerationSyncAndStatusUpdates(t *testing.T) {
 			t.Fatalf("expected both suspended (%v) and deleted (%v) merchant notifications", sawSuspended, sawDeleted)
 		}
 	})
+
+	t.Run("Merchant cannot update, delete, or delete variant of a SUSPENDED product; admin can", func(t *testing.T) {
+		p := createPublishedProduct("MOD-BLOCK-SUSP")
+		p.Variants = []model.ProductVariant{{ID: "var-block-1", ProductID: p.ID, SKU: "SKU-VAR-BLOCK", Name: "Default", Price: 25.0, Stock: 5, Status: model.StatusInStock}}
+		_ = repo.UpdateProduct(adminCtx, p)
+
+		suspStatus := string(model.StatusSuspended)
+		if _, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     p.ID,
+			Status: &suspStatus,
+		}); err != nil {
+			t.Fatalf("admin suspend failed: %v", err)
+		}
+
+		newName := "Attempted Merchant Edit"
+		if _, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:   p.ID,
+			Name: &newName,
+		}); err == nil {
+			t.Fatal("expected merchant UpdateProduct on suspended product to be blocked")
+		}
+
+		pubStatus := string(model.StatusPublished)
+		if _, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:     p.ID,
+			Status: &pubStatus,
+		}); err == nil {
+			t.Fatal("expected merchant status change on suspended product to be blocked")
+		}
+
+		if err := svc.DeleteProduct(merchantCtx, p.ID); err == nil {
+			t.Fatal("expected merchant DeleteProduct on suspended product to be blocked")
+		}
+
+		if err := svc.DeleteProductVariant(merchantCtx, p.ID, "var-block-1"); err == nil {
+			t.Fatal("expected merchant DeleteProductVariant on suspended product to be blocked")
+		}
+
+		// Admin can still update/unsuspend
+		if updated, err := svc.UpdateProduct(adminCtx, dto.UpdateProductRequest{
+			ID:     p.ID,
+			Status: &pubStatus,
+		}); err != nil || updated.Status != model.StatusPublished {
+			t.Fatalf("expected admin to be able to update suspended product, got err=%v", err)
+		}
+	})
 }
 
 type mockProductUploader struct {
