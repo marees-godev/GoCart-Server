@@ -612,6 +612,25 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		orders = append(orders, ord)
 		envelopes = append(envelopes, envelope)
 
+		for _, it := range orderItems {
+			purchasedEvt := events.CustomerActivityEvent{
+				UserID:    ord.UserID,
+				EventType: events.EventTypeProductPurchased,
+				ProductID: it.ProductID,
+				Timestamp: now,
+			}
+			if actEnv, aErr := events.NewEventEnvelopeWithAggregate(
+				events.EventTypeProductPurchased,
+				"order-service",
+				it.ProductID,
+				purchasedEvt,
+			); aErr == nil {
+				actEnv.CorrelationID = envelope.CorrelationID
+				actEnv.TraceID = envelope.TraceID
+				envelopes = append(envelopes, actEnv)
+			}
+		}
+
 		if ord.OrderType == model.OrderTypeCOD {
 			confirmedEvt := events.OrderConfirmedEvent{
 				OrderID:           ord.ID,

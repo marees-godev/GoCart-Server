@@ -313,21 +313,42 @@ func (s *productService) GetProduct(ctx context.Context, id string) (*model.Prod
 	if id == "" {
 		return nil, appErrors.InvalidArgument("product id is required")
 	}
-	return s.repo.GetProductByID(ctx, id)
+	p, err := s.repo.GetProductByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if isCustomerVisibleProduct(p) {
+		s.enqueueActivityEvent(ctx, events.EventTypeProductViewed, p.ID, p.CategoryID)
+	}
+	return p, nil
 }
 
 func (s *productService) ListProducts(ctx context.Context, req dto.ListProductsRequest) ([]*model.Product, int32, error) {
 	if err := req.Validate(); err != nil {
 		return nil, 0, err
 	}
-	return s.repo.ListProducts(ctx, req)
+	prods, total, err := s.repo.ListProducts(ctx, req)
+	if err != nil {
+		return nil, 0, err
+	}
+	if req.CategoryID != "" {
+		s.enqueueActivityEvent(ctx, events.EventTypeCategoryViewed, "", req.CategoryID)
+	}
+	return prods, total, nil
 }
 
 func (s *productService) ListProductsWithFacets(ctx context.Context, req dto.ListProductsRequest) (*model.ProductListResult, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListProductsWithFacets(ctx, req)
+	res, err := s.repo.ListProductsWithFacets(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if req.CategoryID != "" {
+		s.enqueueActivityEvent(ctx, events.EventTypeCategoryViewed, "", req.CategoryID)
+	}
+	return res, nil
 }
 
 func isCustomerVisibleProduct(p *model.Product) bool {
@@ -518,7 +539,67 @@ func (s *productService) searchProductsInternal(ctx context.Context, req dto.Sea
 		)
 	}
 
+	searchedProductID := ""
+	searchedCategoryID := req.CategoryID
+	if len(result.Products) > 0 {
+		searchedProductID = result.Products[0].ID
+		if searchedCategoryID == "" {
+			searchedCategoryID = result.Products[0].CategoryID
+		}
+	}
+	if searchedCategoryID == "" && len(matchingCategoryIDs) > 0 {
+		searchedCategoryID = matchingCategoryIDs[0]
+	}
+	s.enqueueActivityEvent(ctx, events.EventTypeProductSearched, searchedProductID, searchedCategoryID)
+
 	return result, nil
+}
+
+func (s *productService) enqueueActivityEvent(ctx context.Context, eventType, productID, categoryID string) {
+	if s.repo == nil {
+		return
+	}
+	userCtx, ok := auth.UserFromContext(ctx)
+	if !ok || userCtx == nil || userCtx.UserID == "" {
+		return
+	}
+	userID := userCtx.UserID
+
+	go func() {
+		payload := events.CustomerActivityEvent{
+			UserID:     userID,
+			EventType:  eventType,
+			ProductID:  productID,
+			CategoryID: categoryID,
+			Timestamp:  time.Now().UTC(),
+		}
+		aggID := productID
+		if aggID == "" {
+			aggID = categoryID
+		}
+		if aggID == "" {
+			aggID = userID
+		}
+		env, err := events.NewEventEnvelopeWithAggregate(eventType, "product-service", aggID, payload)
+		if err != nil {
+			return
+		}
+		raw, err := env.Marshal()
+		if err != nil {
+			return
+		}
+		callCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := s.repo.EnqueueOutboxEvent(callCtx, &outbox.Event{
+			AggregateType: "product_activity",
+			AggregateID:   aggID,
+			EventType:     eventType,
+			Payload:       raw,
+			Topic:         events.TopicCustomerActivity,
+		}); err != nil && s.logger != nil {
+			s.logger.Warn("failed to enqueue product activity outbox event", "event_type", eventType, "error", err)
+		}
+	}()
 }
 
 func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProductRequest) (*model.Product, error) {

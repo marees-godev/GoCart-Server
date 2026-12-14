@@ -10,6 +10,7 @@ import (
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/repository"
@@ -179,6 +180,10 @@ func (m *mockCartRepo) SetCartInCache(ctx context.Context, cart *model.Cart, ttl
 
 func (m *mockCartRepo) DeleteCartFromCache(ctx context.Context, userID string) error {
 	delete(m.cache, userID)
+	return nil
+}
+
+func (m *mockCartRepo) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
 	return nil
 }
 

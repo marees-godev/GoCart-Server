@@ -573,9 +573,9 @@ func TestOrderIntegration_EndToEnd_CheckoutValidationAndSplitting(t *testing.T) 
 		t.Errorf("expected store 2 total 68.00, got %.2f", order2.GetTotalAmount())
 	}
 
-	// Verify outbox events were recorded
-	if repo.getOutboxCount() != 2 {
-		t.Errorf("expected 2 outbox events, got %d", repo.getOutboxCount())
+	// Verify outbox events were recorded (2 OrderCreated + 2 ProductPurchased)
+	if repo.getOutboxCount() != 4 {
+		t.Errorf("expected 4 outbox events (2 OrderCreated + 2 ProductPurchased), got %d", repo.getOutboxCount())
 	}
 
 	// 2. Checkout rejection when stock is insufficient

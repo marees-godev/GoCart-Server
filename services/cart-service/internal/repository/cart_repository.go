@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/pkg/redis"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/model"
 )
@@ -29,6 +30,7 @@ type CartRepository interface {
 	GetCartFromCache(ctx context.Context, userID string) (*model.Cart, error)
 	SetCartInCache(ctx context.Context, cart *model.Cart, ttl time.Duration) error
 	DeleteCartFromCache(ctx context.Context, userID string) error
+	EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error
 }
 
 type pgCartRepository struct {
@@ -313,4 +315,20 @@ func (r *pgCartRepository) DeleteCartFromCache(ctx context.Context, userID strin
 		r.log.Warn("Failed to delete cart from Redis cache", "user_id", userID, "error", err)
 	}
 	return nil
+}
+
+func (r *pgCartRepository) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	if r.db == nil || evt == nil {
+		return nil
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin outbox transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := outbox.NewStore().Insert(ctx, tx, evt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/contracts/events"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/client"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/cart-service/internal/model"
@@ -203,6 +205,7 @@ func (s *cartService) AddCartItem(ctx context.Context, req dto.AddCartItemReques
 	}
 
 	_ = s.repo.SetCartInCache(ctx, updatedCart, s.ttl)
+	s.enqueueActivityEvent(ctx, events.EventTypeProductAddedToCart, req.UserID, req.ProductID, product.GetCategoryId())
 	return updatedCart, nil
 }
 
@@ -275,6 +278,7 @@ func (s *cartService) RemoveCartItem(ctx context.Context, req dto.RemoveCartItem
 	} else {
 		_ = s.repo.SetCartInCache(ctx, updatedCart, s.ttl)
 	}
+	s.enqueueActivityEvent(ctx, events.EventTypeProductRemovedFromCart, req.UserID, req.ProductID, "")
 
 	return updatedCart, nil
 }
@@ -307,6 +311,39 @@ func (s *cartService) ClearCart(ctx context.Context, userID string) (*model.Cart
 
 	_ = s.repo.DeleteCartFromCache(ctx, userID)
 	return cart, nil
+}
+
+func (s *cartService) enqueueActivityEvent(ctx context.Context, eventType, userID, productID, categoryID string) {
+	if s.repo == nil || userID == "" {
+		return
+	}
+	payload := events.CustomerActivityEvent{
+		UserID:     userID,
+		EventType:  eventType,
+		ProductID:  productID,
+		CategoryID: categoryID,
+		Timestamp:  time.Now().UTC(),
+	}
+	env, err := events.NewEventEnvelopeWithAggregate(eventType, "cart-service", productID, payload)
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("failed to create activity event envelope", "event_type", eventType, "error", err)
+		}
+		return
+	}
+	raw, err := env.Marshal()
+	if err != nil {
+		return
+	}
+	if err := s.repo.EnqueueOutboxEvent(ctx, &outbox.Event{
+		AggregateType: "cart_activity",
+		AggregateID:   productID,
+		EventType:     eventType,
+		Payload:       raw,
+		Topic:         events.TopicCustomerActivity,
+	}); err != nil && s.log != nil {
+		s.log.Warn("failed to enqueue cart activity outbox event", "event_type", eventType, "error", err)
+	}
 }
 
 func (s *cartService) ValidateCart(ctx context.Context, userID string) (*dto.ValidateCartResponse, error) {

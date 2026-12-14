@@ -785,6 +785,10 @@ func (m *mockRepo) SyncInventoryStock(ctx context.Context, productID string, var
 	return nil
 }
 
+func (m *mockRepo) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	return nil
+}
+
 func (m *mockRepo) ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error) {
 	res := []*model.ProductReport{}
 	for _, r := range m.reports {

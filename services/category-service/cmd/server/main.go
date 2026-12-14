@@ -16,9 +16,11 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/database"
 	"github.com/marees-godev/GoCart-Server/pkg/grpcclient"
 	"github.com/marees-godev/GoCart-Server/pkg/health"
+	"github.com/marees-godev/GoCart-Server/pkg/kafka"
 	"github.com/marees-godev/GoCart-Server/pkg/logger"
 	"github.com/marees-godev/GoCart-Server/pkg/metrics"
 	"github.com/marees-godev/GoCart-Server/pkg/middleware"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/pkg/tracing"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/config"
@@ -105,6 +107,28 @@ func main() {
 	}
 
 	categoryRepo := repository.NewCategoryRepository(db.Pool, log)
+	if cfg.Kafka.Enabled && cfg.Outbox.Enabled && len(cfg.Kafka.Brokers) > 0 {
+		producer := kafka.NewProducer(kafka.Config{
+			Brokers:        cfg.Kafka.Brokers,
+			ClientID:       cfg.Kafka.ClientID,
+			ConnectTimeout: 10 * time.Second,
+			MaxRetries:     cfg.Outbox.MaxRetries,
+			RetryInterval:  500 * time.Millisecond,
+		})
+		defer func() {
+			if err := producer.Close(); err != nil {
+				log.Error("Failed to close Kafka producer", "error", err)
+			}
+		}()
+		outboxPublisher := outbox.NewPublisher(db.Pool, producer, outbox.NewStore(), outbox.Config{
+			ServiceName:  cfg.App.Name,
+			PollInterval: time.Duration(cfg.Outbox.PollIntervalMS) * time.Millisecond,
+			BatchSize:    cfg.Outbox.BatchSize,
+			MaxRetries:   cfg.Outbox.MaxRetries,
+			DLQTopic:     "gocart.dlq",
+		})
+		go outboxPublisher.Start(ctx)
+	}
 	categoryService := service.NewCategoryServiceWithStorage(categoryRepo, uploader, log)
 	categoryGRPCHandler := handler.NewCategoryGRPCHandler(categoryService, log)
 

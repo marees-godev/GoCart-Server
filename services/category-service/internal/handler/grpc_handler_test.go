@@ -9,6 +9,7 @@ import (
 
 	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/handler"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/model"
@@ -154,6 +155,10 @@ func (m *mockRepo) HasChildren(ctx context.Context, parentCategoryID string) (bo
 		}
 	}
 	return false, nil
+}
+
+func (m *mockRepo) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	return nil
 }
 
 func (m *mockRepo) IsDescendant(ctx context.Context, candidateDescendantID, ancestorID string) (bool, error) {

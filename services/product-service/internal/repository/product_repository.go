@@ -40,6 +40,7 @@ type ProductRepository interface {
 	ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error)
 	EnsureProductReportsTable(ctx context.Context) error
 	SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error
+	EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error
 }
 
 type pgProductRepository struct {
@@ -1636,4 +1637,20 @@ func (r *pgProductRepository) SyncInventoryStock(ctx context.Context, productID 
 		return appErrors.Internal(err, "failed to commit inventory sync transaction")
 	}
 	return nil
+}
+
+func (r *pgProductRepository) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	if r.pool == nil || r.outboxStore == nil || evt == nil {
+		return nil
+	}
+	tx, err := r.startTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := r.outboxStore.Insert(ctx, tx, evt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

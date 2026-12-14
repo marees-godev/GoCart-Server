@@ -3,12 +3,14 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/category-service/internal/model"
 )
@@ -23,6 +25,7 @@ type CategoryRepository interface {
 	DeleteCategory(ctx context.Context, id string) error
 	IsDescendant(ctx context.Context, candidateDescendantID, ancestorID string) (bool, error)
 	HasChildren(ctx context.Context, parentCategoryID string) (bool, error)
+	EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error
 }
 
 type pgCategoryRepository struct {
@@ -399,6 +402,22 @@ func (r *pgCategoryRepository) IsDescendant(ctx context.Context, candidateDescen
 	}
 
 	return isDescendant, nil
+}
+
+func (r *pgCategoryRepository) EnqueueOutboxEvent(ctx context.Context, evt *outbox.Event) error {
+	if r.pool == nil || evt == nil {
+		return nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin outbox transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := outbox.NewStore().Insert(ctx, tx, evt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func handlePGError(err error) error {
