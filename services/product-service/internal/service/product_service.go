@@ -996,44 +996,74 @@ func (s *productService) ListProductReports(ctx context.Context, req dto.ListPro
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
+	if !hasUser || user == nil || user.UserID == "" {
+		return nil, 0, appErrors.Unauthorized("authentication required")
+	}
+
+	isAdmin := strings.EqualFold(user.Role, auth.RoleAdmin) || strings.EqualFold(user.Role, "ADMIN")
+	isMerchant := strings.EqualFold(user.Role, auth.RoleMerchant) || strings.EqualFold(user.Role, "MERCHANT")
+	if !isAdmin && !isMerchant {
+		return nil, 0, appErrors.Forbidden("only admins and merchants can list product reports")
+	}
+
+	if isMerchant {
+		req.StoreIDs = nil
+		if s.storeClient == nil {
+			return nil, 0, appErrors.Forbidden("unable to verify merchant store ownership")
+		}
+
+		storeIDs := s.getMerchantStoreIDs(ctx, user.UserID)
+		if len(storeIDs) == 0 {
+			if req.ProductID != "" {
+				return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			}
+			return []*model.ProductReport{}, 0, nil
+		}
+
 		if req.ProductID != "" {
 			prod, err := s.repo.GetProductByID(ctx, req.ProductID)
 			if err != nil {
 				return nil, 0, err
 			}
-			if s.storeClient != nil && prod.StoreID != "" {
-				stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: prod.StoreID})
-				if err != nil || stResp == nil || stResp.Store == nil || stResp.Store.MerchantId != user.UserID {
-					return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			owned := false
+			for _, sid := range storeIDs {
+				if prod.StoreID == sid {
+					owned = true
+					break
 				}
 			}
+			if !owned {
+				return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			}
+			req.StoreIDs = []string{prod.StoreID}
 		} else {
-			var storeIDs []string
-			if s.storeClient != nil {
-				stList, err := s.storeClient.ListStores(ctx, &storepb.ListStoresRequest{MerchantId: user.UserID, Limit: 100})
-				if err == nil && stList != nil {
-					for _, st := range stList.Stores {
-						if st != nil && st.Id != "" {
-							storeIDs = append(storeIDs, st.Id)
-						}
-					}
-				}
-				if len(storeIDs) == 0 {
-					stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{MerchantId: user.UserID})
-					if err == nil && stResp != nil && stResp.Store != nil && stResp.Store.Id != "" {
-						storeIDs = append(storeIDs, stResp.Store.Id)
-					}
-				}
-			}
-			if len(storeIDs) == 0 {
-				return []*model.ProductReport{}, 0, nil
-			}
 			req.StoreIDs = storeIDs
 		}
 	}
 
 	return s.repo.ListProductReports(ctx, req)
+}
+
+func (s *productService) getMerchantStoreIDs(ctx context.Context, merchantID string) []string {
+	var storeIDs []string
+	if s.storeClient == nil || merchantID == "" {
+		return storeIDs
+	}
+	stList, err := s.storeClient.ListStores(ctx, &storepb.ListStoresRequest{MerchantId: merchantID, Limit: 100})
+	if err == nil && stList != nil {
+		for _, st := range stList.Stores {
+			if st != nil && st.Id != "" {
+				storeIDs = append(storeIDs, st.Id)
+			}
+		}
+	}
+	if len(storeIDs) == 0 {
+		stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{MerchantId: merchantID})
+		if err == nil && stResp != nil && stResp.Store != nil && stResp.Store.Id != "" {
+			storeIDs = append(storeIDs, stResp.Store.Id)
+		}
+	}
+	return storeIDs
 }
 
 func (s *productService) UpdateProductReportStatus(ctx context.Context, req dto.UpdateProductReportStatusRequest) (*model.ProductReport, error) {

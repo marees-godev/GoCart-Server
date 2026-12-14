@@ -1624,7 +1624,11 @@ func TestProductReporting(t *testing.T) {
 	})
 
 	t.Run("list product reports for moderation", func(t *testing.T) {
-		reports, total, err := svc.ListProductReports(customerCtx, dto.ListProductReportsRequest{
+		adminCtx := auth.WithUser(context.Background(), &auth.UserContext{
+			UserID: "admin-123",
+			Role:   auth.RoleAdmin,
+		})
+		reports, total, err := svc.ListProductReports(adminCtx, dto.ListProductReportsRequest{
 			ProductID: pubProd.ID,
 		})
 		if err != nil {
@@ -1679,6 +1683,15 @@ func TestProductReporting(t *testing.T) {
 		}
 		if total != 0 || len(reports) != 0 {
 			t.Fatalf("expected 0 reports for merchant with no stores, got %d", total)
+		}
+	})
+
+	t.Run("unauthenticated and customer callers cannot list product reports", func(t *testing.T) {
+		if _, _, err := svc.ListProductReports(context.Background(), dto.ListProductReportsRequest{}); err == nil {
+			t.Fatal("expected unauthorized error for unauthenticated caller")
+		}
+		if _, _, err := svc.ListProductReports(customerCtx, dto.ListProductReportsRequest{}); err == nil {
+			t.Fatal("expected forbidden error for customer caller")
 		}
 	})
 }
