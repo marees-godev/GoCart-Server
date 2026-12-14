@@ -17,6 +17,7 @@ service ProductService {
   rpc ClearRecentSearches (ClearRecentSearchesRequest) returns (ClearRecentSearchesResponse);
   rpc ReportProduct (ReportProductRequest) returns (ReportProductResponse);
   rpc ListProductReports (ListProductReportsRequest) returns (ListProductReportsResponse);
+  rpc UpdateProductReportStatus (UpdateProductReportStatusRequest) returns (UpdateProductReportStatusResponse);
   rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
 }
 
@@ -267,6 +268,15 @@ message ListProductReportsRequest {
 message ListProductReportsResponse {
   repeated ProductReport reports = 1;
   int32 total = 2;
+}
+
+message UpdateProductReportStatusRequest {
+  string id = 1;
+  string status = 2;
+}
+
+message UpdateProductReportStatusResponse {
+  ProductReport report = 1;
 }
 
 message ProductAttributeFilter {

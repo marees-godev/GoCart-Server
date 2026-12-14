@@ -61,6 +61,7 @@ type ProductService interface {
 	ClearRecentSearches(ctx context.Context, userID, sessionID string) error
 	ReportProduct(ctx context.Context, req dto.ReportProductRequest) (*model.ProductReport, error)
 	ListProductReports(ctx context.Context, req dto.ListProductReportsRequest) ([]*model.ProductReport, int32, error)
+	UpdateProductReportStatus(ctx context.Context, req dto.UpdateProductReportStatusRequest) (*model.ProductReport, error)
 	SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error
 }
 
@@ -610,7 +611,7 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -619,6 +620,9 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 			if stResp.Store.MerchantId != user.UserID {
 				return nil, appErrors.Forbidden("merchant does not own this product's store")
 			}
+		}
+		if existing.Status == model.StatusSuspended {
+			return nil, appErrors.Forbidden("suspended products cannot be updated or modified")
 		}
 	}
 
@@ -731,11 +735,80 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 		}
 	}
 
-	if err := s.repo.UpdateProduct(ctx, existing); err != nil {
-		return nil, err
+	isModerationUpdate := req.Status != nil && shouldSyncProductReportsOnUpdate(existing.Status, hasUser, user)
+	if isModerationUpdate {
+		if err := s.repo.UpdateProductWithReportSync(ctx, existing); err != nil {
+			return nil, err
+		}
+		s.notifyMerchantModerationAction(ctx, existing, existing.Status)
+	} else {
+		if err := s.repo.UpdateProduct(ctx, existing); err != nil {
+			return nil, err
+		}
 	}
 
 	return existing, nil
+}
+
+func (s *productService) notifyMerchantModerationAction(ctx context.Context, prod *model.Product, newStatus model.ProductStatus) {
+	if s.notifClient == nil || s.storeClient == nil || prod == nil || prod.StoreID == "" {
+		return
+	}
+
+	var subject, content, eventType string
+	switch newStatus {
+	case model.StatusSuspended:
+		subject = fmt.Sprintf("Product Suspended: %s", prod.Name)
+		content = fmt.Sprintf("Your product %q has been suspended following a moderation review and can no longer be modified. Please contact support if you believe this is an error.", prod.Name)
+		eventType = events.EventTypeProductUpdated
+	case model.StatusUnpublished:
+		subject = fmt.Sprintf("Product Unpublished: %s", prod.Name)
+		content = fmt.Sprintf("Your product %q has been unpublished following a moderation review. Please review the product details and update its status once resolved.", prod.Name)
+		eventType = events.EventTypeProductUpdated
+	case model.StatusDeleted:
+		subject = fmt.Sprintf("Product Deleted: %s", prod.Name)
+		content = fmt.Sprintf("Your product %q has been deleted following a moderation review and is no longer visible to users.", prod.Name)
+		eventType = events.EventTypeProductDeleted
+	default:
+		return
+	}
+
+	stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: prod.StoreID})
+	if err != nil || stResp == nil || stResp.Store == nil || stResp.Store.MerchantId == "" {
+		return
+	}
+	merchantID := stResp.Store.MerchantId
+
+	go func() {
+		nCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		_, notifErr := s.notifClient.SendNotification(nCtx, &notificationpb.SendNotificationRequest{
+			UserId:    merchantID,
+			Channel:   "IN_APP",
+			Subject:   subject,
+			Content:   content,
+			EventType: eventType,
+			Recipient: merchantID,
+		})
+		if notifErr != nil && s.logger != nil {
+			s.logger.WarnContext(nCtx, "failed to notify merchant of product moderation action", "product_id", prod.ID, "merchant_id", merchantID, "status", newStatus, "error", notifErr)
+		}
+	}()
+}
+
+func shouldSyncProductReportsOnUpdate(targetStatus model.ProductStatus, hasUser bool, user *auth.UserContext) bool {
+	switch targetStatus {
+	case model.StatusSuspended:
+		if !hasUser || user == nil {
+			return true
+		}
+		return strings.EqualFold(user.Role, auth.RoleAdmin) || strings.EqualFold(user.Role, "ADMIN")
+	case model.StatusUnpublished, model.StatusDeleted:
+		return hasUser && user != nil && (strings.EqualFold(user.Role, auth.RoleAdmin) || strings.EqualFold(user.Role, "ADMIN"))
+	default:
+		return false
+	}
 }
 
 func (s *productService) DeleteProduct(ctx context.Context, id string) error {
@@ -749,7 +822,7 @@ func (s *productService) DeleteProduct(ctx context.Context, id string) error {
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -760,6 +833,17 @@ func (s *productService) DeleteProduct(ctx context.Context, id string) error {
 			}
 
 		}
+		if existing.Status == model.StatusSuspended {
+			return appErrors.Forbidden("suspended products cannot be deleted or modified")
+		}
+	}
+
+	if hasUser && (strings.EqualFold(user.Role, auth.RoleAdmin) || strings.EqualFold(user.Role, "ADMIN")) {
+		if err := s.repo.DeleteProductWithReportSync(ctx, id); err != nil {
+			return err
+		}
+		s.notifyMerchantModerationAction(ctx, existing, model.StatusDeleted)
+		return nil
 	}
 
 	return s.repo.DeleteProduct(ctx, id)
@@ -779,7 +863,7 @@ func (s *productService) DeleteProductVariant(ctx context.Context, productID, va
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && user.Role == auth.RoleMerchant {
+	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
 		if s.storeClient != nil {
 			stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: existing.StoreID})
 			if err != nil || stResp == nil || stResp.Store == nil {
@@ -788,6 +872,9 @@ func (s *productService) DeleteProductVariant(ctx context.Context, productID, va
 			if stResp.Store.MerchantId != user.UserID {
 				return appErrors.Forbidden("merchant does not own this product's store")
 			}
+		}
+		if existing.Status == model.StatusSuspended {
+			return appErrors.Forbidden("suspended products cannot be updated or modified")
 		}
 	}
 
@@ -987,44 +1074,95 @@ func (s *productService) ListProductReports(ctx context.Context, req dto.ListPro
 	}
 
 	user, hasUser := auth.UserFromContext(ctx)
-	if hasUser && (user.Role == auth.RoleMerchant || strings.EqualFold(user.Role, "MERCHANT")) {
+	if !hasUser || user == nil || user.UserID == "" {
+		return nil, 0, appErrors.Unauthorized("authentication required")
+	}
+
+	isAdmin := strings.EqualFold(user.Role, auth.RoleAdmin) || strings.EqualFold(user.Role, "ADMIN")
+	isMerchant := strings.EqualFold(user.Role, auth.RoleMerchant) || strings.EqualFold(user.Role, "MERCHANT")
+	if !isAdmin && !isMerchant {
+		return nil, 0, appErrors.Forbidden("only admins and merchants can list product reports")
+	}
+
+	if isMerchant {
+		req.StoreIDs = nil
+		if s.storeClient == nil {
+			return nil, 0, appErrors.Forbidden("unable to verify merchant store ownership")
+		}
+
+		storeIDs := s.getMerchantStoreIDs(ctx, user.UserID)
+		if len(storeIDs) == 0 {
+			if req.ProductID != "" {
+				return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			}
+			return []*model.ProductReport{}, 0, nil
+		}
+
 		if req.ProductID != "" {
 			prod, err := s.repo.GetProductByID(ctx, req.ProductID)
 			if err != nil {
 				return nil, 0, err
 			}
-			if s.storeClient != nil && prod.StoreID != "" {
-				stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{Id: prod.StoreID})
-				if err != nil || stResp == nil || stResp.Store == nil || stResp.Store.MerchantId != user.UserID {
-					return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			owned := false
+			for _, sid := range storeIDs {
+				if prod.StoreID == sid {
+					owned = true
+					break
 				}
 			}
+			if !owned {
+				return nil, 0, appErrors.Forbidden("merchant does not own this product")
+			}
+			req.StoreIDs = []string{prod.StoreID}
 		} else {
-			var storeIDs []string
-			if s.storeClient != nil {
-				stList, err := s.storeClient.ListStores(ctx, &storepb.ListStoresRequest{MerchantId: user.UserID, Limit: 100})
-				if err == nil && stList != nil {
-					for _, st := range stList.Stores {
-						if st != nil && st.Id != "" {
-							storeIDs = append(storeIDs, st.Id)
-						}
-					}
-				}
-				if len(storeIDs) == 0 {
-					stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{MerchantId: user.UserID})
-					if err == nil && stResp != nil && stResp.Store != nil && stResp.Store.Id != "" {
-						storeIDs = append(storeIDs, stResp.Store.Id)
-					}
-				}
-			}
-			if len(storeIDs) == 0 {
-				return []*model.ProductReport{}, 0, nil
-			}
 			req.StoreIDs = storeIDs
 		}
 	}
 
 	return s.repo.ListProductReports(ctx, req)
+}
+
+func (s *productService) getMerchantStoreIDs(ctx context.Context, merchantID string) []string {
+	var storeIDs []string
+	if s.storeClient == nil || merchantID == "" {
+		return storeIDs
+	}
+	stList, err := s.storeClient.ListStores(ctx, &storepb.ListStoresRequest{MerchantId: merchantID, Limit: 100})
+	if err == nil && stList != nil {
+		for _, st := range stList.Stores {
+			if st != nil && st.Id != "" {
+				storeIDs = append(storeIDs, st.Id)
+			}
+		}
+	}
+	if len(storeIDs) == 0 {
+		stResp, err := s.storeClient.GetStore(ctx, &storepb.GetStoreRequest{MerchantId: merchantID})
+		if err == nil && stResp != nil && stResp.Store != nil && stResp.Store.Id != "" {
+			storeIDs = append(storeIDs, stResp.Store.Id)
+		}
+	}
+	return storeIDs
+}
+
+func (s *productService) UpdateProductReportStatus(ctx context.Context, req dto.UpdateProductReportStatusRequest) (*model.ProductReport, error) {
+	user, hasUser := auth.UserFromContext(ctx)
+	if !hasUser || user == nil || user.UserID == "" {
+		return nil, appErrors.Unauthorized("authentication required")
+	}
+	if !strings.EqualFold(user.Role, auth.RoleAdmin) && !strings.EqualFold(user.Role, "ADMIN") {
+		return nil, appErrors.Forbidden("only admins can update product report status")
+	}
+
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+
+	targetStatus, err := model.NormalizeReportStatus(req.Status)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.repo.UpdateProductReportStatus(ctx, req.ID, targetStatus)
 }
 
 func (s *productService) SyncInventoryStock(ctx context.Context, productID string, variantID *string, availableQuantity int, lowStockThreshold int) error {

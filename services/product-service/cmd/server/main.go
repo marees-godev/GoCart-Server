@@ -159,11 +159,12 @@ func main() {
 	}
 
 	productMethodRoles := map[string][]string{
-		"/gocart.product.v1.ProductService/CreateProduct":      {auth.RoleAdmin, auth.RoleMerchant},
-		"/gocart.product.v1.ProductService/UpdateProduct":      {auth.RoleAdmin, auth.RoleMerchant},
-		"/gocart.product.v1.ProductService/DeleteProduct":      {auth.RoleAdmin, auth.RoleMerchant},
-		"/gocart.product.v1.ProductService/ReportProduct":      {auth.RoleAdmin, auth.RoleMerchant, auth.RoleCustomer, auth.RoleUser},
-		"/gocart.product.v1.ProductService/ListProductReports": {auth.RoleAdmin, auth.RoleMerchant},
+		"/gocart.product.v1.ProductService/CreateProduct":             {auth.RoleAdmin, auth.RoleMerchant},
+		"/gocart.product.v1.ProductService/UpdateProduct":             {auth.RoleAdmin, auth.RoleMerchant},
+		"/gocart.product.v1.ProductService/DeleteProduct":             {auth.RoleAdmin, auth.RoleMerchant},
+		"/gocart.product.v1.ProductService/ReportProduct":             {auth.RoleAdmin, auth.RoleMerchant, auth.RoleCustomer, auth.RoleUser},
+		"/gocart.product.v1.ProductService/ListProductReports":        {auth.RoleAdmin, auth.RoleMerchant},
+		"/gocart.product.v1.ProductService/UpdateProductReportStatus": {auth.RoleAdmin},
 	}
 
 	grpcServer := grpc.NewServer(

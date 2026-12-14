@@ -106,6 +106,11 @@ func (t *fakeProductTx) QueryRow(ctx context.Context, sql string, args ...any) p
 		return &fakeRow{
 			scanFn: func(dest ...any) error {
 				*(dest[0].(*time.Time)) = now
+				if len(dest) > 1 {
+					if dt, ok := dest[1].(**time.Time); ok {
+						*dt = nil
+					}
+				}
 				return nil
 			},
 		}
@@ -700,4 +705,234 @@ func TestSearchProductsWithFacets_BindArgs_And_BatchDetailLoading(t *testing.T) 
 	if len(capturedWhereArgs) < 2 || capturedWhereArgs[0] != 4 || capturedWhereArgs[1] != 4 {
 		t.Fatalf("expected identical 4 filterArgs (2 attr + 1 query + 1 catIDs) across count and facets, got %v", capturedWhereArgs)
 	}
+}
+
+func TestUpdateProductWithReportSync_ExecutesAtomicReportUpdate(t *testing.T) {
+	tx := &fakeProductTx{}
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.beginTx = func(ctx context.Context) (pgx.Tx, error) {
+		return tx, nil
+	}
+
+	product := &model.Product{
+		ID:         "prod-sync-1",
+		StoreID:    "store-1",
+		CategoryID: "cat-1",
+		SKU:        "SKU-SYNC-1",
+		Name:       "Suspended Item",
+		Status:     model.StatusSuspended,
+	}
+
+	if err := repo.UpdateProductWithReportSync(context.Background(), product); err != nil {
+		t.Fatalf("UpdateProductWithReportSync failed: %v", err)
+	}
+	if !tx.committed {
+		t.Fatal("expected transaction to commit")
+	}
+
+	var reportSyncQuery *recordedQuery
+	for i := range tx.queries {
+		if strings.Contains(tx.queries[i].sql, "UPDATE product_reports") {
+			reportSyncQuery = &tx.queries[i]
+			break
+		}
+	}
+	if reportSyncQuery == nil {
+		t.Fatal("expected UPDATE product_reports query inside UpdateProductWithReportSync tx")
+	}
+	if len(reportSyncQuery.args) != 4 ||
+		reportSyncQuery.args[0] != model.ReportStatusActionTaken ||
+		reportSyncQuery.args[1] != "prod-sync-1" ||
+		reportSyncQuery.args[2] != model.ReportStatusPending ||
+		reportSyncQuery.args[3] != model.ReportStatusReviewed {
+		t.Fatalf("unexpected report sync args: %+v", reportSyncQuery.args)
+	}
+}
+
+func TestUpdateProductWithReportSync_DeletedSetsDeletedAtAndSoftDeletesVariants(t *testing.T) {
+	tx := &fakeProductTx{}
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.beginTx = func(ctx context.Context) (pgx.Tx, error) {
+		return tx, nil
+	}
+
+	product := &model.Product{
+		ID:         "prod-del-update-1",
+		StoreID:    "store-1",
+		CategoryID: "cat-1",
+		SKU:        "SKU-DEL-UPD-1",
+		Name:       "Deleted Item",
+		Status:     model.StatusDeleted,
+	}
+
+	if err := repo.UpdateProductWithReportSync(context.Background(), product); err != nil {
+		t.Fatalf("UpdateProductWithReportSync failed: %v", err)
+	}
+	if !tx.committed {
+		t.Fatal("expected transaction to commit")
+	}
+
+	var hasDeletedAtCase, hasVariantSoftDelete bool
+	for _, q := range tx.queries {
+		if strings.Contains(q.sql, "UPDATE products SET deleted_at = COALESCE(deleted_at, NOW())") {
+			hasDeletedAtCase = true
+		}
+		if strings.Contains(q.sql, "UPDATE product_variants SET status = 'DELETED'") {
+			hasVariantSoftDelete = true
+		}
+	}
+	if !hasDeletedAtCase {
+		t.Fatal("expected UPDATE products to set deleted_at when status is DELETED")
+	}
+	if !hasVariantSoftDelete {
+		t.Fatal("expected product_variants to be soft-deleted when status is DELETED")
+	}
+}
+
+func TestDeleteProductWithReportSync_ExecutesAtomicReportUpdate(t *testing.T) {
+	tx := &fakeProductTx{}
+	repo := NewProductRepository(nil).(*pgProductRepository)
+	repo.beginTx = func(ctx context.Context) (pgx.Tx, error) {
+		return &deleteSyncTx{fakeProductTx: tx, storeID: "store-1"}, nil
+	}
+
+	if err := repo.DeleteProductWithReportSync(context.Background(), "prod-del-sync-1"); err != nil {
+		t.Fatalf("DeleteProductWithReportSync failed: %v", err)
+	}
+	if !tx.committed {
+		t.Fatal("expected transaction to commit")
+	}
+
+	var reportSyncQuery *recordedQuery
+	for i := range tx.queries {
+		if strings.Contains(tx.queries[i].sql, "UPDATE product_reports") {
+			reportSyncQuery = &tx.queries[i]
+			break
+		}
+	}
+	if reportSyncQuery == nil {
+		t.Fatal("expected UPDATE product_reports query inside DeleteProductWithReportSync tx")
+	}
+	if len(reportSyncQuery.args) != 4 ||
+		reportSyncQuery.args[0] != model.ReportStatusActionTaken ||
+		reportSyncQuery.args[1] != "prod-del-sync-1" ||
+		reportSyncQuery.args[2] != model.ReportStatusPending ||
+		reportSyncQuery.args[3] != model.ReportStatusReviewed {
+		t.Fatalf("unexpected report sync args: %+v", reportSyncQuery.args)
+	}
+}
+
+func TestUpdateProductReportStatus_TransitionsAndPersistence(t *testing.T) {
+	now := time.Now().UTC()
+
+	t.Run("Valid transition PENDING -> REVIEWED commits update", func(t *testing.T) {
+		tx := &fakeProductTx{}
+		repo := NewProductRepository(nil).(*pgProductRepository)
+		repo.beginTx = func(ctx context.Context) (pgx.Tx, error) {
+			return &reportStatusTx{
+				fakeProductTx: tx,
+				initialReport: model.ProductReport{
+					ID:         "rep-1",
+					ProductID:  "prod-1",
+					ReporterID: "user-1",
+					Reason:     model.ReportReasonSpamOrDuplicate,
+					Status:     model.ReportStatusPending,
+					CreatedAt:  now,
+					UpdatedAt:  now,
+				},
+			}, nil
+		}
+
+		rep, err := repo.UpdateProductReportStatus(context.Background(), "rep-1", model.ReportStatusReviewed)
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !tx.committed {
+			t.Fatal("expected transaction to commit")
+		}
+		if rep.Status != model.ReportStatusReviewed {
+			t.Fatalf("expected REVIEWED status, got %s", rep.Status)
+		}
+	})
+
+	t.Run("Invalid transition DISMISSED -> ACTION_TAKEN rolls back", func(t *testing.T) {
+		tx := &fakeProductTx{}
+		repo := NewProductRepository(nil).(*pgProductRepository)
+		repo.beginTx = func(ctx context.Context) (pgx.Tx, error) {
+			return &reportStatusTx{
+				fakeProductTx: tx,
+				initialReport: model.ProductReport{
+					ID:         "rep-2",
+					ProductID:  "prod-1",
+					ReporterID: "user-1",
+					Reason:     model.ReportReasonOther,
+					Status:     model.ReportStatusDismissed,
+					CreatedAt:  now,
+					UpdatedAt:  now,
+				},
+			}, nil
+		}
+
+		_, err := repo.UpdateProductReportStatus(context.Background(), "rep-2", model.ReportStatusActionTaken)
+		if err == nil {
+			t.Fatal("expected error for invalid transition DISMISSED -> ACTION_TAKEN")
+		}
+		if tx.committed {
+			t.Fatal("expected transaction NOT to commit on invalid transition")
+		}
+		if !tx.rolledBack {
+			t.Fatal("expected transaction to roll back on invalid transition")
+		}
+	})
+}
+
+type reportStatusTx struct {
+	*fakeProductTx
+	initialReport model.ProductReport
+}
+
+func (tx *reportStatusTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	tx.queries = append(tx.queries, recordedQuery{sql: sql, args: args})
+	if strings.Contains(sql, "FROM product_reports") {
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*string)) = tx.initialReport.ID
+				*(dest[1].(*string)) = tx.initialReport.ProductID
+				*(dest[2].(*string)) = tx.initialReport.ReporterID
+				*(dest[3].(*model.ReportReason)) = tx.initialReport.Reason
+				*(dest[4].(*string)) = tx.initialReport.Description
+				*(dest[5].(*model.ReportStatus)) = tx.initialReport.Status
+				*(dest[6].(*time.Time)) = tx.initialReport.CreatedAt
+				*(dest[7].(*time.Time)) = tx.initialReport.UpdatedAt
+				return nil
+			},
+		}
+	}
+	if strings.Contains(sql, "UPDATE product_reports") {
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*time.Time)) = time.Now().UTC()
+				return nil
+			},
+		}
+	}
+	return tx.fakeProductTx.QueryRow(ctx, sql, args...)
+}
+
+type deleteSyncTx struct {
+	*fakeProductTx
+	storeID string
+}
+
+func (tx *deleteSyncTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	tx.queries = append(tx.queries, recordedQuery{sql: sql, args: args})
+	if strings.Contains(sql, "RETURNING store_id") {
+		return &fakeRow{
+			scanFn: func(dest ...any) error {
+				*(dest[0].(*string)) = tx.storeID
+				return nil
+			},
+		}
+	}
+	return tx.fakeProductTx.QueryRow(ctx, sql, args...)
 }
