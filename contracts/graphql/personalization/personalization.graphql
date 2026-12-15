@@ -61,4 +61,7 @@ extend type Query {
     categoryPreferences(sessionId: String, limit: Int, offset: Int): [CategoryPreference!]!
     purchasedProducts(sessionId: String, limit: Int, offset: Int): PurchasedProductList!
     popularProducts(limit: Int, offset: Int): PopularProductList!
+    recommendedForYou(sessionId: String, limit: Int): [Product!]!
+    similarProducts(productId: ID!, limit: Int): [Product!]!
+    frequentlyBoughtTogether(productId: ID!, limit: Int): [Product!]!
 }

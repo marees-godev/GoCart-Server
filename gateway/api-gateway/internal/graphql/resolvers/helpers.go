@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
+	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
+	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
+	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 )
@@ -104,4 +107,38 @@ func validateCouponDates(startsAt *string, expiresAt *string, requireExpiry bool
 		}
 	}
 	return nil
+}
+
+func (r *queryResolver) appendDiscoveryProducts(
+	ctx context.Context,
+	dst []*model.Product,
+	pbProducts []*productpb.Product,
+	seen map[string]struct{},
+	limit int,
+) []*model.Product {
+	for _, pbProd := range pbProducts {
+		if len(dst) >= limit {
+			break
+		}
+		if pbProd == nil || pbProd.GetId() == "" {
+			continue
+		}
+		if _, exists := seen[pbProd.GetId()]; exists {
+			continue
+		}
+		mapped := maps.MapProduct(pbProd)
+		if mapped == nil || mapped.DeletedAt != nil {
+			continue
+		}
+		if mapped.Status != model.ProductStatusPublished && mapped.Status != model.ProductStatusInStock && mapped.Status != model.ProductStatusLowStock {
+			continue
+		}
+		r.syncProductStockWithInventory(ctx, mapped)
+		if mapped.Status == model.ProductStatusOutOfStock {
+			continue
+		}
+		seen[pbProd.GetId()] = struct{}{}
+		dst = append(dst, mapped)
+	}
+	return dst
 }
