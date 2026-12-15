@@ -27,6 +27,11 @@ type ProductVariant {
   deletedAt: String
 }
 
+enum WeightUnit {
+  KG
+  GRAM
+}
+
 type Product {
   id: ID!
   storeId: String!
@@ -38,6 +43,7 @@ type Product {
   mrp: Float!
   tax: Float!
   weight: Float!
+  weightUnit: WeightUnit!
   status: ProductStatus!
   imageUrl: String
   isExchangeEligible: Boolean
@@ -140,6 +146,7 @@ input CreateProductInput {
   mrp: Float!
   tax: Float
   weight: Float!
+  weightUnit: WeightUnit
   brand: String
   status: ProductStatus
   imageUrl: String
@@ -168,6 +175,7 @@ input UpdateProductInput {
   mrp: Float
   tax: Float
   weight: Float
+  weightUnit: WeightUnit
   brand: String
   status: ProductStatus
   imageUrl: String

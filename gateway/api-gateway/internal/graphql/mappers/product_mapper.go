@@ -1,6 +1,8 @@
 package maps
 
 import (
+	"strings"
+
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 )
@@ -102,6 +104,11 @@ func MapProduct(p *productpb.Product) *model.Product {
 		brand = &p.Brand
 	}
 
+	weightUnit := model.WeightUnitKg
+	if p.WeightUnit != "" {
+		weightUnit = model.WeightUnit(strings.ToUpper(strings.TrimSpace(p.WeightUnit)))
+	}
+
 	return &model.Product{
 		ID:                  p.Id,
 		StoreID:             p.StoreId,
@@ -113,6 +120,7 @@ func MapProduct(p *productpb.Product) *model.Product {
 		Mrp:                 p.Mrp,
 		Tax:                 p.Tax,
 		Weight:              p.Weight,
+		WeightUnit:          weightUnit,
 		Brand:               brand,
 		Status:              model.ProductStatus(p.Status),
 		ImageURL:            imgURL,

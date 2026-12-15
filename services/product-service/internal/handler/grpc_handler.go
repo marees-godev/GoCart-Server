@@ -62,6 +62,7 @@ func (h *ProductGRPCHandler) CreateProduct(ctx context.Context, req *productpb.C
 		MRP:                 req.Mrp,
 		Tax:                 req.Tax,
 		Weight:              req.GetWeight(),
+		WeightUnit:          req.GetWeightUnit(),
 		Brand:               req.GetBrand(),
 		Status:              req.Status,
 		ImageURL:            req.ImageUrl,
@@ -241,6 +242,9 @@ func (h *ProductGRPCHandler) UpdateProduct(ctx context.Context, req *productpb.U
 	}
 	if req.Weight != nil {
 		updateReq.Weight = req.Weight
+	}
+	if req.WeightUnit != nil {
+		updateReq.WeightUnit = req.WeightUnit
 	}
 	if req.Brand != nil {
 		updateReq.Brand = req.Brand

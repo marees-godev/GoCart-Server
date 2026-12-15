@@ -5,20 +5,20 @@ package gocart.product.v1;
 option go_package = "github.com/marees-godev/GoCart-Server/contracts/protobuf/product;product";
 
 service ProductService {
-  rpc GetProduct (GetProductRequest) returns (GetProductResponse);
-  rpc ListProducts (ListProductsRequest) returns (ListProductsResponse);
-  rpc CreateProduct (CreateProductRequest) returns (CreateProductResponse);
-  rpc UpdateProduct (UpdateProductRequest) returns (UpdateProductResponse);
-  rpc DeleteProduct (DeleteProductRequest) returns (DeleteProductResponse);
-  rpc DeleteProductVariant (DeleteProductVariantRequest) returns (DeleteProductVariantResponse);
-  rpc ListRecentSearches (ListRecentSearchesRequest) returns (ListRecentSearchesResponse);
-  rpc RecordRecentSearch (RecordRecentSearchRequest) returns (RecordRecentSearchResponse);
-  rpc DeleteRecentSearch (DeleteRecentSearchRequest) returns (DeleteRecentSearchResponse);
-  rpc ClearRecentSearches (ClearRecentSearchesRequest) returns (ClearRecentSearchesResponse);
-  rpc ReportProduct (ReportProductRequest) returns (ReportProductResponse);
-  rpc ListProductReports (ListProductReportsRequest) returns (ListProductReportsResponse);
-  rpc UpdateProductReportStatus (UpdateProductReportStatusRequest) returns (UpdateProductReportStatusResponse);
-  rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
+  rpc GetProduct(GetProductRequest) returns (GetProductResponse);
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+  rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  rpc UpdateProduct(UpdateProductRequest) returns (UpdateProductResponse);
+  rpc DeleteProduct(DeleteProductRequest) returns (DeleteProductResponse);
+  rpc DeleteProductVariant(DeleteProductVariantRequest) returns (DeleteProductVariantResponse);
+  rpc ListRecentSearches(ListRecentSearchesRequest) returns (ListRecentSearchesResponse);
+  rpc RecordRecentSearch(RecordRecentSearchRequest) returns (RecordRecentSearchResponse);
+  rpc DeleteRecentSearch(DeleteRecentSearchRequest) returns (DeleteRecentSearchResponse);
+  rpc ClearRecentSearches(ClearRecentSearchesRequest) returns (ClearRecentSearchesResponse);
+  rpc ReportProduct(ReportProductRequest) returns (ReportProductResponse);
+  rpc ListProductReports(ListProductReportsRequest) returns (ListProductReportsResponse);
+  rpc UpdateProductReportStatus(UpdateProductReportStatusRequest) returns (UpdateProductReportStatusResponse);
+  rpc SearchProducts(SearchProductsRequest) returns (SearchProductsResponse);
 }
 
 message ProductVariant {
@@ -69,6 +69,7 @@ message Product {
   double max_exchange_discount = 21;
   double weight = 22;
   string brand = 23;
+  string weight_unit = 24;
 }
 
 message GetProductRequest {
@@ -130,6 +131,7 @@ message CreateProductRequest {
   double max_exchange_discount = 15;
   optional double weight = 16;
   optional string brand = 17;
+  optional string weight_unit = 18;
 }
 
 message CreateProductResponse {
@@ -164,6 +166,7 @@ message UpdateProductRequest {
   optional double max_exchange_discount = 14;
   optional double weight = 15;
   optional string brand = 16;
+  optional string weight_unit = 17;
 }
 
 message UpdateProductResponse {

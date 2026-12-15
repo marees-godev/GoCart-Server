@@ -194,7 +194,7 @@ func TestCreateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		t.Fatal("expected INSERT INTO products query to be executed")
 	}
 
-	assertPlaceholdersMatchArgs(t, *insertQuery, 16)
+	assertPlaceholdersMatchArgs(t, *insertQuery, 17)
 
 	if got, ok := insertQuery.args[12].(float64); !ok || got != 0.125 {
 		t.Fatalf("expected $13 (weight) = 0.125, got %#v", insertQuery.args[12])
@@ -207,6 +207,9 @@ func TestCreateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 	}
 	if got, ok := insertQuery.args[15].(string); !ok || got != "Logitech" {
 		t.Fatalf("expected $16 (brand) = Logitech, got %#v", insertQuery.args[15])
+	}
+	if got, ok := insertQuery.args[16].(model.WeightUnit); !ok || got != model.WeightUnitKg {
+		t.Fatalf("expected $17 (weight_unit) = KG, got %#v", insertQuery.args[16])
 	}
 }
 
@@ -254,14 +257,15 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 		t.Fatal("expected UPDATE products query to be executed")
 	}
 
-	assertPlaceholdersMatchArgs(t, *updateQuery, 13)
+	assertPlaceholdersMatchArgs(t, *updateQuery, 14)
 
 	expectedClauses := []string{
 		"weight = $9",
 		"is_exchange_eligible = $10",
 		"max_exchange_discount = $11",
 		"brand = $12",
-		"WHERE id = $13",
+		"weight_unit = $13",
+		"WHERE id = $14",
 	}
 	for _, clause := range expectedClauses {
 		if !strings.Contains(updateQuery.sql, clause) {
@@ -281,8 +285,11 @@ func TestUpdateProduct_SQLPlaceholdersAndWeightMapping(t *testing.T) {
 	if got, ok := updateQuery.args[11].(string); !ok || got != "Logitech Pro" {
 		t.Fatalf("expected $12 (brand) = Logitech Pro, got %#v", updateQuery.args[11])
 	}
-	if got, ok := updateQuery.args[12].(string); !ok || got != "prod-123" {
-		t.Fatalf("expected $13 (id) = prod-123, got %#v", updateQuery.args[12])
+	if got, ok := updateQuery.args[12].(model.WeightUnit); !ok || got != model.WeightUnitKg {
+		t.Fatalf("expected $13 (weight_unit) = KG, got %#v", updateQuery.args[12])
+	}
+	if got, ok := updateQuery.args[13].(string); !ok || got != "prod-123" {
+		t.Fatalf("expected $14 (id) = prod-123, got %#v", updateQuery.args[13])
 	}
 }
 
@@ -335,6 +342,7 @@ func scanMockProductRow(id, name string) func(dest ...any) error {
 		*(dest[17].(**time.Time)) = nil
 		*(dest[18].(*bool)) = false
 		*(dest[19].(*float64)) = 0.0
+		*(dest[20].(*model.WeightUnit)) = model.WeightUnitKg
 		return nil
 	}
 }

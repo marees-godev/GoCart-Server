@@ -1,11 +1,50 @@
 package model
 
 import (
+	"strings"
 	"time"
 
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 )
+
+type WeightUnit string
+
+const (
+	WeightUnitKg   WeightUnit = "KG"
+	WeightUnitGram WeightUnit = "GRAM"
+)
+
+func NormalizeWeightUnit(raw string) (WeightUnit, error) {
+	clean := strings.ToUpper(strings.TrimSpace(raw))
+	switch clean {
+	case "", "KG", "KILOGRAM", "KILOGRAMS":
+		return WeightUnitKg, nil
+	case "GRAM", "GRAMS", "G":
+		return WeightUnitGram, nil
+	default:
+		return "", appErrors.InvalidArgument("invalid weight_unit: must be KG or GRAM")
+	}
+}
+
+func ConvertWeight(value float64, from, to WeightUnit) float64 {
+	if from == "" {
+		from = WeightUnitKg
+	}
+	if to == "" {
+		to = WeightUnitKg
+	}
+	if from == to {
+		return value
+	}
+	if from == WeightUnitKg && to == WeightUnitGram {
+		return value * 1000.0
+	}
+	if from == WeightUnitGram && to == WeightUnitKg {
+		return value / 1000.0
+	}
+	return value
+}
 
 type ProductStatus = productpb.ProductStatus
 
@@ -42,6 +81,7 @@ type Product struct {
 	SalesCount          int              `json:"sales_count,omitempty" db:"sales_count"`
 	Brand               string           `json:"brand" db:"brand"`
 	Weight              float64          `json:"weight" db:"weight"`
+	WeightUnit          WeightUnit       `json:"weight_unit" db:"weight_unit"`
 	IsExchangeEligible  bool             `json:"is_exchange_eligible" db:"is_exchange_eligible"`
 	MaxExchangeDiscount float64          `json:"max_exchange_discount" db:"max_exchange_discount"`
 	Images              []ProductImage   `json:"images,omitempty"`
@@ -49,6 +89,23 @@ type Product struct {
 	CreatedAt           time.Time        `json:"created_at" db:"created_at"`
 	UpdatedAt           time.Time        `json:"updated_at" db:"updated_at"`
 	DeletedAt           *time.Time       `json:"deleted_at,omitempty" db:"deleted_at"`
+}
+
+func (p *Product) WeightInGrams() float64 {
+	if p == nil {
+		return 0
+	}
+	switch p.WeightUnit {
+	case WeightUnitGram:
+		return p.Weight
+	case WeightUnitKg:
+		return p.Weight * 1000.0
+	default:
+		if p.Weight > 0 && p.Weight <= 50 {
+			return p.Weight * 1000.0
+		}
+		return p.Weight
+	}
 }
 
 func (p *Product) ValidateForPublishing() error {
