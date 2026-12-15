@@ -435,12 +435,13 @@ func TestPersonalizationResolvers_FrequentlyBoughtTogether(t *testing.T) {
 		CategoryClient: catClient,
 	}}}
 
-	res, err := r.FrequentlyBoughtTogether(context.Background(), "prod-mobile-1", nil)
+	limit := 2
+	res, err := r.FrequentlyBoughtTogether(context.Background(), "prod-mobile-1", &limit)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(res) != 1 || res[0].ID != "prod-charger-1" {
-		t.Fatalf("expected 1 related category product (prod-charger-1), got %+v", res)
+	if len(res) != 2 || res[0].ID != "prod-charger-1" || res[1].ID != "prod-charger-2" {
+		t.Fatalf("expected 2 related category products, got %+v", res)
 	}
 
 	// No siblings -> falls back to source category itself (excluding target product)

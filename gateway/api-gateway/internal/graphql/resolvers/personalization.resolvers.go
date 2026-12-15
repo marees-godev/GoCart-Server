@@ -439,7 +439,13 @@ func (r *queryResolver) SimilarProducts(ctx context.Context, productID string, l
 
 // FrequentlyBoughtTogether is the resolver for the frequentlyBoughtTogether field.
 func (r *queryResolver) FrequentlyBoughtTogether(ctx context.Context, productID string, limit *int) ([]*model.Product, error) {
-	const lim = 1
+	lim := 10
+	if limit != nil && *limit > 0 {
+		lim = *limit
+		if lim > 50 {
+			lim = 50
+		}
+	}
 
 	productClient, err := r.getProductClient()
 	if err != nil {
