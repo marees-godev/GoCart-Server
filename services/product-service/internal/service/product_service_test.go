@@ -725,7 +725,9 @@ func matchSearchOwner(rs *model.RecentSearch, userID, sessionID string) bool {
 func (m *mockRepo) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
 	var matched []*model.RecentSearch
 	for _, rs := range m.recentSearches {
-		if matchSearchOwner(rs, userID, sessionID) {
+		matchUser := userID != "" && rs.UserID != nil && *rs.UserID == userID
+		matchSess := sessionID != "" && rs.SessionID != nil && *rs.SessionID == sessionID && rs.UserID == nil
+		if matchUser || matchSess {
 			matched = append(matched, rs)
 		}
 	}
@@ -2593,6 +2595,38 @@ func TestProductService_RecentSearches(t *testing.T) {
 		guestList, err := svc.ListRecentSearches(ctx, "", "sess-1", 10)
 		if err != nil || len(guestList) != 1 || guestList[0].SearchQuery != "mouse" {
 			t.Fatalf("expected guest session search preserved, got %+v (err=%v)", guestList, err)
+		}
+	})
+
+	t.Run("list combines userId and sessionId", func(t *testing.T) {
+		otherUserID := "22222222-2222-2222-2222-222222222222"
+		if _, err := svc.RecordRecentSearch(ctx, userID, "", "laptop"); err != nil {
+			t.Fatalf("unexpected error recording user search: %v", err)
+		}
+		time.Sleep(2 * time.Millisecond)
+		if _, err := svc.RecordRecentSearch(ctx, userID, "", "phone"); err != nil {
+			t.Fatalf("unexpected error recording user search: %v", err)
+		}
+		time.Sleep(2 * time.Millisecond)
+		if _, err := svc.RecordRecentSearch(ctx, "", "sess-combo", "keyboard"); err != nil {
+			t.Fatalf("unexpected error recording guest search: %v", err)
+		}
+		if _, err := svc.RecordRecentSearch(ctx, otherUserID, "", "secret-user"); err != nil {
+			t.Fatalf("unexpected error recording other user search: %v", err)
+		}
+		if _, err := svc.RecordRecentSearch(ctx, "", "sess-other", "secret-sess"); err != nil {
+			t.Fatalf("unexpected error recording other session search: %v", err)
+		}
+
+		combined, err := svc.ListRecentSearches(ctx, userID, "sess-combo", 10)
+		if err != nil {
+			t.Fatalf("unexpected error listing combined searches: %v", err)
+		}
+		if len(combined) != 3 {
+			t.Fatalf("expected 3 searches, got %d", len(combined))
+		}
+		if combined[0].SearchQuery != "keyboard" || combined[1].SearchQuery != "phone" || combined[2].SearchQuery != "laptop" {
+			t.Fatalf("unexpected order result: [%s, %s, %s]", combined[0].SearchQuery, combined[1].SearchQuery, combined[2].SearchQuery)
 		}
 	})
 }

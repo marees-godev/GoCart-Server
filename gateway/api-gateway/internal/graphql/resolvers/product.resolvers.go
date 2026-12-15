@@ -651,6 +651,46 @@ func (r *queryResolver) SearchProducts(ctx context.Context, query string, filter
 	}, nil
 }
 
+// MyRecentSearches is the resolver for the myRecentSearches field.
+func (r *queryResolver) MyRecentSearches(ctx context.Context, sessionID *string, limit *int) ([]*model.RecentSearch, error) {
+	client, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	var lim int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+
+	resp, err := client.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
+		UserId:    userID,
+		SessionId: sess,
+		Limit:     lim,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	results := make([]*model.RecentSearch, 0, len(resp.GetRecentSearches()))
+	for _, rs := range resp.GetRecentSearches() {
+		results = append(results, &model.RecentSearch{
+			ID:          rs.GetId(),
+			SearchQuery: rs.GetSearchQuery(),
+			SearchedAt:  rs.GetSearchedAt(),
+		})
+	}
+
+	return results, nil
+}
+
 // ProductReports is the resolver for the productReports field.
 func (r *queryResolver) ProductReports(ctx context.Context, productID *string, limit *int, offset *int, status *model.ProductReportStatus) (*model.ProductReportList, error) {
 	client, err := r.getProductClient()
@@ -696,49 +736,4 @@ func (r *queryResolver) ProductReports(ctx context.Context, productID *string, l
 		Reports: maps.MapProductReports(resp.GetReports()),
 		Total:   int(resp.GetTotal()),
 	}, nil
-}
-
-// !!! WARNING !!!
-// The code below was going to be deleted when updating resolvers. It has been copied here so you have
-// one last chance to move it out of harms way if you want. There are two reasons this happens:
-//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
-//     it when you're done.
-//   - You have helper methods in this file. Move them out to keep these resolver files clean.
-func (r *queryResolver) MyRecentSearches(ctx context.Context, sessionID *string, limit *int) ([]*model.RecentSearch, error) {
-	client, err := r.getProductClient()
-	if err != nil {
-		return nil, err
-	}
-
-	userID := getAuthUserIDFromCtx(ctx)
-
-	sess := ""
-	if sessionID != nil {
-		sess = strings.TrimSpace(*sessionID)
-	}
-
-	var lim int32
-	if limit != nil {
-		lim = int32(*limit)
-	}
-
-	resp, err := client.ListRecentSearches(ctx, &productpb.ListRecentSearchesRequest{
-		UserId:    userID,
-		SessionId: sess,
-		Limit:     lim,
-	})
-	if err != nil {
-		return nil, grpcclient.TranslateGRPCError(err)
-	}
-
-	results := make([]*model.RecentSearch, 0, len(resp.GetRecentSearches()))
-	for _, rs := range resp.GetRecentSearches() {
-		results = append(results, &model.RecentSearch{
-			ID:          rs.GetId(),
-			SearchQuery: rs.GetSearchQuery(),
-			SearchedAt:  rs.GetSearchedAt(),
-		})
-	}
-
-	return results, nil
 }
