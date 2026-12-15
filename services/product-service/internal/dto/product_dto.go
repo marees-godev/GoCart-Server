@@ -32,6 +32,7 @@ type CreateProductRequest struct {
 	MRP                 float64                `json:"mrp"`
 	Tax                 float64                `json:"tax"`
 	Weight              float64                `json:"weight"`
+	WeightUnit          string                 `json:"weight_unit"`
 	Brand               string                 `json:"brand"`
 	Status              string                 `json:"status"`
 	ImageURL            string                 `json:"image_url,omitempty"`
@@ -81,6 +82,16 @@ func (r *CreateProductRequest) Validate() error {
 	if r.Tax < 0 {
 		return appErrors.InvalidArgument("tax cannot be negative")
 	}
+
+	if r.Weight < 0 {
+		return appErrors.InvalidArgument("weight cannot be negative")
+	}
+
+	wu, err := model.NormalizeWeightUnit(r.WeightUnit)
+	if err != nil {
+		return err
+	}
+	r.WeightUnit = string(wu)
 
 	if r.Status != "" {
 		st := model.ProductStatus(strings.ToUpper(strings.TrimSpace(r.Status)))
@@ -146,6 +157,7 @@ type UpdateProductRequest struct {
 	MRP                 *float64               `json:"mrp,omitempty"`
 	Tax                 *float64               `json:"tax,omitempty"`
 	Weight              *float64               `json:"weight,omitempty"`
+	WeightUnit          *string                `json:"weight_unit,omitempty"`
 	Brand               *string                `json:"brand,omitempty"`
 	Status              *string                `json:"status,omitempty"`
 	CategoryID          *string                `json:"category_id,omitempty"`
@@ -199,6 +211,19 @@ func (r *UpdateProductRequest) Validate() error {
 
 	if r.Tax != nil && *r.Tax < 0 {
 		return appErrors.InvalidArgument("tax cannot be negative")
+	}
+
+	if r.Weight != nil && *r.Weight < 0 {
+		return appErrors.InvalidArgument("weight cannot be negative")
+	}
+
+	if r.WeightUnit != nil {
+		wu, err := model.NormalizeWeightUnit(*r.WeightUnit)
+		if err != nil {
+			return err
+		}
+		s := string(wu)
+		r.WeightUnit = &s
 	}
 
 	if r.Status != nil {
@@ -534,10 +559,18 @@ func ToProductPB(p *model.Product) *productpb.Product {
 		DeletedAt:           deletedAtStr,
 		IsReturnable:        true,
 		Weight:              p.Weight,
+		WeightUnit:          weightUnitOrDefault(p.WeightUnit),
 		Brand:               p.Brand,
 		IsExchangeEligible:  p.IsExchangeEligible,
 		MaxExchangeDiscount: p.MaxExchangeDiscount,
 	}
+}
+
+func weightUnitOrDefault(u model.WeightUnit) string {
+	if u == "" {
+		return string(model.WeightUnitKg)
+	}
+	return string(u)
 }
 
 func ToProductListPB(products []*model.Product) []*productpb.Product {

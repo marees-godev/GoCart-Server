@@ -291,6 +291,7 @@ func (s *productService) CreateProduct(ctx context.Context, req dto.CreateProduc
 		AvgRating:           0.00,
 		Brand:               req.Brand,
 		Weight:              req.Weight,
+		WeightUnit:          model.WeightUnit(req.WeightUnit),
 		IsExchangeEligible:  req.IsExchangeEligible,
 		MaxExchangeDiscount: req.MaxExchangeDiscount,
 		Images:              images,
@@ -654,8 +655,15 @@ func (s *productService) UpdateProduct(ctx context.Context, req dto.UpdateProduc
 	if req.Tax != nil {
 		existing.Tax = *req.Tax
 	}
-	if req.Weight != nil {
+	if req.Weight != nil && req.WeightUnit != nil {
 		existing.Weight = *req.Weight
+		existing.WeightUnit = model.WeightUnit(*req.WeightUnit)
+	} else if req.Weight != nil {
+		existing.Weight = *req.Weight
+	} else if req.WeightUnit != nil {
+		targetUnit := model.WeightUnit(*req.WeightUnit)
+		existing.Weight = model.ConvertWeight(existing.Weight, existing.WeightUnit, targetUnit)
+		existing.WeightUnit = targetUnit
 	}
 	if req.Brand != nil {
 		existing.Brand = *req.Brand

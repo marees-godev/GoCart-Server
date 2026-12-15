@@ -104,9 +104,9 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 
 	query := `
 		INSERT INTO products (
-			store_id, category_id, sku, name, description, price, mrp, tax, currency, status, image_url, avg_rating, weight, is_exchange_eligible, max_exchange_discount, brand
+			store_id, category_id, sku, name, description, price, mrp, tax, currency, status, image_url, avg_rating, weight, is_exchange_eligible, max_exchange_discount, brand, weight_unit
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 		) RETURNING id, created_at, updated_at
 	`
 
@@ -114,11 +114,15 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 	if currency == "" {
 		currency = "USD"
 	}
+	weightUnit := p.WeightUnit
+	if weightUnit == "" {
+		weightUnit = model.WeightUnitKg
+	}
 
 	err = tx.QueryRow(ctx, query,
 		p.StoreID, p.CategoryID, p.SKU, p.Name, p.Description,
 		p.Price, p.MRP, p.Tax, currency, p.Status, p.ImageURL, p.AvgRating, p.Weight,
-		p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand,
+		p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand, weightUnit,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 
 	if err != nil {
@@ -210,7 +214,7 @@ func (r *pgProductRepository) CreateProduct(ctx context.Context, p *model.Produc
 
 func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*model.Product, error) {
 	query := `
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00), COALESCE(weight_unit::text, 'KG')
 		FROM products
 		WHERE id = $1 AND deleted_at IS NULL AND status != 'DELETED'
 	`
@@ -219,7 +223,7 @@ func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*m
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
 		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
-		&p.IsExchangeEligible, &p.MaxExchangeDiscount,
+		&p.IsExchangeEligible, &p.MaxExchangeDiscount, &p.WeightUnit,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -269,7 +273,7 @@ func (r *pgProductRepository) GetProductByID(ctx context.Context, id string) (*m
 
 func (r *pgProductRepository) GetProductBySKU(ctx context.Context, storeID, sku string) (*model.Product, error) {
 	query := `
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(weight_unit::text, 'KG')
 		FROM products
 		WHERE store_id = $1 AND sku = $2 AND deleted_at IS NULL
 	`
@@ -277,7 +281,7 @@ func (r *pgProductRepository) GetProductBySKU(ctx context.Context, storeID, sku 
 	var p model.Product
 	err := r.pool.QueryRow(ctx, query, storeID, sku).Scan(
 		&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
-		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
+		&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt, &p.WeightUnit,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -487,7 +491,7 @@ func (r *pgProductRepository) scanProductsWithDetails(ctx context.Context, rows 
 		err := rows.Scan(
 			&p.ID, &p.StoreID, &p.CategoryID, &p.SKU, &p.Name, &p.Description,
 			&p.Price, &p.MRP, &p.Tax, &p.Currency, &p.Status, &p.ImageURL, &p.AvgRating, &p.Weight, &p.Brand, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt,
-			&p.IsExchangeEligible, &p.MaxExchangeDiscount,
+			&p.IsExchangeEligible, &p.MaxExchangeDiscount, &p.WeightUnit,
 		)
 		if err != nil {
 			return nil, appErrors.Internal(err, scanErrMsg)
@@ -763,7 +767,7 @@ func (r *pgProductRepository) listProductsInternal(ctx context.Context, filter d
 	orderByClause := buildProductOrderByClause(filter.SortBy, filter.SortOrder, "")
 
 	listQuery := fmt.Sprintf(`
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00), COALESCE(weight_unit::text, 'KG')
 		FROM products
 		WHERE %s
 		ORDER BY %s
@@ -912,7 +916,7 @@ func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dt
 	orderByClause := buildProductOrderByClause(req.SortBy, req.SortOrder, relevanceExpr)
 
 	searchQuery := fmt.Sprintf(`
-		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00)
+		SELECT id, store_id, category_id, sku, name, description, price, mrp, tax, currency, status, COALESCE(image_url, ''), avg_rating, weight, COALESCE(brand, ''), created_at, updated_at, deleted_at, COALESCE(is_exchange_eligible, FALSE), COALESCE(max_exchange_discount, 0.00), COALESCE(weight_unit::text, 'KG')
 		FROM products
 		WHERE %s
 		ORDER BY %s
@@ -977,15 +981,20 @@ func (r *pgProductRepository) updateProduct(ctx context.Context, p *model.Produc
 		return appErrors.Internal(err, "failed to query product for update")
 	}
 
+	weightUnit := p.WeightUnit
+	if weightUnit == "" {
+		weightUnit = model.WeightUnitKg
+	}
+
 	query := `
 		UPDATE products
-		SET category_id = $1, name = $2, description = $3, price = $4, mrp = $5, tax = $6, status = $7, image_url = $8, weight = $9, is_exchange_eligible = $10, max_exchange_discount = $11, brand = $12, updated_at = NOW()
-		WHERE id = $13 AND deleted_at IS NULL
+		SET category_id = $1, name = $2, description = $3, price = $4, mrp = $5, tax = $6, status = $7, image_url = $8, weight = $9, is_exchange_eligible = $10, max_exchange_discount = $11, brand = $12, weight_unit = $13, updated_at = NOW()
+		WHERE id = $14 AND deleted_at IS NULL
 		RETURNING updated_at, deleted_at
 	`
 
 	err = tx.QueryRow(ctx, query,
-		p.CategoryID, p.Name, p.Description, p.Price, p.MRP, p.Tax, p.Status, p.ImageURL, p.Weight, p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand, p.ID,
+		p.CategoryID, p.Name, p.Description, p.Price, p.MRP, p.Tax, p.Status, p.ImageURL, p.Weight, p.IsExchangeEligible, p.MaxExchangeDiscount, p.Brand, weightUnit, p.ID,
 	).Scan(&p.UpdatedAt, &p.DeletedAt)
 
 	if err != nil {

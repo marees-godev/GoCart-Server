@@ -1072,10 +1072,84 @@ func TestProductService_UpdateAndDeleteProduct(t *testing.T) {
 		Name:       "MacBook Pro 16",
 		Price:      2499.00,
 		MRP:        2699.00,
+		Weight:     2.1,
 	})
 	if err != nil {
 		t.Fatalf("failed to create product: %v", err)
 	}
+
+	t.Run("merchant can update own product weight and preserve omitted weight", func(t *testing.T) {
+		newWeight := 2.4
+		updated, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:     prod.ID,
+			Weight: &newWeight,
+		})
+		if err != nil {
+			t.Fatalf("expected weight update to succeed, got %v", err)
+		}
+		if updated.Weight != 2.4 {
+			t.Fatalf("expected Weight 2.4, got %v", updated.Weight)
+		}
+
+		// Updating another field without Weight preserves 2.4
+		desc := "Updated description"
+		updated2, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:          prod.ID,
+			Description: &desc,
+		})
+		if err != nil {
+			t.Fatalf("expected update without weight to succeed, got %v", err)
+		}
+		if updated2.Weight != 2.4 {
+			t.Fatalf("expected preserved Weight 2.4, got %v", updated2.Weight)
+		}
+
+		// Negative weight is rejected
+		negWeight := -0.5
+		if _, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:     prod.ID,
+			Weight: &negWeight,
+		}); err == nil {
+			t.Fatal("expected negative weight to be rejected")
+		}
+
+		// Switching WeightUnit from KG to GRAM converts 2.4 KG -> 2400 GRAM
+		gramUnit := "GRAM"
+		convertedToGram, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:         prod.ID,
+			WeightUnit: &gramUnit,
+		})
+		if err != nil {
+			t.Fatalf("expected unit conversion to GRAM to succeed, got %v", err)
+		}
+		if convertedToGram.WeightUnit != model.WeightUnitGram || convertedToGram.Weight != 2400.0 || convertedToGram.WeightInGrams() != 2400.0 {
+			t.Fatalf("expected 2400 GRAM, got %v %s (grams=%v)", convertedToGram.Weight, convertedToGram.WeightUnit, convertedToGram.WeightInGrams())
+		}
+
+		// Updating both Weight and WeightUnit sets both directly
+		newKgWeight := 3.5
+		kgUnit := "KG"
+		updatedBoth, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:         prod.ID,
+			Weight:     &newKgWeight,
+			WeightUnit: &kgUnit,
+		})
+		if err != nil {
+			t.Fatalf("expected updating both weight and unit to succeed, got %v", err)
+		}
+		if updatedBoth.WeightUnit != model.WeightUnitKg || updatedBoth.Weight != 3.5 || updatedBoth.WeightInGrams() != 3500.0 {
+			t.Fatalf("expected 3.5 KG (3500g), got %v %s (grams=%v)", updatedBoth.Weight, updatedBoth.WeightUnit, updatedBoth.WeightInGrams())
+		}
+
+		// Invalid weight unit rejected
+		badUnit := "POUNDS"
+		if _, err := svc.UpdateProduct(merchantCtx, dto.UpdateProductRequest{
+			ID:         prod.ID,
+			WeightUnit: &badUnit,
+		}); err == nil {
+			t.Fatal("expected invalid weight_unit to be rejected")
+		}
+	})
 
 	t.Run("merchant can update own product", func(t *testing.T) {
 		newName := "MacBook Pro M3 Max"
@@ -2026,28 +2100,28 @@ func TestProductReportModerationSyncAndStatusUpdates(t *testing.T) {
 			t.Fatalf("DeleteProduct failed: %v", err)
 		}
 
+		var sawSuspended, sawDeleted bool
 		deadline := time.Now().Add(1 * time.Second)
 		for time.Now().Before(deadline) {
-			if notifClient.Count() >= beforeCount+2 {
-				break
+			snapshot := notifClient.Snapshot()
+			if len(snapshot) > beforeCount {
+				sawSuspended = false
+				sawDeleted = false
+				for _, n := range snapshot[beforeCount:] {
+					if n.UserId == merchantID && strings.Contains(n.Subject, "Product Suspended") {
+						sawSuspended = true
+					}
+					if n.UserId == merchantID && strings.Contains(n.Subject, "Product Deleted") {
+						sawDeleted = true
+					}
+				}
+				if sawSuspended && sawDeleted {
+					break
+				}
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		snapshot := notifClient.Snapshot()
-		if len(snapshot) < beforeCount+2 {
-			t.Fatalf("expected at least 2 merchant notifications, got %d", len(snapshot)-beforeCount)
-		}
-
-		var sawSuspended, sawDeleted bool
-		for _, n := range snapshot[beforeCount:] {
-			if n.UserId == merchantID && strings.Contains(n.Subject, "Product Suspended") {
-				sawSuspended = true
-			}
-			if n.UserId == merchantID && strings.Contains(n.Subject, "Product Deleted") {
-				sawDeleted = true
-			}
-		}
 		if !sawSuspended || !sawDeleted {
 			t.Fatalf("expected both suspended (%v) and deleted (%v) merchant notifications", sawSuspended, sawDeleted)
 		}

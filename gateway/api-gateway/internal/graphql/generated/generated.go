@@ -770,6 +770,7 @@ type ComplexityRoot struct {
 		UpdatedAt           func(childComplexity int) int
 		Variants            func(childComplexity int) int
 		Weight              func(childComplexity int) int
+		WeightUnit          func(childComplexity int) int
 	}
 
 	ProductList struct {
@@ -5568,6 +5569,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Product.Weight(childComplexity), true
 
+	case "Product.weightUnit":
+		if e.complexity.Product.WeightUnit == nil {
+			break
+		}
+
+		return e.complexity.Product.WeightUnit(childComplexity), true
+
 	case "ProductList.facets":
 		if e.complexity.ProductList.Facets == nil {
 			break
@@ -9067,6 +9075,11 @@ type ProductVariant {
   deletedAt: String
 }
 
+enum WeightUnit {
+  KG
+  GRAM
+}
+
 type Product {
   id: ID!
   storeId: String!
@@ -9078,6 +9091,7 @@ type Product {
   mrp: Float!
   tax: Float!
   weight: Float!
+  weightUnit: WeightUnit!
   status: ProductStatus!
   imageUrl: String
   isExchangeEligible: Boolean
@@ -9180,6 +9194,7 @@ input CreateProductInput {
   mrp: Float!
   tax: Float
   weight: Float!
+  weightUnit: WeightUnit
   brand: String
   status: ProductStatus
   imageUrl: String
@@ -9208,6 +9223,7 @@ input UpdateProductInput {
   mrp: Float
   tax: Float
   weight: Float
+  weightUnit: WeightUnit
   brand: String
   status: ProductStatus
   imageUrl: String
@@ -31926,6 +31942,8 @@ func (ec *executionContext) fieldContext_Mutation_createProduct(ctx context.Cont
 				return ec.fieldContext_Product_tax(ctx, field)
 			case "weight":
 				return ec.fieldContext_Product_weight(ctx, field)
+			case "weightUnit":
+				return ec.fieldContext_Product_weightUnit(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -32046,6 +32064,8 @@ func (ec *executionContext) fieldContext_Mutation_updateProduct(ctx context.Cont
 				return ec.fieldContext_Product_tax(ctx, field)
 			case "weight":
 				return ec.fieldContext_Product_weight(ctx, field)
+			case "weightUnit":
+				return ec.fieldContext_Product_weightUnit(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -41509,6 +41529,50 @@ func (ec *executionContext) fieldContext_Product_weight(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Product_weightUnit(ctx context.Context, field graphql.CollectedField, obj *model.Product) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Product_weightUnit(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.WeightUnit, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(model.WeightUnit)
+	fc.Result = res
+	return ec.marshalNWeightUnit2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Product_weightUnit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Product",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type WeightUnit does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Product_status(ctx context.Context, field graphql.CollectedField, obj *model.Product) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Product_status(ctx, field)
 	if err != nil {
@@ -42051,6 +42115,8 @@ func (ec *executionContext) fieldContext_ProductList_products(_ context.Context,
 				return ec.fieldContext_Product_tax(ctx, field)
 			case "weight":
 				return ec.fieldContext_Product_weight(ctx, field)
+			case "weightUnit":
+				return ec.fieldContext_Product_weightUnit(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -48344,6 +48410,8 @@ func (ec *executionContext) fieldContext_Query_product(ctx context.Context, fiel
 				return ec.fieldContext_Product_tax(ctx, field)
 			case "weight":
 				return ec.fieldContext_Product_weight(ctx, field)
+			case "weightUnit":
+				return ec.fieldContext_Product_weightUnit(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -61228,7 +61296,7 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"storeId", "categoryId", "sku", "name", "description", "price", "mrp", "tax", "weight", "brand", "status", "imageUrl", "isExchangeEligible", "maxExchangeDiscount", "images", "imagesUpload", "variants"}
+	fieldsInOrder := [...]string{"storeId", "categoryId", "sku", "name", "description", "price", "mrp", "tax", "weight", "weightUnit", "brand", "status", "imageUrl", "isExchangeEligible", "maxExchangeDiscount", "images", "imagesUpload", "variants"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -61298,6 +61366,13 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 				return it, err
 			}
 			it.Weight = data
+		case "weightUnit":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("weightUnit"))
+			data, err := ec.unmarshalOWeightUnit2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.WeightUnit = data
 		case "brand":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("brand"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -63477,7 +63552,7 @@ func (ec *executionContext) unmarshalInputUpdateProductInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "price", "mrp", "tax", "weight", "brand", "status", "imageUrl", "isExchangeEligible", "maxExchangeDiscount", "categoryId", "images", "imagesUpload", "variants"}
+	fieldsInOrder := [...]string{"name", "description", "price", "mrp", "tax", "weight", "weightUnit", "brand", "status", "imageUrl", "isExchangeEligible", "maxExchangeDiscount", "categoryId", "images", "imagesUpload", "variants"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -63526,6 +63601,13 @@ func (ec *executionContext) unmarshalInputUpdateProductInput(ctx context.Context
 				return it, err
 			}
 			it.Weight = data
+		case "weightUnit":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("weightUnit"))
+			data, err := ec.unmarshalOWeightUnit2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.WeightUnit = data
 		case "brand":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("brand"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -68840,6 +68922,11 @@ func (ec *executionContext) _Product(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "weight":
 			out.Values[i] = ec._Product_weight(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "weightUnit":
+			out.Values[i] = ec._Product_weightUnit(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -76608,6 +76695,16 @@ func (ec *executionContext) marshalNWarehouse2ᚖgithubᚗcomᚋmareesᚑgodev�
 	return ec._Warehouse(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNWeightUnit2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx context.Context, v interface{}) (model.WeightUnit, error) {
+	var res model.WeightUnit
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWeightUnit2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx context.Context, sel ast.SelectionSet, v model.WeightUnit) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalN__Directive2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐDirective(ctx context.Context, sel ast.SelectionSet, v introspection.Directive) graphql.Marshaler {
 	return ec.___Directive(ctx, sel, &v)
 }
@@ -77956,6 +78053,22 @@ func (ec *executionContext) marshalOWarehouse2ᚖgithubᚗcomᚋmareesᚑgodev�
 		return graphql.Null
 	}
 	return ec._Warehouse(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOWeightUnit2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx context.Context, v interface{}) (*model.WeightUnit, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.WeightUnit)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOWeightUnit2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWeightUnit(ctx context.Context, sel ast.SelectionSet, v *model.WeightUnit) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalO__EnumValue2ᚕgithubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐEnumValueᚄ(ctx context.Context, sel ast.SelectionSet, v []introspection.EnumValue) graphql.Marshaler {

@@ -1612,6 +1612,82 @@ func TestOrderService_CreateOrder_CalculatesShippingFeeViaDeliveryClient(t *test
 	}
 }
 
+func TestOrderService_CreateOrder_ExplicitWeightUnits_GramAndKg(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockOrderRepo()
+
+	prodGramID := uuid.New().String()
+	prodKgID := uuid.New().String()
+	storeID := uuid.New().String()
+	prodClient := &mockProductClient{
+		products: map[string]*productpb.Product{
+			prodGramID: {
+				Id:         prodGramID,
+				Name:       "Light Spice Packet",
+				Price:      10.0,
+				StoreId:    storeID,
+				Status:     "PUBLISHED",
+				Weight:     30.0,
+				WeightUnit: "GRAM",
+			},
+			prodKgID: {
+				Id:         prodKgID,
+				Name:       "Heavy Dumbbell",
+				Price:      200.0,
+				StoreId:    storeID,
+				Status:     "PUBLISHED",
+				Weight:     60.0,
+				WeightUnit: "KG",
+			},
+		},
+	}
+
+	invClient := &mockInventoryClient{
+		stocks: map[string]*inventorypb.StockItem{
+			prodGramID: {ProductId: prodGramID, AvailableQuantity: 10},
+			prodKgID:   {ProductId: prodKgID, AvailableQuantity: 10},
+		},
+	}
+
+	var calledWithItems []*deliverypb.ShippingItem
+	delClient := &mockDeliveryClient{
+		calculateShippingFeeFunc: func(ctx context.Context, req *deliverypb.CalculateShippingFeeRequest) (*deliverypb.CalculateShippingFeeResponse, error) {
+			calledWithItems = req.Items
+			return &deliverypb.CalculateShippingFeeResponse{
+				ShippingFee:      120.0,
+				Currency:         "INR",
+				Zone:             "INTRA_CITY",
+				TotalWeightGrams: 60030,
+			}, nil
+		},
+	}
+
+	svc := service.NewOrderService(repo, nil, prodClient, invClient, delClient, 5, nil)
+
+	_, err := svc.CreateOrder(ctx, dto.CreateOrderInput{
+		UserID:          uuid.New().String(),
+		IdempotencyKey:  uuid.New().String(),
+		ShippingAddress: `{"city":"Chennai","state":"Tamil Nadu","postal_code":"600001"}`,
+		Items: []dto.CreateOrderItemInput{
+			{ProductID: prodGramID, Quantity: 1},
+			{ProductID: prodKgID, Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder failed: %v", err)
+	}
+
+	if len(calledWithItems) != 2 {
+		t.Fatalf("expected 2 shipping items, got %d", len(calledWithItems))
+	}
+	if calledWithItems[0].WeightGrams != 30.0 {
+		t.Errorf("expected GRAM product weight_grams 30.0, got %v", calledWithItems[0].WeightGrams)
+	}
+	if calledWithItems[1].WeightGrams != 60000.0 {
+		t.Errorf("expected KG product weight_grams 60000.0, got %v", calledWithItems[1].WeightGrams)
+	}
+}
+
 func TestOrderService_CreateOrder_NilDeliveryClient_FailsWhenShippingRequired(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockOrderRepo()

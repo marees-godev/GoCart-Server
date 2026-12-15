@@ -282,6 +282,7 @@ type CreateProductInput struct {
 	Mrp                 float64                      `json:"mrp"`
 	Tax                 *float64                     `json:"tax,omitempty"`
 	Weight              float64                      `json:"weight"`
+	WeightUnit          *WeightUnit                  `json:"weightUnit,omitempty"`
 	Brand               *string                      `json:"brand,omitempty"`
 	Status              *ProductStatus               `json:"status,omitempty"`
 	ImageURL            *string                      `json:"imageUrl,omitempty"`
@@ -887,6 +888,7 @@ type Product struct {
 	Mrp                 float64           `json:"mrp"`
 	Tax                 float64           `json:"tax"`
 	Weight              float64           `json:"weight"`
+	WeightUnit          WeightUnit        `json:"weightUnit"`
 	Status              ProductStatus     `json:"status"`
 	ImageURL            *string           `json:"imageUrl,omitempty"`
 	IsExchangeEligible  *bool             `json:"isExchangeEligible,omitempty"`
@@ -1396,6 +1398,7 @@ type UpdateProductInput struct {
 	Mrp                 *float64                     `json:"mrp,omitempty"`
 	Tax                 *float64                     `json:"tax,omitempty"`
 	Weight              *float64                     `json:"weight,omitempty"`
+	WeightUnit          *WeightUnit                  `json:"weightUnit,omitempty"`
 	Brand               *string                      `json:"brand,omitempty"`
 	Status              *ProductStatus               `json:"status,omitempty"`
 	ImageURL            *string                      `json:"imageUrl,omitempty"`
@@ -2555,5 +2558,46 @@ func (e *VerificationCondition) UnmarshalGQL(v interface{}) error {
 }
 
 func (e VerificationCondition) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type WeightUnit string
+
+const (
+	WeightUnitKg   WeightUnit = "KG"
+	WeightUnitGram WeightUnit = "GRAM"
+)
+
+var AllWeightUnit = []WeightUnit{
+	WeightUnitKg,
+	WeightUnitGram,
+}
+
+func (e WeightUnit) IsValid() bool {
+	switch e {
+	case WeightUnitKg, WeightUnitGram:
+		return true
+	}
+	return false
+}
+
+func (e WeightUnit) String() string {
+	return string(e)
+}
+
+func (e *WeightUnit) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WeightUnit(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WeightUnit", str)
+	}
+	return nil
+}
+
+func (e WeightUnit) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }

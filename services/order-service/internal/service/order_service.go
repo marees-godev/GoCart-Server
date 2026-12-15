@@ -180,6 +180,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		discount    float64
 		totalPrice  float64
 		weight      float64
+		weightUnit  string
 	}
 
 	storeMap := make(map[string][]enrichedItem)
@@ -235,6 +236,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 		// 2b. Validate product existence, status, and authoritative pricing with Product Service
 		unitPrice := 0.0
 		weight := 0.0
+		weightUnit := ""
 		sku := fmt.Sprintf("SKU-%s", item.ProductID[:8])
 		productName := "Product " + item.ProductID
 		storeID := item.StoreID
@@ -272,6 +274,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			// Authoritative price snapshot
 			unitPrice = product.GetPrice()
 			weight = product.GetWeight()
+			weightUnit = product.GetWeightUnit()
 			if product.GetSku() != "" {
 				sku = product.GetSku()
 			}
@@ -340,6 +343,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			discount:    itemDiscount,
 			totalPrice:  itemTotal,
 			weight:      weight,
+			weightUnit:  weightUnit,
 		})
 	}
 
@@ -420,10 +424,7 @@ func (s *orderService) CreateOrder(ctx context.Context, input dto.CreateOrderInp
 			} else {
 				var shipItems []*deliverypb.ShippingItem
 				for _, it := range items {
-					w := it.weight
-					if w > 0 && w <= 50 {
-						w = w * 1000.0
-					}
+					w := resolveWeightInGrams(it.weight, it.weightUnit)
 					shipItems = append(shipItems, &deliverypb.ShippingItem{
 						ProductId:   it.productID,
 						WeightGrams: w,
@@ -1455,6 +1456,23 @@ func errorsIs(err, target error) bool {
 		return target == nil
 	}
 	return strings.Contains(err.Error(), target.Error())
+}
+
+func resolveWeightInGrams(weight float64, unit string) float64 {
+	if weight <= 0 {
+		return 0
+	}
+	switch strings.ToUpper(strings.TrimSpace(unit)) {
+	case "GRAM", "GRAMS", "G":
+		return weight
+	case "KG", "KILOGRAM", "KILOGRAMS":
+		return weight * 1000.0
+	default:
+		if weight <= 50 {
+			return weight * 1000.0
+		}
+		return weight
+	}
 }
 
 var _ = cartpb.CartItem{}

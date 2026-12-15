@@ -109,6 +109,12 @@ func (r *mutationResolver) CreateProduct(ctx context.Context, input model.Create
 	if input.Brand != nil {
 		req.Brand = input.Brand
 	}
+	w := input.Weight
+	req.Weight = &w
+	if input.WeightUnit != nil {
+		wu := string(*input.WeightUnit)
+		req.WeightUnit = &wu
+	}
 
 	resp, err := client.CreateProduct(ctx, req)
 	if err != nil {
@@ -151,6 +157,14 @@ func (r *mutationResolver) UpdateProduct(ctx context.Context, id string, input m
 
 	if input.Tax != nil {
 		req.Tax = input.Tax
+	}
+
+	if input.Weight != nil {
+		req.Weight = input.Weight
+	}
+	if input.WeightUnit != nil {
+		wu := string(*input.WeightUnit)
+		req.WeightUnit = &wu
 	}
 
 	if input.Status != nil {

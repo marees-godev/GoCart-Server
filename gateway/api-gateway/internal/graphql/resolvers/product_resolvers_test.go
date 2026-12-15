@@ -46,9 +46,12 @@ type mockProductClient struct {
 	searchResp           *productpb.SearchProductsResponse
 	searchErr            error
 	lastSearchReq        *productpb.SearchProductsRequest
+	lastCreateReq        *productpb.CreateProductRequest
+	lastUpdateReq        *productpb.UpdateProductRequest
 }
 
 func (m *mockProductClient) CreateProduct(ctx context.Context, in *productpb.CreateProductRequest, opts ...grpcPkg.CallOption) (*productpb.CreateProductResponse, error) {
+	m.lastCreateReq = in
 	if m.createErr != nil {
 		return nil, m.createErr
 	}
@@ -78,6 +81,7 @@ func (m *mockProductClient) SearchProducts(ctx context.Context, in *productpb.Se
 }
 
 func (m *mockProductClient) UpdateProduct(ctx context.Context, in *productpb.UpdateProductRequest, opts ...grpcPkg.CallOption) (*productpb.UpdateProductResponse, error) {
+	m.lastUpdateReq = in
 	if m.updateErr != nil {
 		return nil, m.updateErr
 	}
@@ -931,5 +935,89 @@ func TestProductResolvers_Products_WithSearchParameter(t *testing.T) {
 	}
 	if mockClient.lastSearchReq == nil || mockClient.lastSearchReq.GetSortBy() != "BESTSELLING" {
 		t.Errorf("expected sortBy BESTSELLING forwarded via Products search delegation")
+	}
+}
+
+func TestProductResolvers_CreateAndUpdateProduct_WeightMapping(t *testing.T) {
+	mockClient := &mockProductClient{
+		createResp: &productpb.CreateProductResponse{
+			Product: &productpb.Product{
+				Id:     "prod-w-1",
+				Name:   "Weighted Item",
+				Weight: 1.25,
+				Status: "DRAFT",
+			},
+		},
+		updateResp: &productpb.UpdateProductResponse{
+			Product: &productpb.Product{
+				Id:     "prod-w-1",
+				Name:   "Weighted Item",
+				Weight: 2.5,
+				Status: "DRAFT",
+			},
+		},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &mutationResolver{Resolver: &Resolver{Clients: clients}}
+
+	created, err := r.CreateProduct(context.Background(), model.CreateProductInput{
+		StoreID:    "store-1",
+		CategoryID: "cat-1",
+		Sku:        "SKU-W-1",
+		Name:       "Weighted Item",
+		Price:      10.0,
+		Mrp:        12.0,
+		Weight:     1.25,
+	})
+	if err != nil {
+		t.Fatalf("CreateProduct failed: %v", err)
+	}
+	if mockClient.lastCreateReq == nil || mockClient.lastCreateReq.Weight == nil || *mockClient.lastCreateReq.Weight != 1.25 {
+		t.Fatalf("expected CreateProductRequest.Weight = 1.25, got %v", mockClient.lastCreateReq.Weight)
+	}
+	if created.Weight != 1.25 {
+		t.Fatalf("expected created Weight 1.25, got %v", created.Weight)
+	}
+
+	newWeight := 2.5
+	updated, err := r.UpdateProduct(context.Background(), "prod-w-1", model.UpdateProductInput{
+		Weight: &newWeight,
+	})
+	if err != nil {
+		t.Fatalf("UpdateProduct with weight failed: %v", err)
+	}
+	if mockClient.lastUpdateReq == nil || mockClient.lastUpdateReq.Weight == nil || *mockClient.lastUpdateReq.Weight != 2.5 {
+		t.Fatalf("expected UpdateProductRequest.Weight = 2.5, got %v", mockClient.lastUpdateReq.Weight)
+	}
+	if updated.Weight != 2.5 {
+		t.Fatalf("expected updated Weight 2.5, got %v", updated.Weight)
+	}
+
+	// Omitted weight should leave req.Weight nil
+	newName := "Renamed Item"
+	if _, err := r.UpdateProduct(context.Background(), "prod-w-1", model.UpdateProductInput{
+		Name: &newName,
+	}); err != nil {
+		t.Fatalf("UpdateProduct without weight failed: %v", err)
+	}
+	if mockClient.lastUpdateReq.Weight != nil {
+		t.Fatalf("expected nil UpdateProductRequest.Weight when omitted, got %v", *mockClient.lastUpdateReq.Weight)
+	}
+
+	// Explicit GRAM weightUnit forwarding
+	gramUnit := model.WeightUnitGram
+	gramWeight := 350.0
+	mockClient.updateResp.Product.Weight = 350.0
+	mockClient.updateResp.Product.WeightUnit = "GRAM"
+	updatedGram, err := r.UpdateProduct(context.Background(), "prod-w-1", model.UpdateProductInput{
+		Weight:     &gramWeight,
+		WeightUnit: &gramUnit,
+	})
+	if err != nil {
+		t.Fatalf("UpdateProduct with GRAM weightUnit failed: %v", err)
+	}
+	if mockClient.lastUpdateReq.GetWeightUnit() != "GRAM" || updatedGram.WeightUnit != model.WeightUnitGram {
+		t.Fatalf("expected GRAM weightUnit forwarded and mapped, got req=%q resp=%q", mockClient.lastUpdateReq.GetWeightUnit(), updatedGram.WeightUnit)
 	}
 }

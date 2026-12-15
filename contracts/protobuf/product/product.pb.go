@@ -262,6 +262,7 @@ type Product struct {
 	MaxExchangeDiscount float64                `protobuf:"fixed64,21,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3" json:"max_exchange_discount,omitempty"`
 	Weight              float64                `protobuf:"fixed64,22,opt,name=weight,proto3" json:"weight,omitempty"`
 	Brand               string                 `protobuf:"bytes,23,opt,name=brand,proto3" json:"brand,omitempty"`
+	WeightUnit          string                 `protobuf:"bytes,24,opt,name=weight_unit,json=weightUnit,proto3" json:"weight_unit,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -453,6 +454,13 @@ func (x *Product) GetWeight() float64 {
 func (x *Product) GetBrand() string {
 	if x != nil {
 		return x.Brand
+	}
+	return ""
+}
+
+func (x *Product) GetWeightUnit() string {
+	if x != nil {
+		return x.WeightUnit
 	}
 	return ""
 }
@@ -864,6 +872,7 @@ type CreateProductRequest struct {
 	MaxExchangeDiscount float64                      `protobuf:"fixed64,15,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3" json:"max_exchange_discount,omitempty"`
 	Weight              *float64                     `protobuf:"fixed64,16,opt,name=weight,proto3,oneof" json:"weight,omitempty"`
 	Brand               *string                      `protobuf:"bytes,17,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
+	WeightUnit          *string                      `protobuf:"bytes,18,opt,name=weight_unit,json=weightUnit,proto3,oneof" json:"weight_unit,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1013,6 +1022,13 @@ func (x *CreateProductRequest) GetWeight() float64 {
 func (x *CreateProductRequest) GetBrand() string {
 	if x != nil && x.Brand != nil {
 		return *x.Brand
+	}
+	return ""
+}
+
+func (x *CreateProductRequest) GetWeightUnit() string {
+	if x != nil && x.WeightUnit != nil {
+		return *x.WeightUnit
 	}
 	return ""
 }
@@ -1179,6 +1195,7 @@ type UpdateProductRequest struct {
 	MaxExchangeDiscount *float64                     `protobuf:"fixed64,14,opt,name=max_exchange_discount,json=maxExchangeDiscount,proto3,oneof" json:"max_exchange_discount,omitempty"`
 	Weight              *float64                     `protobuf:"fixed64,15,opt,name=weight,proto3,oneof" json:"weight,omitempty"`
 	Brand               *string                      `protobuf:"bytes,16,opt,name=brand,proto3,oneof" json:"brand,omitempty"`
+	WeightUnit          *string                      `protobuf:"bytes,17,opt,name=weight_unit,json=weightUnit,proto3,oneof" json:"weight_unit,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1321,6 +1338,13 @@ func (x *UpdateProductRequest) GetWeight() float64 {
 func (x *UpdateProductRequest) GetBrand() string {
 	if x != nil && x.Brand != nil {
 		return *x.Brand
+	}
+	return ""
+}
+
+func (x *UpdateProductRequest) GetWeightUnit() string {
+	if x != nil && x.WeightUnit != nil {
+		return *x.WeightUnit
 	}
 	return ""
 }
@@ -3328,7 +3352,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\balt_text\x18\x04 \x01(\tR\aaltText\x12\x1d\n" +
 	"\n" +
 	"is_primary\x18\x05 \x01(\bR\tisPrimary\x12#\n" +
-	"\rdisplay_order\x18\x06 \x01(\x05R\fdisplayOrder\"\xba\x05\n" +
+	"\rdisplay_order\x18\x06 \x01(\x05R\fdisplayOrder\"\xdb\x05\n" +
 	"\aProduct\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x1f\n" +
@@ -3358,7 +3382,9 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x14is_exchange_eligible\x18\x14 \x01(\bR\x12isExchangeEligible\x122\n" +
 	"\x15max_exchange_discount\x18\x15 \x01(\x01R\x13maxExchangeDiscount\x12\x16\n" +
 	"\x06weight\x18\x16 \x01(\x01R\x06weight\x12\x14\n" +
-	"\x05brand\x18\x17 \x01(\tR\x05brand\"#\n" +
+	"\x05brand\x18\x17 \x01(\tR\x05brand\x12\x1f\n" +
+	"\vweight_unit\x18\x18 \x01(\tR\n" +
+	"weightUnit\"#\n" +
 	"\x11GetProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"J\n" +
 	"\x12GetProductResponse\x124\n" +
@@ -3408,7 +3434,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x05price\x18\x03 \x01(\x01R\x05price\x12\x10\n" +
 	"\x03mrp\x18\x04 \x01(\x01R\x03mrp\x12\x14\n" +
 	"\x05stock\x18\x05 \x01(\x05R\x05stock\x12'\n" +
-	"\x0fattributes_json\x18\x06 \x01(\tR\x0eattributesJson\"\xc0\x04\n" +
+	"\x0fattributes_json\x18\x06 \x01(\tR\x0eattributesJson\"\xf6\x04\n" +
 	"\x14CreateProductRequest\x12\x19\n" +
 	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x1f\n" +
 	"\vcategory_id\x18\x02 \x01(\tR\n" +
@@ -3428,9 +3454,12 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x14is_exchange_eligible\x18\x0e \x01(\bR\x12isExchangeEligible\x122\n" +
 	"\x15max_exchange_discount\x18\x0f \x01(\x01R\x13maxExchangeDiscount\x12\x1b\n" +
 	"\x06weight\x18\x10 \x01(\x01H\x00R\x06weight\x88\x01\x01\x12\x19\n" +
-	"\x05brand\x18\x11 \x01(\tH\x01R\x05brand\x88\x01\x01B\t\n" +
+	"\x05brand\x18\x11 \x01(\tH\x01R\x05brand\x88\x01\x01\x12$\n" +
+	"\vweight_unit\x18\x12 \x01(\tH\x02R\n" +
+	"weightUnit\x88\x01\x01B\t\n" +
 	"\a_weightB\b\n" +
-	"\x06_brand\"M\n" +
+	"\x06_brandB\x0e\n" +
+	"\f_weight_unit\"M\n" +
 	"\x15CreateProductResponse\x124\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"\xd0\x01\n" +
 	"\x19UpdateProductVariantInput\x12\x0e\n" +
@@ -3441,7 +3470,7 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x03mrp\x18\x05 \x01(\x01R\x03mrp\x12\x14\n" +
 	"\x05stock\x18\x06 \x01(\x05R\x05stock\x12'\n" +
 	"\x0fattributes_json\x18\a \x01(\tR\x0eattributesJson\x12\x16\n" +
-	"\x06status\x18\b \x01(\tR\x06status\"\xf9\x05\n" +
+	"\x06status\x18\b \x01(\tR\x06status\"\xaf\x06\n" +
 	"\x14UpdateProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
@@ -3461,7 +3490,9 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x15max_exchange_discount\x18\x0e \x01(\x01H\n" +
 	"R\x13maxExchangeDiscount\x88\x01\x01\x12\x1b\n" +
 	"\x06weight\x18\x0f \x01(\x01H\vR\x06weight\x88\x01\x01\x12\x19\n" +
-	"\x05brand\x18\x10 \x01(\tH\fR\x05brand\x88\x01\x01B\a\n" +
+	"\x05brand\x18\x10 \x01(\tH\fR\x05brand\x88\x01\x01\x12$\n" +
+	"\vweight_unit\x18\x11 \x01(\tH\rR\n" +
+	"weightUnit\x88\x01\x01B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\b\n" +
 	"\x06_priceB\x06\n" +
@@ -3475,7 +3506,8 @@ const file_contracts_protobuf_product_product_proto_rawDesc = "" +
 	"\x15_is_exchange_eligibleB\x18\n" +
 	"\x16_max_exchange_discountB\t\n" +
 	"\a_weightB\b\n" +
-	"\x06_brand\"M\n" +
+	"\x06_brandB\x0e\n" +
+	"\f_weight_unit\"M\n" +
 	"\x15UpdateProductResponse\x124\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1a.gocart.product.v1.ProductR\aproduct\"&\n" +
 	"\x14DeleteProductRequest\x12\x0e\n" +
