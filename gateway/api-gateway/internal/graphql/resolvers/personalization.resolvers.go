@@ -6,8 +6,11 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
+	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
 	personalizationpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/personalization"
+	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
@@ -272,4 +275,243 @@ func (r *queryResolver) PopularProducts(ctx context.Context, limit *int, offset 
 		Products: result,
 		Total:    int(resp.GetTotal()),
 	}, nil
+}
+
+// RecommendedForYou is the resolver for the recommendedForYou field.
+func (r *queryResolver) RecommendedForYou(ctx context.Context, sessionID *string, limit *int) ([]*model.Product, error) {
+	lim := 10
+	if limit != nil && *limit > 0 {
+		lim = *limit
+		if lim > 50 {
+			lim = 50
+		}
+	}
+
+	productClient, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	userID := getAuthUserIDFromCtx(ctx)
+	sess := ""
+	if sessionID != nil {
+		sess = strings.TrimSpace(*sessionID)
+	}
+
+	seen := make(map[string]struct{})
+	results := make([]*model.Product, 0, lim)
+
+	if r.ClientMgr != nil && r.ClientMgr.PersonalizationClient != nil && (userID != "" || sess != "") {
+		if purchasedResp, pErr := r.ClientMgr.PersonalizationClient.GetPurchasedProducts(ctx, &personalizationpb.GetPurchaseProductsRequest{
+			UserId:    userID,
+			SessionId: sess,
+			Limit:     50,
+		}); pErr == nil && purchasedResp != nil {
+			for _, p := range purchasedResp.GetProducts() {
+				if p.GetProductId() != "" {
+					seen[p.GetProductId()] = struct{}{}
+				}
+			}
+		}
+
+		if prefResp, prefErr := r.ClientMgr.PersonalizationClient.GetCategoryPreferences(ctx, &personalizationpb.GetCategoryPreferenceRequest{
+			UserId:    userID,
+			SessionId: sess,
+			Limit:     3,
+		}); prefErr == nil && prefResp != nil {
+			sortBy := "RATING"
+			availability := "IN_STOCK"
+			for _, pref := range prefResp.GetPreferences() {
+				if len(results) >= lim {
+					break
+				}
+				if pref.GetCategoryId() == "" {
+					continue
+				}
+				listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+					CategoryId:   pref.GetCategoryId(),
+					Availability: &availability,
+					SortBy:       &sortBy,
+					Limit:        int32(lim),
+				})
+				if lErr != nil || listResp == nil {
+					continue
+				}
+				results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+			}
+		}
+	}
+
+	if len(results) < lim && r.ClientMgr != nil && r.ClientMgr.PersonalizationClient != nil {
+		if popResp, pErr := r.ClientMgr.PersonalizationClient.GetPopularProducts(ctx, &personalizationpb.GetPopularProductsRequest{
+			Limit: int32(lim + len(seen)),
+		}); pErr == nil && popResp != nil {
+			for _, pop := range popResp.GetProducts() {
+				if len(results) >= lim {
+					break
+				}
+				id := strings.TrimSpace(pop.GetProductId())
+				if id == "" {
+					continue
+				}
+				if _, exists := seen[id]; exists {
+					continue
+				}
+				if prodResp, gErr := productClient.GetProduct(ctx, &productpb.GetProductRequest{Id: id}); gErr == nil && prodResp != nil && prodResp.GetProduct() != nil {
+					results = r.appendDiscoveryProducts(ctx, results, []*productpb.Product{prodResp.GetProduct()}, seen, lim)
+				}
+			}
+		}
+	}
+
+	if len(results) < lim {
+		sortBy := "RATING"
+		availability := "IN_STOCK"
+		if listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+			Availability: &availability,
+			SortBy:       &sortBy,
+			Limit:        int32(lim + len(seen)),
+		}); lErr == nil && listResp != nil {
+			results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+		}
+	}
+
+	return results, nil
+}
+
+// SimilarProducts is the resolver for the similarProducts field.
+func (r *queryResolver) SimilarProducts(ctx context.Context, productID string, limit *int) ([]*model.Product, error) {
+	lim := 10
+	if limit != nil && *limit > 0 {
+		lim = *limit
+		if lim > 50 {
+			lim = 50
+		}
+	}
+
+	productClient, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	targetID := strings.TrimSpace(productID)
+	if targetID == "" {
+		return []*model.Product{}, nil
+	}
+
+	prodResp, err := productClient.GetProduct(ctx, &productpb.GetProductRequest{Id: targetID})
+	if err != nil || prodResp == nil || prodResp.GetProduct() == nil {
+		return []*model.Product{}, nil
+	}
+
+	source := prodResp.GetProduct()
+	seen := map[string]struct{}{targetID: {}}
+	results := make([]*model.Product, 0, lim)
+
+	sortBy := "RATING"
+	availability := "IN_STOCK"
+
+	if brand := strings.TrimSpace(source.GetBrand()); brand != "" && source.GetCategoryId() != "" {
+		if listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+			CategoryId:   source.GetCategoryId(),
+			Brand:        &brand,
+			Availability: &availability,
+			SortBy:       &sortBy,
+			Limit:        int32(lim + 1),
+		}); lErr == nil && listResp != nil {
+			results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+		}
+	}
+
+	if len(results) < lim && source.GetCategoryId() != "" {
+		if listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+			CategoryId:   source.GetCategoryId(),
+			Availability: &availability,
+			SortBy:       &sortBy,
+			Limit:        int32(lim + 1),
+		}); lErr == nil && listResp != nil {
+			results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+		}
+	}
+
+	return results, nil
+}
+
+// FrequentlyBoughtTogether is the resolver for the frequentlyBoughtTogether field.
+func (r *queryResolver) FrequentlyBoughtTogether(ctx context.Context, productID string, limit *int) ([]*model.Product, error) {
+	lim := 10
+	if limit != nil && *limit > 0 {
+		lim = *limit
+		if lim > 50 {
+			lim = 50
+		}
+	}
+
+	productClient, err := r.getProductClient()
+	if err != nil {
+		return nil, err
+	}
+
+	targetID := strings.TrimSpace(productID)
+	if targetID == "" {
+		return []*model.Product{}, nil
+	}
+
+	prodResp, err := productClient.GetProduct(ctx, &productpb.GetProductRequest{Id: targetID})
+	if err != nil || prodResp == nil || prodResp.GetProduct() == nil {
+		return []*model.Product{}, nil
+	}
+
+	source := prodResp.GetProduct()
+	sourceCatID := strings.TrimSpace(source.GetCategoryId())
+	if sourceCatID == "" || source.GetDeletedAt() != "" ||
+		(source.GetStatus() != "PUBLISHED" && source.GetStatus() != "IN_STOCK" && source.GetStatus() != "LOW_STOCK") {
+		return []*model.Product{}, nil
+	}
+
+	seen := map[string]struct{}{targetID: {}}
+	results := make([]*model.Product, 0, lim)
+	sortBy := "RATING"
+	availability := "IN_STOCK"
+
+	if categoryClient, cErr := r.getCategoryClient(); cErr == nil && categoryClient != nil {
+		if catResp, gErr := categoryClient.GetCategory(ctx, &categorypb.GetCategoryRequest{Id: sourceCatID}); gErr == nil && catResp != nil && catResp.GetCategory() != nil {
+			if parentID := strings.TrimSpace(catResp.GetCategory().GetParentCategoryId()); parentID != "" {
+				if sibResp, sErr := categoryClient.GetChildCategories(ctx, &categorypb.GetChildCategoriesRequest{
+					ParentCategoryId: parentID,
+					Limit:            20,
+				}); sErr == nil && sibResp != nil {
+					for _, c := range sibResp.GetCategories() {
+						if len(results) >= lim || ctx.Err() != nil {
+							break
+						}
+						if c == nil || !c.GetIsActive() || c.GetId() == "" || c.GetId() == sourceCatID {
+							continue
+						}
+						if listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+							CategoryId:   c.GetId(),
+							Availability: &availability,
+							SortBy:       &sortBy,
+							Limit:        int32(lim + 5),
+						}); lErr == nil && listResp != nil {
+							results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if len(results) < lim && ctx.Err() == nil {
+		if listResp, lErr := productClient.ListProducts(ctx, &productpb.ListProductsRequest{
+			CategoryId:   sourceCatID,
+			Availability: &availability,
+			SortBy:       &sortBy,
+			Limit:        int32(lim + 5),
+		}); lErr == nil && listResp != nil {
+			results = r.appendDiscoveryProducts(ctx, results, listResp.GetProducts(), seen, lim)
+		}
+	}
+
+	return results, nil
 }
