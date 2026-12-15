@@ -375,6 +375,16 @@ func TestProductResolvers_RecentSearches(t *testing.T) {
 			t.Fatalf("unexpected guest list request: %+v", mockClient.lastListRecentReq)
 		}
 	})
+
+	t.Run("authenticated user with sessionId forwards both", func(t *testing.T) {
+		items, err := qry.MyRecentSearches(authCtx, &guestSess, &lim)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("authenticated MyRecentSearches with sessionId failed: items=%+v err=%v", items, err)
+		}
+		if mockClient.lastListRecentReq.UserId != "user-123" || mockClient.lastListRecentReq.SessionId != guestSess || mockClient.lastListRecentReq.Limit != 5 {
+			t.Fatalf("unexpected combined list request: %+v", mockClient.lastListRecentReq)
+		}
+	})
 }
 
 func TestProductResolvers_PublishWithoutVerification(t *testing.T) {

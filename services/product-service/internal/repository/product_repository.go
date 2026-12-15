@@ -1257,27 +1257,15 @@ func (r *pgProductRepository) DeleteProductVariant(ctx context.Context, productI
 }
 
 func (r *pgProductRepository) ListRecentSearches(ctx context.Context, userID, sessionID string, limit int) ([]*model.RecentSearch, error) {
-	var rows pgx.Rows
-	var err error
-	if userID != "" {
-		rows, err = r.pool.Query(ctx, `
-			SELECT id, user_id::text, session_id, search_query, searched_at
-			FROM recent_searches
-			WHERE user_id = $1
-			ORDER BY searched_at DESC
-			LIMIT $2`,
-			userID, limit,
-		)
-	} else {
-		rows, err = r.pool.Query(ctx, `
-			SELECT id, user_id::text, session_id, search_query, searched_at
-			FROM recent_searches
-			WHERE session_id = $1 AND user_id IS NULL
-			ORDER BY searched_at DESC
-			LIMIT $2`,
-			sessionID, limit,
-		)
-	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, user_id::text, session_id, search_query, searched_at
+		FROM recent_searches
+		WHERE user_id = NULLIF($1, '')::uuid
+		   OR (session_id = NULLIF($2, '') AND user_id IS NULL)
+		ORDER BY searched_at DESC
+		LIMIT $3`,
+		userID, sessionID, limit,
+	)
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to list recent searches")
 	}

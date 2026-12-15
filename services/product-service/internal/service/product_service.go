@@ -889,7 +889,6 @@ func (s *productService) ListRecentSearches(ctx context.Context, userID, session
 		if _, err := uuid.Parse(uid); err != nil {
 			return nil, appErrors.BadRequest("invalid user_id format")
 		}
-		sid = ""
 	} else if sid == "" {
 		return nil, appErrors.Unauthorized("user authentication or session_id is required")
 	}
