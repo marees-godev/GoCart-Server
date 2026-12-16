@@ -289,6 +289,7 @@ const (
 	SortByRatingDesc  = "RATING_DESC"
 	SortByNewest      = "NEWEST"
 	SortByBestselling = "BESTSELLING"
+	SortByPopularity  = "POPULARITY"
 
 	SortOrderAsc  = "ASC"
 	SortOrderDesc = "DESC"
@@ -430,10 +431,10 @@ func validateCommonProductFilters(p filterValidationParams) error {
 	if *p.sortBy != nil {
 		sb := strings.ToUpper(strings.TrimSpace(**p.sortBy))
 		switch sb {
-		case SortByRelevance, SortByPrice, SortByPriceAsc, SortByPriceDesc, SortByRating, SortByRatingDesc, SortByNewest, SortByBestselling:
+		case SortByRelevance, SortByPrice, SortByPriceAsc, SortByPriceDesc, SortByRating, SortByRatingDesc, SortByNewest, SortByBestselling, SortByPopularity:
 			*p.sortBy = &sb
 		default:
-			return appErrors.InvalidArgument("invalid sort_by: allowed values are RELEVANCE, PRICE, PRICE_ASC, PRICE_DESC, RATING, RATING_DESC, NEWEST, BESTSELLING")
+			return appErrors.InvalidArgument("invalid sort_by: allowed values are RELEVANCE, PRICE, PRICE_ASC, PRICE_DESC, RATING, RATING_DESC, NEWEST, BESTSELLING, POPULARITY")
 		}
 	}
 	if *p.sortOrder != nil {

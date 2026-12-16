@@ -1021,3 +1021,38 @@ func TestProductResolvers_CreateAndUpdateProduct_WeightMapping(t *testing.T) {
 		t.Fatalf("expected GRAM weightUnit forwarded and mapped, got req=%q resp=%q", mockClient.lastUpdateReq.GetWeightUnit(), updatedGram.WeightUnit)
 	}
 }
+
+func TestProductResolvers_SearchProducts_SortingAndPagination(t *testing.T) {
+	mockClient := &mockProductClient{
+		searchResp: &productpb.SearchProductsResponse{
+			Products: []*productpb.Product{
+				{Id: "p-1", Name: "Shoe", Price: 50, Status: "PUBLISHED"},
+			},
+			Total: 1,
+		},
+	}
+
+	clients := &grpc.Clients{ProductClient: mockClient}
+	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
+
+	pop := model.ProductSortByPopularity
+	limit := 10
+	offset := 20
+	if _, err := r.SearchProducts(context.Background(), "shoe", &model.ProductFilterInput{
+		SortBy: &pop,
+		Limit:  &limit,
+		Offset: &offset,
+	}); err != nil {
+		t.Fatalf("SearchProducts POPULARITY failed: %v", err)
+	}
+	if mockClient.lastSearchReq == nil || mockClient.lastSearchReq.GetSortBy() != "POPULARITY" || mockClient.lastSearchReq.GetLimit() != 10 || mockClient.lastSearchReq.GetOffset() != 20 {
+		t.Fatalf("unexpected search request forwarded: %+v", mockClient.lastSearchReq)
+	}
+
+	invalidSort := model.ProductSortBy("INVALID_SORT")
+	if _, err := r.SearchProducts(context.Background(), "shoe", &model.ProductFilterInput{
+		SortBy: &invalidSort,
+	}); err == nil {
+		t.Fatal("expected error for invalid sortBy value")
+	}
+}

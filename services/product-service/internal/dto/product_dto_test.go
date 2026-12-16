@@ -346,9 +346,17 @@ func TestSearchProductsRequest_Validation(t *testing.T) {
 			t.Error("expected error for non-public status in search")
 		}
 
-		badSort := "POPULARITY"
+		badSort := "UNKNOWN_SORT"
 		if err := (&dto.SearchProductsRequest{Query: "shoes", SortBy: &badSort}).Validate(); err == nil {
 			t.Error("expected error for invalid sort_by")
+		}
+
+		popSort := "popularity"
+		reqPop := &dto.SearchProductsRequest{Query: "shoes", SortBy: &popSort}
+		if err := reqPop.Validate(); err != nil {
+			t.Errorf("expected POPULARITY sort_by to be valid, got %v", err)
+		} else if reqPop.SortBy == nil || *reqPop.SortBy != dto.SortByPopularity {
+			t.Errorf("expected normalized POPULARITY, got %v", reqPop.SortBy)
 		}
 
 		badOrder := "UP"

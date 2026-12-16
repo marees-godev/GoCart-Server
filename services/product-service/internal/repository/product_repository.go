@@ -458,29 +458,31 @@ func buildProductOrderByClause(sortBy, sortOrder *string, relevanceExpr string) 
 
 	switch sb {
 	case dto.SortByPriceAsc:
-		return "price ASC, created_at DESC"
+		return "price ASC, created_at DESC, id ASC"
 	case dto.SortByPriceDesc:
-		return "price DESC, created_at DESC"
+		return "price DESC, created_at DESC, id ASC"
 	case dto.SortByPrice:
-		return fmt.Sprintf("price %s, created_at DESC", dirFor(dto.SortOrderAsc))
+		return fmt.Sprintf("price %s, created_at DESC, id ASC", dirFor(dto.SortOrderAsc))
 	case dto.SortByRatingDesc:
-		return "avg_rating DESC, created_at DESC"
+		return "avg_rating DESC, sales_count DESC, created_at DESC, id ASC"
 	case dto.SortByRating:
-		return fmt.Sprintf("avg_rating %s, created_at DESC", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("avg_rating %s, sales_count DESC, created_at DESC, id ASC", dirFor(dto.SortOrderDesc))
 	case dto.SortByNewest:
-		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("created_at %s, id ASC", dirFor(dto.SortOrderDesc))
 	case dto.SortByBestselling:
-		return fmt.Sprintf("sales_count %s, avg_rating DESC, created_at DESC", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("sales_count %s, avg_rating DESC, created_at DESC, id ASC", dirFor(dto.SortOrderDesc))
+	case dto.SortByPopularity:
+		return fmt.Sprintf("(COALESCE(sales_count, 0) * 1.0 + COALESCE(avg_rating, 0.0) * 5.0) %s, sales_count DESC, avg_rating DESC, created_at DESC, id ASC", dirFor(dto.SortOrderDesc))
 	case dto.SortByRelevance, "":
 		if relevanceExpr != "" {
-			return fmt.Sprintf("(%s) %s, created_at DESC", relevanceExpr, dirFor(dto.SortOrderDesc))
+			return fmt.Sprintf("(%s) %s, created_at DESC, id ASC", relevanceExpr, dirFor(dto.SortOrderDesc))
 		}
-		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("created_at %s, id ASC", dirFor(dto.SortOrderDesc))
 	default:
 		if relevanceExpr != "" {
-			return fmt.Sprintf("(%s) DESC, created_at DESC", relevanceExpr)
+			return fmt.Sprintf("(%s) DESC, created_at DESC, id ASC", relevanceExpr)
 		}
-		return "created_at DESC"
+		return "created_at DESC, id ASC"
 	}
 }
 
@@ -854,6 +856,13 @@ func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dt
 		fmt.Sprintf("EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.deleted_at IS NULL AND (pv.name ILIKE '%%' || $%d || '%%' OR pv.sku ILIKE '%%' || $%d || '%%'))", queryArgPos, queryArgPos),
 	}
 
+	if len([]rune(trimmedQuery)) >= 3 {
+		searchConds = append(searchConds,
+			fmt.Sprintf("similarity(LOWER(name), LOWER($%d)) >= 0.3", queryArgPos),
+			fmt.Sprintf("similarity(LOWER(brand), LOWER($%d)) >= 0.3", queryArgPos),
+		)
+	}
+
 	catArgPos := 0
 	if len(matchingCategoryIDs) > 0 {
 		catArgPos = argPos
@@ -890,13 +899,9 @@ func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dt
 	relevanceExpr := fmt.Sprintf(`
 			CASE 
 				WHEN LOWER(name) = LOWER($%d) THEN 100.0
+				WHEN LOWER(brand) = LOWER($%d) THEN 80.0
 				WHEN LOWER(name) LIKE LOWER($%d) || '%%' THEN 60.0
 				WHEN LOWER(name) LIKE '%%' || LOWER($%d) || '%%' THEN 30.0
-				ELSE 0.0
-			END
-			+
-			CASE
-				WHEN LOWER(brand) = LOWER($%d) THEN 50.0
 				WHEN LOWER(brand) LIKE '%%' || LOWER($%d) || '%%' THEN 25.0
 				ELSE 0.0
 			END
@@ -910,8 +915,10 @@ func (r *pgProductRepository) searchProductsInternal(ctx context.Context, req dt
 			+
 			%s
 			+
-			coalesce(avg_rating, 0.0) * 0.1
-	`, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, categoryBonusClause)
+			GREATEST(similarity(LOWER(name), LOWER($%d)), similarity(LOWER(brand), LOWER($%d))) * 15.0
+			+
+			(COALESCE(sales_count, 0) * 0.01 + COALESCE(avg_rating, 0.0) * 0.1)
+	`, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, queryArgPos, categoryBonusClause, queryArgPos, queryArgPos)
 
 	orderByClause := buildProductOrderByClause(req.SortBy, req.SortOrder, relevanceExpr)
 

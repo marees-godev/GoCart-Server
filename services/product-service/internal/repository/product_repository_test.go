@@ -432,6 +432,8 @@ func TestSearchProducts_SQLFiltersAndVisibility(t *testing.T) {
 		"status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK')",
 		"pv.stock > 0",
 		"jsonb_each_text(pv.attributes)",
+		"similarity(LOWER(name), LOWER($14)) >= 0.3",
+		"similarity(LOWER(brand), LOWER($14)) >= 0.3",
 	}
 	for _, clause := range expectedClauses {
 		if !strings.Contains(capturedCount.sql, clause) {
@@ -943,4 +945,37 @@ func (tx *deleteSyncTx) QueryRow(ctx context.Context, sql string, args ...any) p
 		}
 	}
 	return tx.fakeProductTx.QueryRow(ctx, sql, args...)
+}
+
+func TestBuildProductOrderByClause_DeterministicAndAllModes(t *testing.T) {
+	relExpr := "ts_rank(to_tsvector('english', name), plainto_tsquery('english', $1))"
+	strPtr := func(s string) *string { return &s }
+
+	cases := []struct {
+		name     string
+		sortBy   *string
+		expected string
+	}{
+		{"Default relevance", nil, "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+		{"Explicit relevance", strPtr(dto.SortByRelevance), "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+		{"Price ascending", strPtr(dto.SortByPriceAsc), "price ASC, created_at DESC, id ASC"},
+		{"Price descending", strPtr(dto.SortByPriceDesc), "price DESC, created_at DESC, id ASC"},
+		{"Newest", strPtr(dto.SortByNewest), "created_at DESC, id ASC"},
+		{"Popularity", strPtr(dto.SortByPopularity), "(COALESCE(sales_count, 0) * 1.0 + COALESCE(avg_rating, 0.0) * 5.0) DESC, sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Bestselling", strPtr(dto.SortByBestselling), "sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Rating", strPtr(dto.SortByRatingDesc), "avg_rating DESC, sales_count DESC, created_at DESC, id ASC"},
+		{"Invalid fallback to relevance", strPtr("INVALID"), "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildProductOrderByClause(tc.sortBy, nil, relExpr)
+			if got != tc.expected {
+				t.Fatalf("expected %q, got %q", tc.expected, got)
+			}
+			if !strings.HasSuffix(got, "id ASC") {
+				t.Fatalf("expected deterministic id ASC tie-breaker in %q", got)
+			}
+		})
+	}
 }
