@@ -2213,6 +2213,7 @@ const (
 	ProductSortByRatingDesc  ProductSortBy = "RATING_DESC"
 	ProductSortByNewest      ProductSortBy = "NEWEST"
 	ProductSortByBestselling ProductSortBy = "BESTSELLING"
+	ProductSortByPopularity  ProductSortBy = "POPULARITY"
 )
 
 var AllProductSortBy = []ProductSortBy{
@@ -2224,11 +2225,12 @@ var AllProductSortBy = []ProductSortBy{
 	ProductSortByRatingDesc,
 	ProductSortByNewest,
 	ProductSortByBestselling,
+	ProductSortByPopularity,
 }
 
 func (e ProductSortBy) IsValid() bool {
 	switch e {
-	case ProductSortByRelevance, ProductSortByPrice, ProductSortByPriceAsc, ProductSortByPriceDesc, ProductSortByRating, ProductSortByRatingDesc, ProductSortByNewest, ProductSortByBestselling:
+	case ProductSortByRelevance, ProductSortByPrice, ProductSortByPriceAsc, ProductSortByPriceDesc, ProductSortByRating, ProductSortByRatingDesc, ProductSortByNewest, ProductSortByBestselling, ProductSortByPopularity:
 		return true
 	}
 	return false

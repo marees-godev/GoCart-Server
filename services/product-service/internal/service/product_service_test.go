@@ -338,7 +338,7 @@ func mockSortProducts(scored []*mockScoredProduct, sortBy, sortOrder *string, de
 				}
 				return a.CreatedAt.Before(b.CreatedAt)
 			}
-		case dto.SortByBestselling:
+		case dto.SortByBestselling, dto.SortByPopularity:
 			if a.SalesCount != b.SalesCount {
 				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
 					return a.SalesCount > b.SalesCount
@@ -356,7 +356,10 @@ func mockSortProducts(scored []*mockScoredProduct, sortBy, sortOrder *string, de
 				return scored[i].score < scored[j].score
 			}
 		}
-		return a.CreatedAt.After(b.CreatedAt)
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			return a.CreatedAt.After(b.CreatedAt)
+		}
+		return a.ID < b.ID
 	})
 }
 
@@ -3469,6 +3472,48 @@ func TestProductService_SearchAndList_RatingDiscountExchangeSortAndFacets(t *tes
 		}
 		if resBest.Products[0].ID != p2.ID {
 			t.Errorf("expected BESTSELLING top product p-2, got %s", resBest.Products[0].ID)
+		}
+
+		popularity := dto.SortByPopularity
+		resPop, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{Query: "phone", SortBy: &popularity})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resPop.Products[0].ID != p2.ID {
+			t.Errorf("expected POPULARITY top product p-2, got %s", resPop.Products[0].ID)
+		}
+
+		// Paginate with active filter & sorting and verify no duplicates across pages
+		minP := 100.0
+		page1, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{
+			Query:    "phone",
+			MinPrice: &minP,
+			SortBy:   &priceAsc,
+			Limit:    2,
+			Offset:   0,
+		})
+		if err != nil {
+			t.Fatalf("page 1 failed: %v", err)
+		}
+		page2, err := svc.SearchProductsWithFacets(ctx, dto.SearchProductsRequest{
+			Query:    "phone",
+			MinPrice: &minP,
+			SortBy:   &priceAsc,
+			Limit:    2,
+			Offset:   2,
+		})
+		if err != nil {
+			t.Fatalf("page 2 failed: %v", err)
+		}
+		seen := make(map[string]bool)
+		for _, item := range append(page1.Products, page2.Products...) {
+			if seen[item.ID] {
+				t.Fatalf("duplicate product %s returned across paginated search results", item.ID)
+			}
+			seen[item.ID] = true
+		}
+		if int32(len(seen)) != page1.Total {
+			t.Fatalf("expected %d unique products across pages, got %d", page1.Total, len(seen))
 		}
 	})
 

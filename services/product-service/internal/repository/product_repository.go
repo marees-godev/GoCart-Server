@@ -458,29 +458,29 @@ func buildProductOrderByClause(sortBy, sortOrder *string, relevanceExpr string) 
 
 	switch sb {
 	case dto.SortByPriceAsc:
-		return "price ASC, created_at DESC"
+		return "price ASC, created_at DESC, id ASC"
 	case dto.SortByPriceDesc:
-		return "price DESC, created_at DESC"
+		return "price DESC, created_at DESC, id ASC"
 	case dto.SortByPrice:
-		return fmt.Sprintf("price %s, created_at DESC", dirFor(dto.SortOrderAsc))
+		return fmt.Sprintf("price %s, created_at DESC, id ASC", dirFor(dto.SortOrderAsc))
 	case dto.SortByRatingDesc:
-		return "avg_rating DESC, created_at DESC"
+		return "avg_rating DESC, created_at DESC, id ASC"
 	case dto.SortByRating:
-		return fmt.Sprintf("avg_rating %s, created_at DESC", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("avg_rating %s, created_at DESC, id ASC", dirFor(dto.SortOrderDesc))
 	case dto.SortByNewest:
-		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
-	case dto.SortByBestselling:
-		return fmt.Sprintf("sales_count %s, avg_rating DESC, created_at DESC", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("created_at %s, id ASC", dirFor(dto.SortOrderDesc))
+	case dto.SortByBestselling, dto.SortByPopularity:
+		return fmt.Sprintf("sales_count %s, avg_rating DESC, created_at DESC, id ASC", dirFor(dto.SortOrderDesc))
 	case dto.SortByRelevance, "":
 		if relevanceExpr != "" {
-			return fmt.Sprintf("(%s) %s, created_at DESC", relevanceExpr, dirFor(dto.SortOrderDesc))
+			return fmt.Sprintf("(%s) %s, created_at DESC, id ASC", relevanceExpr, dirFor(dto.SortOrderDesc))
 		}
-		return fmt.Sprintf("created_at %s", dirFor(dto.SortOrderDesc))
+		return fmt.Sprintf("created_at %s, id ASC", dirFor(dto.SortOrderDesc))
 	default:
 		if relevanceExpr != "" {
-			return fmt.Sprintf("(%s) DESC, created_at DESC", relevanceExpr)
+			return fmt.Sprintf("(%s) DESC, created_at DESC, id ASC", relevanceExpr)
 		}
-		return "created_at DESC"
+		return "created_at DESC, id ASC"
 	}
 }
 

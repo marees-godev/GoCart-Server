@@ -944,3 +944,35 @@ func (tx *deleteSyncTx) QueryRow(ctx context.Context, sql string, args ...any) p
 	}
 	return tx.fakeProductTx.QueryRow(ctx, sql, args...)
 }
+
+func TestBuildProductOrderByClause_DeterministicAndAllModes(t *testing.T) {
+	relExpr := "ts_rank(to_tsvector('english', name), plainto_tsquery('english', $1))"
+	strPtr := func(s string) *string { return &s }
+
+	cases := []struct {
+		name     string
+		sortBy   *string
+		expected string
+	}{
+		{"Default relevance", nil, "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+		{"Explicit relevance", strPtr(dto.SortByRelevance), "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+		{"Price ascending", strPtr(dto.SortByPriceAsc), "price ASC, created_at DESC, id ASC"},
+		{"Price descending", strPtr(dto.SortByPriceDesc), "price DESC, created_at DESC, id ASC"},
+		{"Newest", strPtr(dto.SortByNewest), "created_at DESC, id ASC"},
+		{"Popularity", strPtr(dto.SortByPopularity), "sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Bestselling", strPtr(dto.SortByBestselling), "sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Invalid fallback to relevance", strPtr("INVALID"), "(" + relExpr + ") DESC, created_at DESC, id ASC"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildProductOrderByClause(tc.sortBy, nil, relExpr)
+			if got != tc.expected {
+				t.Fatalf("expected %q, got %q", tc.expected, got)
+			}
+			if !strings.HasSuffix(got, "id ASC") {
+				t.Fatalf("expected deterministic id ASC tie-breaker in %q", got)
+			}
+		})
+	}
+}

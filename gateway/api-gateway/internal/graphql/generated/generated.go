@@ -9345,6 +9345,7 @@ enum ProductSortBy {
   RATING_DESC
   NEWEST
   BESTSELLING
+  POPULARITY
 }
 
 enum SortOrder {
