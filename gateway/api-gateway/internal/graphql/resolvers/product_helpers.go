@@ -236,11 +236,21 @@ func (r *Resolver) syncProductsStockWithInventory(ctx context.Context, products 
 				}
 				if st, ok := byVariant[p.ID+":"+v.ID]; ok {
 					syncedAny = true
-					v.Stock = int(st.AvailableQuantity)
-					v.Status = resolveVariantStockStatus(v.Status, v.Stock, int(st.LowStockThreshold))
+					qty := int(st.AvailableQuantity)
+					if qty < 0 {
+						qty = 0
+					}
+					threshold := int(st.LowStockThreshold)
+					v.Stock = qty
+					v.AvailableQuantity = qty
+					v.LowStockThreshold = &threshold
+					v.Status = resolveVariantStockStatus(v.Status, v.Stock, threshold)
+				} else if v.AvailableQuantity < 0 {
+					v.AvailableQuantity = 0
 				}
-				totalStock += v.Stock
+				totalStock += v.AvailableQuantity
 			}
+			p.AvailableQuantity = totalStock
 			if syncedAny {
 				if totalStock <= 0 {
 					if p.Status == model.ProductStatusPublished || p.Status == model.ProductStatusInStock || p.Status == model.ProductStatusLowStock {
@@ -254,6 +264,11 @@ func (r *Resolver) syncProductsStockWithInventory(ctx context.Context, products 
 		}
 
 		if st, ok := byProduct[p.ID]; ok {
+			qty := int(st.AvailableQuantity)
+			if qty < 0 {
+				qty = 0
+			}
+			p.AvailableQuantity = qty
 			if st.AvailableQuantity <= 0 {
 				if p.Status == model.ProductStatusPublished || p.Status == model.ProductStatusInStock || p.Status == model.ProductStatusLowStock {
 					p.Status = model.ProductStatusOutOfStock

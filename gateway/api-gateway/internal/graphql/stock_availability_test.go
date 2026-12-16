@@ -26,6 +26,7 @@ type stubInventoryGRPCClient struct {
 	stockByKey     map[string]*inventorypb.StockItem
 	getStockCalls  int
 	batchCalls     int
+	batchErr       error
 }
 
 func (m *stubInventoryGRPCClient) GetStock(ctx context.Context, in *inventorypb.GetStockRequest, opts ...grpclib.CallOption) (*inventorypb.GetStockResponse, error) {
@@ -44,6 +45,9 @@ func (m *stubInventoryGRPCClient) GetStock(ctx context.Context, in *inventorypb.
 
 func (m *stubInventoryGRPCClient) GetBatchStock(ctx context.Context, in *inventorypb.GetBatchStockRequest, opts ...grpclib.CallOption) (*inventorypb.GetBatchStockResponse, error) {
 	m.batchCalls++
+	if m.batchErr != nil {
+		return nil, m.batchErr
+	}
 	stocks := make([]*inventorypb.StockItem, 0, len(in.GetItems()))
 	for _, it := range in.GetItems() {
 		if it.VariantId != "" {
@@ -91,6 +95,17 @@ func (m *stubProductGRPCClient) ListProducts(ctx context.Context, in *productpb.
 		list = append(list, cloneProtoProduct(p))
 	}
 	return &productpb.ListProductsResponse{
+		Products: list,
+		Total:    int32(len(list)),
+	}, nil
+}
+
+func (m *stubProductGRPCClient) SearchProducts(ctx context.Context, in *productpb.SearchProductsRequest, opts ...grpclib.CallOption) (*productpb.SearchProductsResponse, error) {
+	var list []*productpb.Product
+	for _, p := range m.products {
+		list = append(list, cloneProtoProduct(p))
+	}
+	return &productpb.SearchProductsResponse{
 		Products: list,
 		Total:    int32(len(list)),
 	}, nil
@@ -314,5 +329,126 @@ func TestGuestAndAuthStockAndProductSync(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestProductAvailableQuantity_AllQueriesAndEdgeCases(t *testing.T) {
+	invClient := &stubInventoryGRPCClient{
+		stockByKey: map[string]*inventorypb.StockItem{
+			"prod-with-vars:var-1": {
+				ProductId:         "prod-with-vars",
+				VariantId:         "var-1",
+				AvailableQuantity: 7,
+				LowStockThreshold: 5,
+			},
+			"prod-with-vars:var-2": {
+				ProductId:         "prod-with-vars",
+				VariantId:         "var-2",
+				AvailableQuantity: 3,
+				LowStockThreshold: 4,
+			},
+			"prod-no-vars": {
+				ProductId:         "prod-no-vars",
+				AvailableQuantity: 19,
+				LowStockThreshold: 5,
+			},
+		},
+	}
+
+	prodClient := &stubProductGRPCClient{
+		products: map[string]*productpb.Product{
+			"prod-with-vars": {
+				Id:     "prod-with-vars",
+				Name:   "Sneakers",
+				Status: "PUBLISHED",
+				Variants: []*productpb.ProductVariant{
+					{Id: "var-1", ProductId: "prod-with-vars", Sku: "SN-1", Name: "Size 8", Stock: 1, Status: "IN_STOCK"},
+					{Id: "var-2", ProductId: "prod-with-vars", Sku: "SN-2", Name: "Size 9", Stock: 1, Status: "IN_STOCK"},
+				},
+			},
+			"prod-no-vars": {
+				Id:     "prod-no-vars",
+				Name:   "Backpack",
+				Status: "PUBLISHED",
+			},
+			"prod-missing-inv": {
+				Id:     "prod-missing-inv",
+				Name:   "Unstocked Item",
+				Status: "PUBLISHED",
+			},
+		},
+	}
+
+	res := resolvers.NewResolver(&grpc.Clients{
+		InventoryClient: invClient,
+		ProductClient:   prodClient,
+	})
+	execSchema, err := gqlschema.NewSchema(res)
+	if err != nil {
+		t.Fatalf("NewSchema failed: %v", err)
+	}
+	srv := handler.NewDefaultServer(execSchema)
+
+	// 1. products query returns availableQuantity for with-variants, without-variants, and missing inventory
+	productsQ := `query { products { products { id availableQuantity status variants { id availableQuantity lowStockThreshold status } } } }`
+	resp := executeGraphQL(t, srv, nil, productsQ, nil)
+	if resp["errors"] != nil {
+		t.Fatalf("products query failed: %v", resp["errors"])
+	}
+	if invClient.getStockCalls != 0 || invClient.batchCalls != 1 {
+		t.Fatalf("expected 0 GetStock calls and 1 GetBatchStock call, got getStock=%d batch=%d", invClient.getStockCalls, invClient.batchCalls)
+	}
+	prods := resp["data"].(map[string]interface{})["products"].(map[string]interface{})["products"].([]interface{})
+	byID := make(map[string]map[string]interface{})
+	for _, raw := range prods {
+		p := raw.(map[string]interface{})
+		byID[p["id"].(string)] = p
+	}
+	if int(byID["prod-with-vars"]["availableQuantity"].(float64)) != 10 {
+		t.Fatalf("expected prod-with-vars availableQuantity=10, got %v", byID["prod-with-vars"]["availableQuantity"])
+	}
+	if int(byID["prod-no-vars"]["availableQuantity"].(float64)) != 19 {
+		t.Fatalf("expected prod-no-vars availableQuantity=19, got %v", byID["prod-no-vars"]["availableQuantity"])
+	}
+	if int(byID["prod-missing-inv"]["availableQuantity"].(float64)) != 0 || byID["prod-missing-inv"]["status"] != "PUBLISHED" {
+		t.Fatalf("expected prod-missing-inv availableQuantity=0 and status=PUBLISHED, got %+v", byID["prod-missing-inv"])
+	}
+	vars := byID["prod-with-vars"]["variants"].([]interface{})
+	for _, rv := range vars {
+		v := rv.(map[string]interface{})
+		if v["id"] == "var-2" {
+			if int(v["availableQuantity"].(float64)) != 3 || int(v["lowStockThreshold"].(float64)) != 4 || v["status"] != "LOW_STOCK" {
+				t.Fatalf("expected var-2 avail=3 threshold=4 LOW_STOCK, got %+v", v)
+			}
+		}
+	}
+
+	// 2. searchProducts query returns availableQuantity
+	searchQ := `query { searchProducts(query: "test") { products { id availableQuantity variants { id availableQuantity } } } }`
+	resp = executeGraphQL(t, srv, nil, searchQ, nil)
+	if resp["errors"] != nil {
+		t.Fatalf("searchProducts query failed: %v", resp["errors"])
+	}
+	sProds := resp["data"].(map[string]interface{})["searchProducts"].(map[string]interface{})["products"].([]interface{})
+	if len(sProds) != 3 {
+		t.Fatalf("expected 3 products from searchProducts, got %d", len(sProds))
+	}
+
+	// 3. product(id) query returns availableQuantity for both with-variants and without-variants
+	singleQ := `query($id: ID!) { product(id: $id) { id availableQuantity variants { id availableQuantity } } }`
+	resp = executeGraphQL(t, srv, nil, singleQ, map[string]interface{}{"id": "prod-no-vars"})
+	if resp["errors"] != nil {
+		t.Fatalf("product(id) query failed: %v", resp["errors"])
+	}
+	singleP := resp["data"].(map[string]interface{})["product"].(map[string]interface{})
+	if int(singleP["availableQuantity"].(float64)) != 19 {
+		t.Fatalf("expected single product availableQuantity=19, got %v", singleP["availableQuantity"])
+	}
+
+	// 4. Inventory service failure degrades gracefully without failing product queries
+	invClient.batchErr = status.Error(codes.Unavailable, "inventory down")
+	resp = executeGraphQL(t, srv, nil, productsQ, nil)
+	if resp["errors"] != nil {
+		t.Fatalf("expected graceful degradation when inventory fails, got errors: %v", resp["errors"])
 	}
 }
