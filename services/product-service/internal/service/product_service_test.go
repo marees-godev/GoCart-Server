@@ -338,12 +338,27 @@ func mockSortProducts(scored []*mockScoredProduct, sortBy, sortOrder *string, de
 				}
 				return a.CreatedAt.Before(b.CreatedAt)
 			}
-		case dto.SortByBestselling, dto.SortByPopularity:
+		case dto.SortByBestselling:
 			if a.SalesCount != b.SalesCount {
 				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
 					return a.SalesCount > b.SalesCount
 				}
 				return a.SalesCount < b.SalesCount
+			}
+			if a.AvgRating != b.AvgRating {
+				return a.AvgRating > b.AvgRating
+			}
+		case dto.SortByPopularity:
+			scoreA := float64(a.SalesCount)*1.0 + a.AvgRating*5.0
+			scoreB := float64(b.SalesCount)*1.0 + b.AvgRating*5.0
+			if scoreA != scoreB {
+				if dir(dto.SortOrderDesc) == dto.SortOrderDesc {
+					return scoreA > scoreB
+				}
+				return scoreA < scoreB
+			}
+			if a.SalesCount != b.SalesCount {
+				return a.SalesCount > b.SalesCount
 			}
 			if a.AvgRating != b.AvgRating {
 				return a.AvgRating > b.AvgRating

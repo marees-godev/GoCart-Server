@@ -432,6 +432,8 @@ func TestSearchProducts_SQLFiltersAndVisibility(t *testing.T) {
 		"status IN ('PUBLISHED', 'IN_STOCK', 'LOW_STOCK')",
 		"pv.stock > 0",
 		"jsonb_each_text(pv.attributes)",
+		"similarity(LOWER(name), LOWER($14)) >= 0.3",
+		"similarity(LOWER(brand), LOWER($14)) >= 0.3",
 	}
 	for _, clause := range expectedClauses {
 		if !strings.Contains(capturedCount.sql, clause) {
@@ -959,8 +961,9 @@ func TestBuildProductOrderByClause_DeterministicAndAllModes(t *testing.T) {
 		{"Price ascending", strPtr(dto.SortByPriceAsc), "price ASC, created_at DESC, id ASC"},
 		{"Price descending", strPtr(dto.SortByPriceDesc), "price DESC, created_at DESC, id ASC"},
 		{"Newest", strPtr(dto.SortByNewest), "created_at DESC, id ASC"},
-		{"Popularity", strPtr(dto.SortByPopularity), "sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Popularity", strPtr(dto.SortByPopularity), "(COALESCE(sales_count, 0) * 1.0 + COALESCE(avg_rating, 0.0) * 5.0) DESC, sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
 		{"Bestselling", strPtr(dto.SortByBestselling), "sales_count DESC, avg_rating DESC, created_at DESC, id ASC"},
+		{"Rating", strPtr(dto.SortByRatingDesc), "avg_rating DESC, sales_count DESC, created_at DESC, id ASC"},
 		{"Invalid fallback to relevance", strPtr("INVALID"), "(" + relExpr + ") DESC, created_at DESC, id ASC"},
 	}
 
