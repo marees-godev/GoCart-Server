@@ -889,6 +889,7 @@ type Product struct {
 	Tax                 float64           `json:"tax"`
 	Weight              float64           `json:"weight"`
 	WeightUnit          WeightUnit        `json:"weightUnit"`
+	AvailableQuantity   int               `json:"availableQuantity"`
 	Status              ProductStatus     `json:"status"`
 	ImageURL            *string           `json:"imageUrl,omitempty"`
 	IsExchangeEligible  *bool             `json:"isExchangeEligible,omitempty"`
@@ -967,18 +968,20 @@ type ProductSearchFacets struct {
 }
 
 type ProductVariant struct {
-	ID             string        `json:"id"`
-	ProductID      string        `json:"productId"`
-	Sku            string        `json:"sku"`
-	Name           string        `json:"name"`
-	Price          float64       `json:"price"`
-	Mrp            float64       `json:"mrp"`
-	Stock          int           `json:"stock"`
-	AttributesJSON *string       `json:"attributesJson,omitempty"`
-	Status         ProductStatus `json:"status"`
-	CreatedAt      *string       `json:"createdAt,omitempty"`
-	UpdatedAt      *string       `json:"updatedAt,omitempty"`
-	DeletedAt      *string       `json:"deletedAt,omitempty"`
+	ID                string        `json:"id"`
+	ProductID         string        `json:"productId"`
+	Sku               string        `json:"sku"`
+	Name              string        `json:"name"`
+	Price             float64       `json:"price"`
+	Mrp               float64       `json:"mrp"`
+	Stock             int           `json:"stock"`
+	AvailableQuantity int           `json:"availableQuantity"`
+	LowStockThreshold *int          `json:"lowStockThreshold,omitempty"`
+	AttributesJSON    *string       `json:"attributesJson,omitempty"`
+	Status            ProductStatus `json:"status"`
+	CreatedAt         *string       `json:"createdAt,omitempty"`
+	UpdatedAt         *string       `json:"updatedAt,omitempty"`
+	DeletedAt         *string       `json:"deletedAt,omitempty"`
 }
 
 type ProductVerification struct {

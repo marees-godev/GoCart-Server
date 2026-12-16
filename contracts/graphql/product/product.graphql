@@ -20,6 +20,8 @@ type ProductVariant {
   price: Float!
   mrp: Float!
   stock: Int!
+  availableQuantity: Int!
+  lowStockThreshold: Int
   attributesJson: String
   status: ProductStatus!
   createdAt: String
@@ -44,6 +46,7 @@ type Product {
   tax: Float!
   weight: Float!
   weightUnit: WeightUnit!
+  availableQuantity: Int!
   status: ProductStatus!
   imageUrl: String
   isExchangeEligible: Boolean

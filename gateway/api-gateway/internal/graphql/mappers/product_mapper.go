@@ -32,19 +32,25 @@ func MapProductVariant(v *productpb.ProductVariant) *model.ProductVariant {
 		deletedAt = &v.DeletedAt
 	}
 
+	availQty := int(v.Stock)
+	if availQty < 0 {
+		availQty = 0
+	}
+
 	return &model.ProductVariant{
-		ID:             v.Id,
-		ProductID:      v.ProductId,
-		Sku:            v.Sku,
-		Name:           v.Name,
-		Price:          v.Price,
-		Mrp:            v.Mrp,
-		Stock:          int(v.Stock),
-		AttributesJSON: attrJSON,
-		Status:         model.ProductStatus(v.Status),
-		CreatedAt:      createdAt,
-		UpdatedAt:      updatedAt,
-		DeletedAt:      deletedAt,
+		ID:                v.Id,
+		ProductID:         v.ProductId,
+		Sku:               v.Sku,
+		Name:              v.Name,
+		Price:             v.Price,
+		Mrp:               v.Mrp,
+		Stock:             int(v.Stock),
+		AvailableQuantity: availQty,
+		AttributesJSON:    attrJSON,
+		Status:            model.ProductStatus(v.Status),
+		CreatedAt:         createdAt,
+		UpdatedAt:         updatedAt,
+		DeletedAt:         deletedAt,
 	}
 }
 
@@ -109,6 +115,14 @@ func MapProduct(p *productpb.Product) *model.Product {
 		weightUnit = model.WeightUnit(strings.ToUpper(strings.TrimSpace(p.WeightUnit)))
 	}
 
+	mappedVariants := MapProductVariants(p.Variants)
+	availQty := 0
+	for _, mv := range mappedVariants {
+		if mv != nil && mv.AvailableQuantity > 0 {
+			availQty += mv.AvailableQuantity
+		}
+	}
+
 	return &model.Product{
 		ID:                  p.Id,
 		StoreID:             p.StoreId,
@@ -121,11 +135,12 @@ func MapProduct(p *productpb.Product) *model.Product {
 		Tax:                 p.Tax,
 		Weight:              p.Weight,
 		WeightUnit:          weightUnit,
+		AvailableQuantity:   availQty,
 		Brand:               brand,
 		Status:              model.ProductStatus(p.Status),
 		ImageURL:            imgURL,
 		Images:              p.Images,
-		Variants:            MapProductVariants(p.Variants),
+		Variants:            mappedVariants,
 		AvgRating:           p.AvgRating,
 		IsExchangeEligible:  &isExchangeEligible,
 		MaxExchangeDiscount: &maxExchangeDiscount,

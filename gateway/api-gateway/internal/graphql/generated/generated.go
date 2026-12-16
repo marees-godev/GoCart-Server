@@ -749,6 +749,7 @@ type ComplexityRoot struct {
 	}
 
 	Product struct {
+		AvailableQuantity   func(childComplexity int) int
 		AvgRating           func(childComplexity int) int
 		Brand               func(childComplexity int) int
 		CategoryID          func(childComplexity int) int
@@ -814,18 +815,20 @@ type ComplexityRoot struct {
 	}
 
 	ProductVariant struct {
-		AttributesJSON func(childComplexity int) int
-		CreatedAt      func(childComplexity int) int
-		DeletedAt      func(childComplexity int) int
-		ID             func(childComplexity int) int
-		Mrp            func(childComplexity int) int
-		Name           func(childComplexity int) int
-		Price          func(childComplexity int) int
-		ProductID      func(childComplexity int) int
-		Sku            func(childComplexity int) int
-		Status         func(childComplexity int) int
-		Stock          func(childComplexity int) int
-		UpdatedAt      func(childComplexity int) int
+		AttributesJSON    func(childComplexity int) int
+		AvailableQuantity func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		DeletedAt         func(childComplexity int) int
+		ID                func(childComplexity int) int
+		LowStockThreshold func(childComplexity int) int
+		Mrp               func(childComplexity int) int
+		Name              func(childComplexity int) int
+		Price             func(childComplexity int) int
+		ProductID         func(childComplexity int) int
+		Sku               func(childComplexity int) int
+		Status            func(childComplexity int) int
+		Stock             func(childComplexity int) int
+		UpdatedAt         func(childComplexity int) int
 	}
 
 	ProductVerification struct {
@@ -5428,6 +5431,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.PriceRangeFacet.MinPrice(childComplexity), true
 
+	case "Product.availableQuantity":
+		if e.complexity.Product.AvailableQuantity == nil {
+			break
+		}
+
+		return e.complexity.Product.AvailableQuantity(childComplexity), true
+
 	case "Product.avgRating":
 		if e.complexity.Product.AvgRating == nil {
 			break
@@ -5764,6 +5774,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.ProductVariant.AttributesJSON(childComplexity), true
 
+	case "ProductVariant.availableQuantity":
+		if e.complexity.ProductVariant.AvailableQuantity == nil {
+			break
+		}
+
+		return e.complexity.ProductVariant.AvailableQuantity(childComplexity), true
+
 	case "ProductVariant.createdAt":
 		if e.complexity.ProductVariant.CreatedAt == nil {
 			break
@@ -5784,6 +5801,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.ProductVariant.ID(childComplexity), true
+
+	case "ProductVariant.lowStockThreshold":
+		if e.complexity.ProductVariant.LowStockThreshold == nil {
+			break
+		}
+
+		return e.complexity.ProductVariant.LowStockThreshold(childComplexity), true
 
 	case "ProductVariant.mrp":
 		if e.complexity.ProductVariant.Mrp == nil {
@@ -9113,6 +9137,8 @@ type ProductVariant {
   price: Float!
   mrp: Float!
   stock: Int!
+  availableQuantity: Int!
+  lowStockThreshold: Int
   attributesJson: String
   status: ProductStatus!
   createdAt: String
@@ -9137,6 +9163,7 @@ type Product {
   tax: Float!
   weight: Float!
   weightUnit: WeightUnit!
+  availableQuantity: Int!
   status: ProductStatus!
   imageUrl: String
   isExchangeEligible: Boolean
@@ -32062,6 +32089,8 @@ func (ec *executionContext) fieldContext_Mutation_createProduct(ctx context.Cont
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -32184,6 +32213,8 @@ func (ec *executionContext) fieldContext_Mutation_updateProduct(ctx context.Cont
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -41691,6 +41722,50 @@ func (ec *executionContext) fieldContext_Product_weightUnit(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Product_availableQuantity(ctx context.Context, field graphql.CollectedField, obj *model.Product) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Product_availableQuantity(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.AvailableQuantity, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Product_availableQuantity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Product",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Product_status(ctx context.Context, field graphql.CollectedField, obj *model.Product) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Product_status(ctx, field)
 	if err != nil {
@@ -41949,6 +42024,10 @@ func (ec *executionContext) fieldContext_Product_variants(_ context.Context, fie
 				return ec.fieldContext_ProductVariant_mrp(ctx, field)
 			case "stock":
 				return ec.fieldContext_ProductVariant_stock(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_ProductVariant_availableQuantity(ctx, field)
+			case "lowStockThreshold":
+				return ec.fieldContext_ProductVariant_lowStockThreshold(ctx, field)
 			case "attributesJson":
 				return ec.fieldContext_ProductVariant_attributesJson(ctx, field)
 			case "status":
@@ -42235,6 +42314,8 @@ func (ec *executionContext) fieldContext_ProductList_products(_ context.Context,
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -43726,6 +43807,91 @@ func (ec *executionContext) _ProductVariant_stock(ctx context.Context, field gra
 }
 
 func (ec *executionContext) fieldContext_ProductVariant_stock(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProductVariant",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProductVariant_availableQuantity(ctx context.Context, field graphql.CollectedField, obj *model.ProductVariant) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_ProductVariant_availableQuantity(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.AvailableQuantity, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_ProductVariant_availableQuantity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProductVariant",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProductVariant_lowStockThreshold(ctx context.Context, field graphql.CollectedField, obj *model.ProductVariant) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_ProductVariant_lowStockThreshold(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.LowStockThreshold, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*int)
+	fc.Result = res
+	return ec.marshalOInt2ᚖint(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_ProductVariant_lowStockThreshold(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ProductVariant",
 		Field:      field,
@@ -48533,6 +48699,8 @@ func (ec *executionContext) fieldContext_Query_recommendedForYou(ctx context.Con
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -48634,6 +48802,8 @@ func (ec *executionContext) fieldContext_Query_similarProducts(ctx context.Conte
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -48735,6 +48905,8 @@ func (ec *executionContext) fieldContext_Query_frequentlyBoughtTogether(ctx cont
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -48833,6 +49005,8 @@ func (ec *executionContext) fieldContext_Query_product(ctx context.Context, fiel
 				return ec.fieldContext_Product_weight(ctx, field)
 			case "weightUnit":
 				return ec.fieldContext_Product_weightUnit(ctx, field)
+			case "availableQuantity":
+				return ec.fieldContext_Product_availableQuantity(ctx, field)
 			case "status":
 				return ec.fieldContext_Product_status(ctx, field)
 			case "imageUrl":
@@ -69351,6 +69525,11 @@ func (ec *executionContext) _Product(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "availableQuantity":
+			out.Values[i] = ec._Product_availableQuantity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "status":
 			out.Values[i] = ec._Product_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -69731,6 +69910,13 @@ func (ec *executionContext) _ProductVariant(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "availableQuantity":
+			out.Values[i] = ec._ProductVariant_availableQuantity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lowStockThreshold":
+			out.Values[i] = ec._ProductVariant_lowStockThreshold(ctx, field, obj)
 		case "attributesJson":
 			out.Values[i] = ec._ProductVariant_attributesJson(ctx, field, obj)
 		case "status":
