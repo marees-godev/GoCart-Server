@@ -21,6 +21,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/logger"
 	"github.com/marees-godev/GoCart-Server/pkg/metrics"
 	"github.com/marees-godev/GoCart-Server/pkg/middleware"
+	pkgredis "github.com/marees-godev/GoCart-Server/pkg/redis"
 	"github.com/marees-godev/GoCart-Server/pkg/tracing"
 	"github.com/marees-godev/GoCart-Server/services/personalization-service/internal/config"
 	"github.com/marees-godev/GoCart-Server/services/personalization-service/internal/consumer"
@@ -102,8 +103,28 @@ func main() {
 		defer producer.Close()
 	}
 
-	// 6. Service & Consumer
-	svc := service.NewPersonalizationService(repo, producer, log)
+	// 6. Redis Cache (graceful fallback to DB if unavailable)
+	var redisClient *pkgredis.Client
+	if cfg.Cache.Enabled {
+		var rErr error
+		redisClient, rErr = pkgredis.New(ctx, cfg.Redis)
+		if rErr != nil {
+			log.Warn("Failed to connect to Redis, operating without recommendation cache", "error", rErr)
+			redisClient = nil
+		} else if redisClient != nil {
+			defer redisClient.Close()
+		}
+	}
+
+	// 7. Service & Consumer
+	svc := service.NewPersonalizationServiceWithCache(repo, producer, redisClient, service.CacheConfig{
+		Enabled:           cfg.Cache.Enabled,
+		PreferencesTTL:    cfg.Cache.PreferencesTTL,
+		RecentlyViewedTTL: cfg.Cache.RecentlyViewedTTL,
+		PurchasedTTL:      cfg.Cache.PurchasedTTL,
+		PopularTTL:        cfg.Cache.PopularTTL,
+		ActivitiesTTL:     cfg.Cache.ActivitiesTTL,
+	}, log)
 	evtConsumer := consumer.NewActivityConsumer(svc, log)
 
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 && producer != nil {
