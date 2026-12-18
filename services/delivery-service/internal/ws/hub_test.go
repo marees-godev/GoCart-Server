@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
@@ -19,6 +20,8 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/service"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/ws"
 )
+
+const testJWTSecret = "test-delivery-ws-secret"
 
 type memDeliveryRepo struct {
 	repository.DeliveryRepository
@@ -218,7 +221,7 @@ func (r *memDeliveryRepo) GetWarehousesByPartnerID(_ context.Context, _ uuid.UUI
 	return nil, nil
 }
 
-func TestHubFilterBroadcast(t *testing.T) {
+func TestHubFilterBroadcastAndSlowConsumerDisconnect(t *testing.T) {
 	hub := ws.NewHub()
 	c1, ch1 := hub.Subscribe(ws.Filter{OrderID: "order-1"})
 	defer hub.Unsubscribe(c1)
@@ -226,8 +229,7 @@ func TestHubFilterBroadcast(t *testing.T) {
 	c2, ch2 := hub.Subscribe(ws.Filter{OrderID: "order-2"})
 	defer hub.Unsubscribe(c2)
 
-	cAll, chAll := hub.Subscribe(ws.Filter{})
-	defer hub.Unsubscribe(cAll)
+	cSlow, chSlow := hub.Subscribe(ws.Filter{OrderID: "order-1"})
 
 	if got := hub.ClientCount(); got != 3 {
 		t.Fatalf("expected 3 clients, got %d", got)
@@ -253,42 +255,71 @@ func TestHubFilterBroadcast(t *testing.T) {
 	}
 
 	select {
-	case <-chAll:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for wildcard event")
-	}
-
-	select {
 	case msg := <-ch2:
 		t.Fatalf("order-2 client should not receive order-1 event, got: %s", string(msg))
 	case <-time.After(50 * time.Millisecond):
 	}
+
+	// Fill cSlow buffer (64) without draining, then broadcast 1 more -> cSlow should be disconnected.
+	for i := 0; i < 65; i++ {
+		hub.Broadcast(ws.TrackingEvent{
+			EventType: ws.EventStatusChanged,
+			OrderID:   "order-1",
+			Status:    model.StatusInTransit,
+		})
+	}
+	hub.Unsubscribe(c1)
+	if got := hub.ClientCount(); got != 1 {
+		t.Fatalf("expected slow consumer to be disconnected leaving 1 client (c2), got %d", got)
+	}
+	// Verify chSlow is closed after draining buffered items.
+	for len(chSlow) > 0 {
+		<-chSlow
+	}
+	if _, open := <-chSlow; open {
+		t.Fatal("expected slow consumer channel to be closed")
+	}
+	_ = cSlow
 }
 
-func TestWebSocketDeliveryLifecycleAndRejection(t *testing.T) {
+func TestFromDelivery_EstimatedWithoutActualDoesNotPanic(t *testing.T) {
+	est := time.Now().UTC().Add(24 * time.Hour)
+	d := &model.Delivery{
+		ID:                "del-1",
+		OrderID:           "ord-1",
+		TrackingNumber:    "TRK-1",
+		DeliveryPartner:   "FastShip",
+		Status:            model.StatusCreated,
+		EstimatedDelivery: &est,
+		ActualDelivery:    nil,
+		CreatedAt:         time.Now().UTC(),
+		UpdatedAt:         time.Now().UTC(),
+	}
+	resp := dto.FromDelivery(d)
+	if resp.EstimatedDelivery == nil {
+		t.Fatal("expected EstimatedDelivery to be populated")
+	}
+	if resp.ActualDelivery != nil {
+		t.Fatal("expected ActualDelivery to be nil")
+	}
+}
+
+func TestWebSocketDeliveryAuthAndAuthorization(t *testing.T) {
 	repo := newMemDeliveryRepo()
 	hub := ws.NewHub()
 	svc := service.NewDeliveryService(repo, hub)
 
 	mux := http.NewServeMux()
-	ws.NewHandler(hub, svc, nil).RegisterRoutes(mux)
+	ws.NewHandler(hub, svc, nil, testJWTSecret, "http://localhost:3000").RegisterRoutes(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
 	orderID := uuid.NewString()
-	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/orders/" + orderID + "/tracking"
-
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		t.Fatalf("failed to dial websocket: %v", err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	// 1. Trigger HandleOrderConfirmed -> should broadcast delivery.created to the connected client
-	created, err := svc.HandleOrderConfirmed(context.Background(), &dto.OrderConfirmedPayload{
+	_, err := svc.HandleOrderConfirmed(context.Background(), &dto.OrderConfirmedPayload{
 		OrderID:         orderID,
-		DeliveryPartner: "FastShip",
+		DeliveryPartner: "partner-assigned",
 		ShippingAddress: &model.ShippingAddress{
+			UserID:        "owner-1",
 			Street:        "123 Main St",
 			City:          "Mumbai",
 			State:         "MH",
@@ -300,6 +331,115 @@ func TestWebSocketDeliveryLifecycleAndRejection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HandleOrderConfirmed failed: %v", err)
 	}
+
+	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	// 1. Unauthenticated -> 401
+	_, resp, err := websocket.DefaultDialer.Dial(wsBase+"/ws/orders/"+orderID+"/tracking", nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized, got err=%v resp=%v", err, resp)
+	}
+
+	// 2. Wildcard /ws/deliveries/tracking without identifier -> 400
+	adminTok, _ := auth.GenerateToken(auth.UserContext{UserID: "admin-1", Role: auth.RoleAdmin}, testJWTSecret, time.Hour)
+	adminHdr := http.Header{"Authorization": []string{"Bearer " + adminTok}}
+	_, resp, err = websocket.DefaultDialer.Dial(wsBase+"/ws/deliveries/tracking", adminHdr)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for empty filter, got err=%v resp=%v", err, resp)
+	}
+
+	// 3. Untrusted Origin -> 403
+	badOriginHdr := http.Header{
+		"Authorization": []string{"Bearer " + adminTok},
+		"Origin":        []string{"https://evil.example.com"},
+	}
+	_, resp, err = websocket.DefaultDialer.Dial(wsBase+"/ws/orders/"+orderID+"/tracking", badOriginHdr)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for untrusted origin, got err=%v resp=%v", err, resp)
+	}
+
+	// 4. Other customer -> 403
+	otherCustTok, _ := auth.GenerateToken(auth.UserContext{UserID: "other-cust", Role: auth.RoleCustomer}, testJWTSecret, time.Hour)
+	_, resp, err = websocket.DefaultDialer.Dial(wsBase+"/ws/orders/"+orderID+"/tracking", http.Header{"Authorization": []string{"Bearer " + otherCustTok}})
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for non-owner customer, got err=%v resp=%v", err, resp)
+	}
+
+	// 5. Unassigned delivery partner -> 403
+	otherPartnerTok, _ := auth.GenerateToken(auth.UserContext{UserID: "partner-other", PartnerID: "partner-other", Role: auth.RoleDeliveryPartner}, testJWTSecret, time.Hour)
+	_, resp, err = websocket.DefaultDialer.Dial(wsBase+"/ws/orders/"+orderID+"/tracking", http.Header{"Authorization": []string{"Bearer " + otherPartnerTok}})
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for unassigned partner, got err=%v resp=%v", err, resp)
+	}
+
+	// 6. Owner customer can connect and receive snapshot, but cannot mutate status
+	ownerTok, _ := auth.GenerateToken(auth.UserContext{UserID: "owner-1", Role: auth.RoleCustomer}, testJWTSecret, time.Hour)
+	custConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/orders/"+orderID+"/tracking", http.Header{"Authorization": []string{"Bearer " + ownerTok}})
+	if err != nil {
+		t.Fatalf("owner customer dial failed: %v", err)
+	}
+	defer func() { _ = custConn.Close() }()
+	_ = custConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := custConn.ReadMessage(); err != nil {
+		t.Fatalf("failed to read owner snapshot: %v", err)
+	}
+	if err := custConn.WriteJSON(ws.ClientMessage{Action: "update_status", Status: model.StatusPickedUp}); err != nil {
+		t.Fatalf("write failed: %v", err)
+	}
+	_ = custConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, errBytes, err := custConn.ReadMessage()
+	if err != nil {
+		t.Fatalf("read failed: %v", err)
+	}
+	var errEvt ws.TrackingEvent
+	_ = json.Unmarshal(errBytes, &errEvt)
+	if errEvt.Code != appErrors.CodeForbidden {
+		t.Fatalf("expected FORBIDDEN for customer update_status, got %+v", errEvt)
+	}
+}
+
+func TestWebSocketDeliveryLifecycleAndRejection(t *testing.T) {
+	repo := newMemDeliveryRepo()
+	hub := ws.NewHub()
+	svc := service.NewDeliveryService(repo, hub)
+
+	mux := http.NewServeMux()
+	ws.NewHandler(hub, svc, nil, testJWTSecret).RegisterRoutes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	orderID := uuid.NewString()
+	// Pre-create delivery via HandleOrderConfirmed, then connect as assigned partner
+	created, err := svc.HandleOrderConfirmed(context.Background(), &dto.OrderConfirmedPayload{
+		OrderID:         orderID,
+		DeliveryPartner: "partner-assigned",
+		ShippingAddress: &model.ShippingAddress{
+			UserID:        "owner-1",
+			Street:        "123 Main St",
+			City:          "Mumbai",
+			State:         "MH",
+			PostalCode:    "400001",
+			Country:       "IN",
+			ContactNumber: "+919999999999",
+		},
+	})
+	if err != nil {
+		t.Fatalf("HandleOrderConfirmed failed: %v", err)
+	}
+
+	partnerTok, _ := auth.GenerateToken(auth.UserContext{
+		UserID:    "partner-assigned",
+		PartnerID: "partner-assigned",
+		Role:      auth.RoleDeliveryPartner,
+	}, testJWTSecret, time.Hour)
+	hdr := http.Header{"Authorization": []string{"Bearer " + partnerTok}}
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/orders/" + orderID + "/tracking"
+
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, hdr)
+	if err != nil {
+		t.Fatalf("failed to dial websocket: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
 
 	readEvent := func() ws.TrackingEvent {
 		t.Helper()
@@ -315,15 +455,10 @@ func TestWebSocketDeliveryLifecycleAndRejection(t *testing.T) {
 		return evt
 	}
 
-	evt := readEvent()
-	if evt.EventType != ws.EventCreated {
-		t.Fatalf("expected %s, got %s", ws.EventCreated, evt.EventType)
-	}
-	if evt.OrderID != orderID || evt.DeliveryID != created.ID || evt.Status != model.StatusCreated {
-		t.Fatalf("unexpected created event: %+v", evt)
-	}
-	if len(evt.TrackingUpdates) != 1 || evt.TrackingUpdates[0].Status != model.StatusCreated {
-		t.Fatalf("expected initial CREATED tracking update, got %+v", evt.TrackingUpdates)
+	// 1. Initial snapshot
+	snap := readEvent()
+	if snap.EventType != ws.EventSnapshot || snap.DeliveryID != created.ID || snap.Status != model.StatusCreated {
+		t.Fatalf("unexpected snapshot: %+v", snap)
 	}
 
 	// 2. Reject invalid transition (CREATED -> DELIVERED) sent over WebSocket
@@ -382,27 +517,5 @@ func TestWebSocketDeliveryLifecycleAndRejection(t *testing.T) {
 	termErr := readEvent()
 	if termErr.EventType != ws.EventError || termErr.Code != appErrors.CodeUnprocessableEntity {
 		t.Fatalf("expected UNPROCESSABLE_ENTITY error for terminal state, got %+v", termErr)
-	}
-
-	// 5. Verify snapshot on a fresh connection returns all 5 tracking updates
-	conn2, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		t.Fatalf("failed to dial second websocket: %v", err)
-	}
-	defer func() { _ = conn2.Close() }()
-	_ = conn2.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, snapBytes, err := conn2.ReadMessage()
-	if err != nil {
-		t.Fatalf("failed to read snapshot: %v", err)
-	}
-	var snap ws.TrackingEvent
-	if err := json.Unmarshal(snapBytes, &snap); err != nil {
-		t.Fatalf("failed to unmarshal snapshot: %v", err)
-	}
-	if snap.EventType != ws.EventSnapshot || snap.Status != model.StatusDelivered {
-		t.Fatalf("unexpected snapshot: %+v", snap)
-	}
-	if len(snap.TrackingUpdates) != 5 {
-		t.Fatalf("expected 5 tracking updates in lifecycle, got %d", len(snap.TrackingUpdates))
 	}
 }

@@ -127,7 +127,7 @@ func main() {
 	routes.RegisterNotificationRoutes(app, grpcClients)
 
 	wsMux := http.NewServeMux()
-	routes.RegisterDeliveryWSRoutes(wsMux, cfg.WS.DeliveryServiceWSURL, cfg.JWT.Secret)
+	routes.RegisterDeliveryWSRoutes(wsMux, cfg.WS.DeliveryServiceWSURL, cfg.JWT.Secret, grpcClients, cfg.CORS.AllowedOrigins...)
 	wsServer := &http.Server{
 		Addr:              fmt.Sprintf(":%s", cfg.WS.Port),
 		Handler:           wsMux,

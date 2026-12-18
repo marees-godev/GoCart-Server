@@ -200,7 +200,7 @@ func main() {
 
 	// WebSocket server for real-time delivery tracking
 	wsMux := http.NewServeMux()
-	wsHandler := ws.NewHandler(wsHub, deliveryService, log)
+	wsHandler := ws.NewHandler(wsHub, deliveryService, log, cfg.JWT.Secret, cfg.WS.AllowedOrigins...)
 	wsHandler.RegisterRoutes(wsMux)
 	wsServer := &http.Server{
 		Addr:              fmt.Sprintf(":%s", cfg.WS.Port),

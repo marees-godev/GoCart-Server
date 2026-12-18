@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
@@ -19,6 +20,7 @@ const (
 	writeWait      = 10 * time.Second
 	pongWait       = 60 * time.Second
 	pingPeriod     = 30 * time.Second
+	sendWait       = 200 * time.Millisecond
 	maxMessageSize = 64 * 1024
 )
 
@@ -29,6 +31,10 @@ type TrackingService interface {
 	GetDeliveryByID(ctx context.Context, id string) (*model.Delivery, error)
 	ProcessStatusUpdate(ctx context.Context, req *dto.DeliveryStatusUpdateRequest) (*model.Delivery, error)
 	CancelDelivery(ctx context.Context, deliveryID, orderID, reason string) (*model.Delivery, error)
+}
+
+type partnerProfileLookup interface {
+	GetPartnerProfile(ctx context.Context, partnerID string) (*model.DeliveryPartnerProfile, error)
 }
 
 // ClientMessage represents an incoming command sent by a WebSocket client.
@@ -45,31 +51,34 @@ type ClientMessage struct {
 	Reason            string               `json:"reason,omitempty"`
 }
 
-// Handler upgrades HTTP connections to WebSockets for live delivery tracking.
+// Handler upgrades authenticated and authorized HTTP connections to WebSockets for live delivery tracking.
 type Handler struct {
-	hub      *Hub
-	service  TrackingService
-	logger   *slog.Logger
-	upgrader websocket.Upgrader
+	hub            *Hub
+	service        TrackingService
+	logger         *slog.Logger
+	jwtSecret      string
+	allowedOrigins []string
+	upgrader       websocket.Upgrader
 }
 
-// NewHandler constructs a new WebSocket Handler.
-func NewHandler(hub *Hub, svc TrackingService, logger *slog.Logger) *Handler {
+// NewHandler constructs a new WebSocket Handler with JWT auth and origin validation.
+func NewHandler(hub *Hub, svc TrackingService, logger *slog.Logger, jwtSecret string, allowedOrigins ...string) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{
-		hub:     hub,
-		service: svc,
-		logger:  logger,
-		upgrader: websocket.Upgrader{
-			ReadBufferSize:  1024,
-			WriteBufferSize: 1024,
-			CheckOrigin: func(r *http.Request) bool {
-				return true
-			},
-		},
+	h := &Handler{
+		hub:            hub,
+		service:        svc,
+		logger:         logger,
+		jwtSecret:      strings.TrimSpace(jwtSecret),
+		allowedOrigins: normalizeOrigins(allowedOrigins),
 	}
+	h.upgrader = websocket.Upgrader{
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+		CheckOrigin:     h.checkOrigin,
+	}
+	return h
 }
 
 // RegisterRoutes mounts the delivery tracking WebSocket endpoints on the given ServeMux.
@@ -79,12 +88,34 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/ws/deliveries/", h.ServeHTTP)
 }
 
-// ServeHTTP handles WebSocket upgrades for:
+// ServeHTTP authenticates the caller, validates the delivery identifier and resource access,
+// and upgrades the connection for:
 //   - /ws/orders/{orderId}/tracking
 //   - /ws/deliveries/{trackingNumber}/tracking
 //   - /ws/deliveries/tracking?order_id=...&delivery_id=...&tracking_number=...
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.jwtSecret == "" {
+		http.Error(w, "websocket authentication is not configured", http.StatusInternalServerError)
+		return
+	}
+
+	userCtx, err := h.authenticate(r)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	filter := extractFilterFromRequest(r)
+	if filter.OrderID == "" && filter.DeliveryID == "" && filter.TrackingNumber == "" {
+		http.Error(w, "delivery identifier (order_id, delivery_id, or tracking_number) is required", http.StatusBadRequest)
+		return
+	}
+
+	delivery, statusCode, authErr := h.authorizeDeliveryAccess(r.Context(), userCtx, filter)
+	if authErr != nil {
+		http.Error(w, authErr.Error(), statusCode)
+		return
+	}
 
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -98,8 +129,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close()
 	}()
 
-	// Send initial snapshot if a specific delivery identifier was provided.
-	if snap, ok := h.fetchSnapshot(r.Context(), filter); ok {
+	if delivery != nil {
+		snap := NewTrackingEvent(EventSnapshot, "", delivery, "", "")
 		if b, mErr := json.Marshal(snap); mErr == nil {
 			_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if wErr := conn.WriteMessage(websocket.TextMessage, b); wErr != nil {
@@ -112,10 +143,122 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	directSend := make(chan []byte, 16)
 
 	go h.writePump(conn, sendCh, directSend, done)
-	h.readPump(r.Context(), conn, filter, directSend, done)
+	h.readPump(r.Context(), conn, userCtx, filter, directSend, done)
 }
 
-func (h *Handler) readPump(ctx context.Context, conn *websocket.Conn, defaultFilter Filter, directSend chan<- []byte, done chan struct{}) {
+func (h *Handler) authenticate(r *http.Request) (*auth.UserContext, error) {
+	token := strings.TrimSpace(r.Header.Get("Authorization"))
+	if token == "" {
+		token = strings.TrimSpace(r.URL.Query().Get("token"))
+	}
+	return auth.ValidateToken(token, h.jwtSecret)
+}
+
+func (h *Handler) checkOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		// Non-browser clients (Postman, curl, server-to-server proxy) omit Origin.
+		return true
+	}
+	for _, allowed := range h.allowedOrigins {
+		if allowed == "*" || strings.EqualFold(allowed, origin) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Handler) authorizeDeliveryAccess(ctx context.Context, userCtx *auth.UserContext, filter Filter) (*model.Delivery, int, error) {
+	if userCtx == nil {
+		return nil, http.StatusUnauthorized, errors.New("unauthorized")
+	}
+
+	role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+	if h.service == nil {
+		if role == auth.RoleAdmin {
+			return nil, http.StatusOK, nil
+		}
+		return nil, http.StatusServiceUnavailable, errors.New("delivery service unavailable")
+	}
+
+	d, err := h.lookupDelivery(ctx, filter)
+	if err != nil {
+		if appErrors.IsNotFound(err) {
+			if role == auth.RoleAdmin {
+				return nil, http.StatusOK, nil
+			}
+			return nil, http.StatusNotFound, errors.New("delivery not found")
+		}
+		return nil, http.StatusInternalServerError, errors.New("failed to verify delivery access")
+	}
+
+	if err := h.checkEntitlement(ctx, userCtx, d); err != nil {
+		return nil, http.StatusForbidden, err
+	}
+	return d, http.StatusOK, nil
+}
+
+func (h *Handler) checkEntitlement(ctx context.Context, userCtx *auth.UserContext, d *model.Delivery) error {
+	role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+	switch role {
+	case auth.RoleAdmin:
+		return nil
+	case auth.RoleDeliveryPartner:
+		if h.isPartnerAssigned(ctx, userCtx, d) {
+			return nil
+		}
+		return errors.New("forbidden: delivery is not assigned to this partner")
+	default:
+		ownerID := strings.TrimSpace(d.ShippingAddress.UserID)
+		if ownerID != "" && (strings.EqualFold(ownerID, userCtx.UserID) || (userCtx.CustomerID != "" && strings.EqualFold(ownerID, userCtx.CustomerID))) {
+			return nil
+		}
+		return errors.New("forbidden: not authorized to access this delivery")
+	}
+}
+
+func (h *Handler) isPartnerAssigned(ctx context.Context, userCtx *auth.UserContext, d *model.Delivery) bool {
+	if d == nil {
+		return false
+	}
+	assigned := strings.TrimSpace(d.DeliveryPartner)
+	if assigned == "" {
+		return false
+	}
+	partnerID := strings.TrimSpace(userCtx.PartnerID)
+	if partnerID == "" {
+		partnerID = strings.TrimSpace(userCtx.UserID)
+	}
+	if partnerID != "" && strings.EqualFold(assigned, partnerID) {
+		return true
+	}
+	if userCtx.UserID != "" && strings.EqualFold(assigned, userCtx.UserID) {
+		return true
+	}
+	if lookup, ok := h.service.(partnerProfileLookup); ok && partnerID != "" {
+		if prof, err := lookup.GetPartnerProfile(ctx, partnerID); err == nil && prof != nil {
+			if strings.TrimSpace(prof.CompanyName) != "" && strings.EqualFold(assigned, strings.TrimSpace(prof.CompanyName)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (h *Handler) lookupDelivery(ctx context.Context, f Filter) (*model.Delivery, error) {
+	switch {
+	case f.OrderID != "":
+		return h.service.GetDeliveryByOrderID(ctx, f.OrderID)
+	case f.TrackingNumber != "":
+		return h.service.GetDeliveryByTrackingNumber(ctx, f.TrackingNumber)
+	case f.DeliveryID != "":
+		return h.service.GetDeliveryByID(ctx, f.DeliveryID)
+	default:
+		return nil, appErrors.BadRequest("delivery identifier is required")
+	}
+}
+
+func (h *Handler) readPump(ctx context.Context, conn *websocket.Conn, userCtx *auth.UserContext, defaultFilter Filter, directSend chan<- []byte, done chan struct{}) {
 	defer close(done)
 
 	conn.SetReadLimit(maxMessageSize)
@@ -136,11 +279,15 @@ func (h *Handler) readPump(ctx context.Context, conn *websocket.Conn, defaultFil
 
 		var msg ClientMessage
 		if uErr := json.Unmarshal(msgBytes, &msg); uErr != nil {
-			h.sendError(directSend, appErrors.CodeBadRequest, "invalid JSON message")
+			if !h.sendError(directSend, appErrors.CodeBadRequest, "invalid JSON message") {
+				return
+			}
 			continue
 		}
 
-		h.handleClientMessage(ctx, defaultFilter, msg, directSend)
+		if !h.handleClientMessage(ctx, userCtx, defaultFilter, msg, directSend) {
+			return
+		}
 	}
 }
 
@@ -179,7 +326,7 @@ func writeText(conn *websocket.Conn, msg []byte) error {
 	return conn.WriteMessage(websocket.TextMessage, msg)
 }
 
-func (h *Handler) handleClientMessage(ctx context.Context, defaultFilter Filter, msg ClientMessage, directSend chan<- []byte) {
+func (h *Handler) handleClientMessage(ctx context.Context, userCtx *auth.UserContext, defaultFilter Filter, msg ClientMessage, directSend chan<- []byte) bool {
 	action := strings.ToLower(strings.TrimSpace(msg.Action))
 	switch action {
 	case "ping":
@@ -188,8 +335,9 @@ func (h *Handler) handleClientMessage(ctx context.Context, defaultFilter Filter,
 			Timestamp: time.Now().UTC().Format(time.RFC3339),
 		})
 		if err == nil {
-			trySend(directSend, b)
+			return h.trySend(directSend, b)
 		}
+		return true
 
 	case "get_tracking":
 		f := Filter{
@@ -197,23 +345,38 @@ func (h *Handler) handleClientMessage(ctx context.Context, defaultFilter Filter,
 			DeliveryID:     firstNonEmpty(msg.DeliveryID, defaultFilter.DeliveryID),
 			TrackingNumber: firstNonEmpty(msg.TrackingNumber, defaultFilter.TrackingNumber),
 		}
-		if snap, ok := h.fetchSnapshot(ctx, f); ok {
-			if b, err := json.Marshal(snap); err == nil {
-				trySend(directSend, b)
-			}
-		} else {
-			h.sendError(directSend, appErrors.CodeNotFound, "delivery not found")
+		d, _, authErr := h.authorizeDeliveryAccess(ctx, userCtx, f)
+		if authErr != nil {
+			return h.sendAppError(directSend, appErrors.Forbidden(authErr.Error()))
 		}
+		if d == nil {
+			return h.sendError(directSend, appErrors.CodeNotFound, "delivery not found")
+		}
+		if b, err := json.Marshal(NewTrackingEvent(EventSnapshot, "", d, "", "")); err == nil {
+			return h.trySend(directSend, b)
+		}
+		return true
 
 	case "update_status":
 		if h.service == nil {
-			h.sendError(directSend, appErrors.CodeInternalError, "delivery service unavailable")
-			return
+			return h.sendError(directSend, appErrors.CodeInternalError, "delivery service unavailable")
+		}
+		role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+		if role != auth.RoleDeliveryPartner && role != auth.RoleAdmin {
+			return h.sendError(directSend, appErrors.CodeForbidden, "insufficient permissions to mutate delivery status")
+		}
+		f := Filter{
+			DeliveryID:     firstNonEmpty(msg.DeliveryID, defaultFilter.DeliveryID),
+			OrderID:        firstNonEmpty(msg.OrderID, defaultFilter.OrderID),
+			TrackingNumber: firstNonEmpty(msg.TrackingNumber, defaultFilter.TrackingNumber),
+		}
+		if _, _, authErr := h.authorizeDeliveryAccess(ctx, userCtx, f); authErr != nil {
+			return h.sendError(directSend, appErrors.CodeForbidden, authErr.Error())
 		}
 		req := &dto.DeliveryStatusUpdateRequest{
-			DeliveryID:        firstNonEmpty(msg.DeliveryID, defaultFilter.DeliveryID),
-			OrderID:           firstNonEmpty(msg.OrderID, defaultFilter.OrderID),
-			TrackingNumber:    firstNonEmpty(msg.TrackingNumber, defaultFilter.TrackingNumber),
+			DeliveryID:        f.DeliveryID,
+			OrderID:           f.OrderID,
+			TrackingNumber:    f.TrackingNumber,
 			Status:            msg.Status,
 			Location:          msg.Location,
 			Notes:             msg.Notes,
@@ -221,61 +384,48 @@ func (h *Handler) handleClientMessage(ctx context.Context, defaultFilter Filter,
 			ActualDelivery:    msg.ActualDelivery,
 		}
 		if _, err := h.service.ProcessStatusUpdate(ctx, req); err != nil {
-			h.sendAppError(directSend, err)
+			return h.sendAppError(directSend, err)
 		}
+		return true
 
 	case "cancel":
 		if h.service == nil {
-			h.sendError(directSend, appErrors.CodeInternalError, "delivery service unavailable")
-			return
+			return h.sendError(directSend, appErrors.CodeInternalError, "delivery service unavailable")
 		}
-		deliveryID := firstNonEmpty(msg.DeliveryID, defaultFilter.DeliveryID)
-		orderID := firstNonEmpty(msg.OrderID, defaultFilter.OrderID)
-		if _, err := h.service.CancelDelivery(ctx, deliveryID, orderID, msg.Reason); err != nil {
-			h.sendAppError(directSend, err)
+		role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+		if role != auth.RoleDeliveryPartner && role != auth.RoleAdmin {
+			return h.sendError(directSend, appErrors.CodeForbidden, "insufficient permissions to cancel delivery")
 		}
+		f := Filter{
+			DeliveryID:     firstNonEmpty(msg.DeliveryID, defaultFilter.DeliveryID),
+			OrderID:        firstNonEmpty(msg.OrderID, defaultFilter.OrderID),
+			TrackingNumber: firstNonEmpty(msg.TrackingNumber, defaultFilter.TrackingNumber),
+		}
+		if _, _, authErr := h.authorizeDeliveryAccess(ctx, userCtx, f); authErr != nil {
+			return h.sendError(directSend, appErrors.CodeForbidden, authErr.Error())
+		}
+		if _, err := h.service.CancelDelivery(ctx, f.DeliveryID, f.OrderID, msg.Reason); err != nil {
+			return h.sendAppError(directSend, err)
+		}
+		return true
 
 	default:
-		h.sendError(directSend, appErrors.CodeBadRequest, "unsupported action: "+msg.Action)
+		return h.sendError(directSend, appErrors.CodeBadRequest, "unsupported action: "+msg.Action)
 	}
 }
 
-func (h *Handler) fetchSnapshot(ctx context.Context, f Filter) (TrackingEvent, bool) {
-	if h.service == nil {
-		return TrackingEvent{}, false
-	}
-	var d *model.Delivery
-	var err error
-	switch {
-	case f.OrderID != "":
-		d, err = h.service.GetDeliveryByOrderID(ctx, f.OrderID)
-	case f.TrackingNumber != "":
-		d, err = h.service.GetDeliveryByTrackingNumber(ctx, f.TrackingNumber)
-	case f.DeliveryID != "":
-		d, err = h.service.GetDeliveryByID(ctx, f.DeliveryID)
-	default:
-		return TrackingEvent{}, false
-	}
-	if err != nil || d == nil {
-		return TrackingEvent{}, false
-	}
-	return NewTrackingEvent(EventSnapshot, "", d, "", ""), true
-}
-
-func (h *Handler) sendAppError(directSend chan<- []byte, err error) {
+func (h *Handler) sendAppError(directSend chan<- []byte, err error) bool {
 	var transErr *model.InvalidStateTransitionError
 	if errors.As(err, &transErr) {
-		h.sendError(directSend, appErrors.CodeUnprocessableEntity, transErr.Error())
-		return
+		return h.sendError(directSend, appErrors.CodeUnprocessableEntity, transErr.Error())
 	}
 	if appErr := appErrors.AsAppError(err); appErr != nil {
-		h.sendError(directSend, appErr.Code, appErr.Message)
-		return
+		return h.sendError(directSend, appErr.Code, appErr.Message)
 	}
-	h.sendError(directSend, appErrors.CodeInternalError, err.Error())
+	return h.sendError(directSend, appErrors.CodeInternalError, err.Error())
 }
 
-func (h *Handler) sendError(directSend chan<- []byte, code, message string) {
+func (h *Handler) sendError(directSend chan<- []byte, code, message string) bool {
 	b, err := json.Marshal(TrackingEvent{
 		EventType: EventError,
 		Code:      code,
@@ -283,14 +433,20 @@ func (h *Handler) sendError(directSend chan<- []byte, code, message string) {
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	})
 	if err == nil {
-		trySend(directSend, b)
+		return h.trySend(directSend, b)
 	}
+	return true
 }
 
-func trySend(ch chan<- []byte, msg []byte) {
+func (h *Handler) trySend(ch chan<- []byte, msg []byte) bool {
+	timer := time.NewTimer(sendWait)
+	defer timer.Stop()
 	select {
 	case ch <- msg:
-	default:
+		return true
+	case <-timer.C:
+		h.logger.Warn("WebSocket direct send buffer full; closing connection for client resync")
+		return false
 	}
 }
 
@@ -301,6 +457,16 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func normalizeOrigins(origins []string) []string {
+	var out []string
+	for _, o := range origins {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func extractFilterFromRequest(r *http.Request) Filter {

@@ -1,7 +1,9 @@
 package routes_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,14 +15,43 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 )
 
-func TestDeliveryWSProxy_AuthAndRoleEnforcement(t *testing.T) {
+type mockDeliveryAuthorizer struct {
+	ownerID   string
+	partnerID string
+}
+
+func (m *mockDeliveryAuthorizer) Authorize(_ context.Context, userCtx *auth.UserContext, filter routes.WSFilter) (int, error) {
+	if filter.OrderID == "" && filter.DeliveryID == "" && filter.TrackingNumber == "" {
+		return http.StatusBadRequest, errors.New("identifier required")
+	}
+	role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+	if role == auth.RoleAdmin {
+		return http.StatusOK, nil
+	}
+	if role == auth.RoleDeliveryPartner {
+		if userCtx.PartnerID == m.partnerID || userCtx.UserID == m.partnerID {
+			return http.StatusOK, nil
+		}
+		return http.StatusForbidden, errors.New("forbidden: partner not assigned")
+	}
+	if userCtx.UserID == m.ownerID {
+		return http.StatusOK, nil
+	}
+	return http.StatusForbidden, errors.New("forbidden: not order owner")
+}
+
+func TestDeliveryWSProxy_AuthAuthorizationAndTokenStripping(t *testing.T) {
 	const jwtSecret = "test-ws-secret"
 
-	// Mock upstream delivery-service WebSocket server
+	var receivedUpstreamQuery string
+	var receivedAuthHeader string
+
 	upgrader := websocket.Upgrader{
 		CheckOrigin: func(r *http.Request) bool { return true },
 	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedUpstreamQuery = r.URL.RawQuery
+		receivedAuthHeader = r.Header.Get("Authorization")
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -46,35 +77,66 @@ func TestDeliveryWSProxy_AuthAndRoleEnforcement(t *testing.T) {
 	upstreamWSURL := "ws" + strings.TrimPrefix(upstream.URL, "http")
 
 	mux := http.NewServeMux()
-	routes.RegisterDeliveryWSRoutes(mux, upstreamWSURL, jwtSecret)
+	proxy := routes.NewDeliveryWSProxy(upstreamWSURL, jwtSecret, &mockDeliveryAuthorizer{
+		ownerID:   "cust-1",
+		partnerID: "partner-1",
+	}, "http://localhost:3000")
+	mux.HandleFunc("/ws/deliveries/tracking", proxy.ServeHTTP)
+	mux.HandleFunc("/ws/orders/", proxy.ServeHTTP)
+	mux.HandleFunc("/ws/deliveries/", proxy.ServeHTTP)
+
 	gw := httptest.NewServer(mux)
 	defer gw.Close()
 
-	gwWSURL := "ws" + strings.TrimPrefix(gw.URL, "http") + "/ws/orders/order-123/tracking"
+	gwBase := "ws" + strings.TrimPrefix(gw.URL, "http")
+	gwWSURL := gwBase + "/ws/orders/order-123/tracking"
 
 	// 1. Unauthenticated connection must be rejected with 401
 	_, resp, err := websocket.DefaultDialer.Dial(gwWSURL, nil)
-	if err == nil {
-		t.Fatal("expected unauthenticated websocket dial to fail")
-	}
-	if resp == nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 Unauthorized, got %v", resp)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized, got err=%v resp=%v", err, resp)
 	}
 
-	// 2. Customer can connect and receive snapshot, but cannot mutate status
-	custToken, err := auth.GenerateToken(auth.UserContext{
-		UserID: "cust-1",
-		Role:   auth.RoleCustomer,
-	}, jwtSecret, time.Hour)
-	if err != nil {
-		t.Fatalf("GenerateToken failed: %v", err)
+	// 2. Empty identifier (/ws/deliveries/tracking) must be rejected with 400
+	custToken, _ := auth.GenerateToken(auth.UserContext{UserID: "cust-1", Role: auth.RoleCustomer}, jwtSecret, time.Hour)
+	_, resp, err = websocket.DefaultDialer.Dial(gwBase+"/ws/deliveries/tracking?token="+custToken, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for empty filter, got err=%v resp=%v", err, resp)
 	}
 
-	custConn, _, err := websocket.DefaultDialer.Dial(gwWSURL+"?token="+custToken, nil)
+	// 3. Unauthorized customer (non-owner) must be rejected with 403
+	otherCustToken, _ := auth.GenerateToken(auth.UserContext{UserID: "cust-other", Role: auth.RoleCustomer}, jwtSecret, time.Hour)
+	_, resp, err = websocket.DefaultDialer.Dial(gwWSURL+"?token="+otherCustToken, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for non-owner customer, got err=%v resp=%v", err, resp)
+	}
+
+	// 4. Untrusted Origin must be rejected with 403
+	_, resp, err = websocket.DefaultDialer.Dial(gwWSURL, http.Header{
+		"Authorization": []string{"Bearer " + custToken},
+		"Origin":        []string{"https://evil.example.com"},
+	})
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for untrusted origin, got err=%v resp=%v", err, resp)
+	}
+
+	// 5. Authorized owner customer can connect, token query param is stripped from upstream URL,
+	//    and customer cannot mutate status.
+	custConn, _, err := websocket.DefaultDialer.Dial(gwWSURL+"?token="+custToken+"&foo=bar", nil)
 	if err != nil {
 		t.Fatalf("customer websocket dial failed: %v", err)
 	}
 	defer func() { _ = custConn.Close() }()
+
+	if strings.Contains(receivedUpstreamQuery, "token=") {
+		t.Fatalf("expected token query param to be stripped, got %q", receivedUpstreamQuery)
+	}
+	if receivedUpstreamQuery != "foo=bar" {
+		t.Fatalf("expected non-sensitive query param foo=bar to be preserved, got %q", receivedUpstreamQuery)
+	}
+	if receivedAuthHeader != "Bearer "+custToken {
+		t.Fatalf("expected Authorization header to be forwarded, got %q", receivedAuthHeader)
+	}
 
 	_ = custConn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	_, snapBytes, err := custConn.ReadMessage()
@@ -109,14 +171,12 @@ func TestDeliveryWSProxy_AuthAndRoleEnforcement(t *testing.T) {
 		t.Fatalf("expected FORBIDDEN error for customer update_status, got %v", errMsg)
 	}
 
-	// 3. Delivery partner can send update_status through the gateway proxy
-	partnerToken, err := auth.GenerateToken(auth.UserContext{
-		UserID: "partner-1",
-		Role:   auth.RoleDeliveryPartner,
+	// 6. Assigned delivery partner can send update_status through the gateway proxy
+	partnerToken, _ := auth.GenerateToken(auth.UserContext{
+		UserID:    "partner-1",
+		PartnerID: "partner-1",
+		Role:      auth.RoleDeliveryPartner,
 	}, jwtSecret, time.Hour)
-	if err != nil {
-		t.Fatalf("GenerateToken failed: %v", err)
-	}
 
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+partnerToken)
@@ -126,7 +186,6 @@ func TestDeliveryWSProxy_AuthAndRoleEnforcement(t *testing.T) {
 	}
 	defer func() { _ = partnerConn.Close() }()
 
-	// Drain snapshot
 	_ = partnerConn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, _, err := partnerConn.ReadMessage(); err != nil {
 		t.Fatalf("failed to read partner snapshot: %v", err)

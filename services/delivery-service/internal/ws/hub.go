@@ -135,6 +135,7 @@ func (h *Hub) ClientCount() int {
 }
 
 // Broadcast serializes the event and delivers it to all matching subscribers.
+// Slow consumers whose send buffer is full are disconnected so they can reconnect and resync.
 func (h *Hub) Broadcast(event TrackingEvent) {
 	if event.Timestamp == "" {
 		event.Timestamp = time.Now().UTC().Format(time.RFC3339)
@@ -144,8 +145,9 @@ func (h *Hub) Broadcast(event TrackingEvent) {
 		return
 	}
 
+	var slowClients []*Client
+
 	h.mu.RLock()
-	defer h.mu.RUnlock()
 	for c := range h.clients {
 		if !matchesFilter(c.filter, event) {
 			continue
@@ -153,8 +155,20 @@ func (h *Hub) Broadcast(event TrackingEvent) {
 		select {
 		case c.send <- payload:
 		default:
-			// Drop slow consumer message rather than blocking status updates.
+			slowClients = append(slowClients, c)
 		}
+	}
+	h.mu.RUnlock()
+
+	if len(slowClients) > 0 {
+		h.mu.Lock()
+		for _, c := range slowClients {
+			if _, ok := h.clients[c]; ok {
+				delete(h.clients, c)
+				close(c.send)
+			}
+		}
+		h.mu.Unlock()
 	}
 }
 
