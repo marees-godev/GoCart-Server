@@ -123,6 +123,27 @@ var (
 		},
 		[]string{"service"},
 	)
+
+	cacheRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "gocart",
+			Subsystem: "cache",
+			Name:      "requests_total",
+			Help:      "Total number of cache lookups partitioned by service, cache_name, and result (hit, miss, error).",
+		},
+		[]string{"service", "cache_name", "result"},
+	)
+
+	cacheOperationDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: "gocart",
+			Subsystem: "cache",
+			Name:      "operation_duration_seconds",
+			Help:      "Histogram of cache operation latency in seconds.",
+			Buckets:   []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5},
+		},
+		[]string{"service", "cache_name", "operation"},
+	)
 )
 
 func init() {
@@ -138,6 +159,8 @@ func init() {
 		outboxPublishingErrorsTotal,
 		outboxLagSeconds,
 		outboxPendingCount,
+		cacheRequestsTotal,
+		cacheOperationDuration,
 	)
 }
 
@@ -182,6 +205,15 @@ func RecordOutboxLag(service string, duration time.Duration) {
 
 func SetOutboxPendingCount(service string, count float64) {
 	outboxPendingCount.WithLabelValues(service).Set(count)
+}
+
+func RecordCacheRequest(service, cacheName, result string, duration time.Duration) {
+	cacheRequestsTotal.WithLabelValues(service, cacheName, result).Inc()
+	cacheOperationDuration.WithLabelValues(service, cacheName, "get").Observe(duration.Seconds())
+}
+
+func RecordCacheOperation(service, cacheName, operation string, duration time.Duration) {
+	cacheOperationDuration.WithLabelValues(service, cacheName, operation).Observe(duration.Seconds())
 }
 
 func Handler() http.Handler {

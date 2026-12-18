@@ -4,8 +4,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
+	pkgredis "github.com/marees-godev/GoCart-Server/pkg/redis"
 )
 
 type Config struct {
@@ -13,9 +15,20 @@ type Config struct {
 	HTTP     HTTPConfig
 	GRPC     GRPCConfig
 	Database DatabaseConfig
+	Redis    pkgredis.Config
+	Cache    CacheConfig
 	Kafka    KafkaConfig
 	Logger   LoggerConfig
 	Tracing  TracingConfig
+}
+
+type CacheConfig struct {
+	Enabled           bool
+	PreferencesTTL    time.Duration
+	RecentlyViewedTTL time.Duration
+	PurchasedTTL      time.Duration
+	PopularTTL        time.Duration
+	ActivitiesTTL     time.Duration
 }
 
 type LoggerConfig struct {
@@ -84,6 +97,15 @@ func Load() *Config {
 			AutoMigrate:    getEnvAsBool("DB_AUTO_MIGRATE", true),
 			MigrationsPath: getEnv("DB_MIGRATIONS_PATH", "./migrations"),
 		},
+		Redis: pkgredis.LoadConfigFromEnv("PERSONALIZATION"),
+		Cache: CacheConfig{
+			Enabled:           getEnvAsBool("CACHE_ENABLED", true),
+			PreferencesTTL:    getEnvAsDuration("CACHE_PREFERENCES_TTL", 15*time.Minute),
+			RecentlyViewedTTL: getEnvAsDuration("CACHE_RECENTLY_VIEWED_TTL", 10*time.Minute),
+			PurchasedTTL:      getEnvAsDuration("CACHE_PURCHASED_TTL", 30*time.Minute),
+			PopularTTL:        getEnvAsDuration("CACHE_POPULAR_TTL", 10*time.Minute),
+			ActivitiesTTL:     getEnvAsDuration("CACHE_ACTIVITIES_TTL", 5*time.Minute),
+		},
 		Kafka: KafkaConfig{
 			Brokers:  brokers,
 			ClientID: getEnv("KAFKA_CLIENT_ID", "personalization-service"),
@@ -124,6 +146,16 @@ func getEnvAsBool(key string, defaultVal bool) bool {
 		b, err := strconv.ParseBool(val)
 		if err == nil {
 			return b
+		}
+	}
+	return defaultVal
+}
+
+func getEnvAsDuration(key string, defaultVal time.Duration) time.Duration {
+	if val := os.Getenv(key); val != "" {
+		d, err := time.ParseDuration(val)
+		if err == nil && d > 0 {
+			return d
 		}
 	}
 	return defaultVal

@@ -3,16 +3,20 @@ package service_test
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/marees-godev/GoCart-Server/contracts/events"
+	pkgredis "github.com/marees-godev/GoCart-Server/pkg/redis"
 	"github.com/marees-godev/GoCart-Server/services/personalization-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/personalization-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/personalization-service/internal/service"
 )
 
 type mockActivityRepo struct {
+	mu        sync.Mutex
 	processed map[string]bool
 	saved     []*model.CustomerActivity
 
@@ -21,6 +25,9 @@ type mockActivityRepo struct {
 	lastLimit     int
 	lastOffset    int
 
+	prefsCalls   int
+	popularCalls int
+
 	purchased []*dto.PurchasedProduct
 	popular   []*dto.PopularProduct
 	prefs     []*dto.CustomerPreference
@@ -28,10 +35,14 @@ type mockActivityRepo struct {
 }
 
 func (m *mockActivityRepo) IsEventProcessed(_ context.Context, eventID string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return m.processed[eventID], nil
 }
 
 func (m *mockActivityRepo) SaveActivity(_ context.Context, eventID string, act *model.CustomerActivity) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.processed == nil {
 		m.processed = make(map[string]bool)
 	}
@@ -41,26 +52,40 @@ func (m *mockActivityRepo) SaveActivity(_ context.Context, eventID string, act *
 }
 
 func (m *mockActivityRepo) GetCustomerActivities(_ context.Context, userID, sessionID string, limit, offset int) ([]*model.CustomerActivity, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.lastUserID, m.lastSessionID, m.lastLimit, m.lastOffset = userID, sessionID, limit, offset
 	return m.saved, len(m.saved), nil
 }
 
 func (m *mockActivityRepo) GetRecentlyViewedProducts(_ context.Context, userID, sessionID string, limit, offset int) ([]*dto.RecentlyViewedProduct, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.lastUserID, m.lastSessionID, m.lastLimit, m.lastOffset = userID, sessionID, limit, offset
 	return m.viewed, len(m.viewed), nil
 }
 
 func (m *mockActivityRepo) GetCategoryPreference(_ context.Context, userID, sessionID string, limit, offset int) ([]*dto.CustomerPreference, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prefsCalls++
 	m.lastUserID, m.lastSessionID, m.lastLimit, m.lastOffset = userID, sessionID, limit, offset
-	return m.prefs, nil
+	out := make([]*dto.CustomerPreference, len(m.prefs))
+	copy(out, m.prefs)
+	return out, nil
 }
 
 func (m *mockActivityRepo) GetPurchasedProducts(_ context.Context, userID, sessionID string, limit, offset int) ([]*dto.PurchasedProduct, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.lastUserID, m.lastSessionID, m.lastLimit, m.lastOffset = userID, sessionID, limit, offset
 	return m.purchased, len(m.purchased), nil
 }
 
 func (m *mockActivityRepo) GetPopularProducts(_ context.Context, limit, offset int) ([]*dto.PopularProduct, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.popularCalls++
 	m.lastLimit, m.lastOffset = limit, offset
 	return m.popular, len(m.popular), nil
 }
@@ -166,5 +191,122 @@ func TestTrackActivity_DirectSaveWhenProducerNil(t *testing.T) {
 	}
 	if len(repo.saved) != 1 || *repo.saved[0].ProductID != "prod-1" || repo.saved[0].EventType != "PRODUCT_VIEWED" {
 		t.Fatalf("expected direct save of PRODUCT_VIEWED for prod-1, got %+v", repo.saved)
+	}
+}
+
+func setupTestCache(t *testing.T) (*miniredis.Miniredis, *pkgredis.Client, service.CacheConfig) {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	client, err := pkgredis.New(context.Background(), pkgredis.Config{
+		Host: mr.Host(),
+		Port: mr.Port(),
+	})
+	if err != nil {
+		t.Fatalf("failed to create test redis client: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	return mr, client, service.CacheConfig{
+		Enabled:           true,
+		PreferencesTTL:    10 * time.Minute,
+		RecentlyViewedTTL: 10 * time.Minute,
+		PurchasedTTL:      10 * time.Minute,
+		PopularTTL:        10 * time.Minute,
+		ActivitiesTTL:     5 * time.Minute,
+	}
+}
+
+func TestRecommendationCache_HitAndMiss(t *testing.T) {
+	ctx := context.Background()
+	_, client, cacheCfg := setupTestCache(t)
+
+	repo := &mockActivityRepo{
+		prefs: []*dto.CustomerPreference{{CategoryID: "cat-1", Score: 9.5}},
+	}
+	svc := service.NewPersonalizationServiceWithCache(repo, nil, client, cacheCfg, slog.New(slog.DiscardHandler))
+
+	first, err := svc.GetCategoryPreference(ctx, "user-cache-1", "", 10, 0)
+	if err != nil {
+		t.Fatalf("first GetCategoryPreference failed: %v", err)
+	}
+	if len(first) != 1 || first[0].CategoryID != "cat-1" {
+		t.Fatalf("unexpected first prefs: %+v", first)
+	}
+
+	second, err := svc.GetCategoryPreference(ctx, "user-cache-1", "", 10, 0)
+	if err != nil {
+		t.Fatalf("second GetCategoryPreference failed: %v", err)
+	}
+	if len(second) != 1 || second[0].CategoryID != "cat-1" {
+		t.Fatalf("unexpected second prefs: %+v", second)
+	}
+
+	repo.mu.Lock()
+	calls := repo.prefsCalls
+	repo.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("expected repo to be called once (cache hit on second call), got %d", calls)
+	}
+}
+
+func TestRecommendationCache_InvalidationOnPreferenceChange(t *testing.T) {
+	ctx := context.Background()
+	_, client, cacheCfg := setupTestCache(t)
+
+	repo := &mockActivityRepo{
+		processed: make(map[string]bool),
+		prefs:     []*dto.CustomerPreference{{CategoryID: "cat-old", Score: 5.0}},
+	}
+	svc := service.NewPersonalizationServiceWithCache(repo, nil, client, cacheCfg, slog.New(slog.DiscardHandler))
+
+	initial, err := svc.GetCategoryPreference(ctx, "user-inv-1", "", 10, 0)
+	if err != nil || len(initial) != 1 || initial[0].CategoryID != "cat-old" {
+		t.Fatalf("unexpected initial prefs: %+v, err=%v", initial, err)
+	}
+
+	repo.mu.Lock()
+	repo.prefs = []*dto.CustomerPreference{{CategoryID: "cat-new", Score: 12.0}}
+	repo.mu.Unlock()
+
+	env, err := events.NewEventEnvelope(events.EventTypeProductPurchased, "order-service", events.CustomerActivityEvent{
+		UserID:     "user-inv-1",
+		EventType:  events.EventTypeProductPurchased,
+		ProductID:  "prod-1",
+		CategoryID: "cat-new",
+		Timestamp:  time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("failed creating envelope: %v", err)
+	}
+	if err := svc.ProcessEvent(ctx, env); err != nil {
+		t.Fatalf("ProcessEvent failed: %v", err)
+	}
+
+	updated, err := svc.GetCategoryPreference(ctx, "user-inv-1", "", 10, 0)
+	if err != nil {
+		t.Fatalf("updated GetCategoryPreference failed: %v", err)
+	}
+	if len(updated) != 1 || updated[0].CategoryID != "cat-new" {
+		t.Fatalf("expected invalidated/refreshed prefs cat-new, got %+v", updated)
+	}
+}
+
+func TestRecommendationCache_FallbackWhenRedisUnavailable(t *testing.T) {
+	ctx := context.Background()
+	mr, client, cacheCfg := setupTestCache(t)
+
+	repo := &mockActivityRepo{
+		popular: []*dto.PopularProduct{{ProductID: "prod-pop", PopularityScore: 42}},
+	}
+	svc := service.NewPersonalizationServiceWithCache(repo, nil, client, cacheCfg, slog.New(slog.DiscardHandler))
+
+	mr.Close()
+
+	items, total, err := svc.GetPopularProducts(ctx, 10, 0)
+	if err != nil {
+		t.Fatalf("expected fallback to DB when Redis is down, got error: %v", err)
+	}
+	if total != 1 || len(items) != 1 || items[0].ProductID != "prod-pop" {
+		t.Fatalf("unexpected fallback items: %+v", items)
 	}
 }
