@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -32,6 +33,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/repository"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/service"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/worker"
+	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/ws"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 )
@@ -129,7 +131,8 @@ func main() {
 		log.Warn("Failed to initialize inventory service gRPC client", "error", err)
 	}
 	gstinClient := gstinClientPkg.NewGSTINClient(cfg.GSTIN)
-	deliveryService := service.NewDeliveryService(deliveryRepo, orderClient, inventoryClient, gstinClient, log)
+	wsHub := ws.NewHub()
+	deliveryService := service.NewDeliveryService(deliveryRepo, orderClient, inventoryClient, gstinClient, wsHub, log)
 
 	// 8. Start delivery partner retention worker (30-day deactivation auto-soft-delete)
 	retentionWorker := worker.NewRetentionWorker(deliveryService, cfg.Retention.Interval, cfg.Retention.Period)
@@ -195,6 +198,22 @@ func main() {
 	deliveryHandler := handler.NewDeliveryHandler(deliveryService)
 	deliveryHandler.RegisterRoutes(app)
 
+	// WebSocket server for real-time delivery tracking
+	wsMux := http.NewServeMux()
+	wsHandler := ws.NewHandler(wsHub, deliveryService, log)
+	wsHandler.RegisterRoutes(wsMux)
+	wsServer := &http.Server{
+		Addr:              fmt.Sprintf(":%s", cfg.WS.Port),
+		Handler:           wsMux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		log.Info("WebSocket server listening", "service", cfg.App.Name, "port", cfg.WS.Port)
+		if err := wsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("WebSocket server failed", "error", err)
+		}
+	}()
+
 	// 11. Setup gRPC server
 	grpcServer := grpc.NewServer(
 		grpc.UnaryInterceptor(grpcclient.UnaryServerInterceptor()),
@@ -230,6 +249,12 @@ func main() {
 	log.Info("Shutting down service gracefully", "service", cfg.App.Name)
 
 	grpcServer.GracefulStop()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	if err := wsServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("Failed to gracefully shutdown WebSocket server", "error", err)
+	}
 
 	if err := app.Shutdown(); err != nil {
 		log.Error("Failed to gracefully shutdown HTTP server", "error", err)

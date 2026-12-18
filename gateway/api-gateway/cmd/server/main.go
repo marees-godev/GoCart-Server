@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/adaptor"
@@ -123,6 +126,20 @@ func main() {
 	gqlHandler.RegisterRoutes(app)
 	routes.RegisterNotificationRoutes(app, grpcClients)
 
+	wsMux := http.NewServeMux()
+	routes.RegisterDeliveryWSRoutes(wsMux, cfg.WS.DeliveryServiceWSURL, cfg.JWT.Secret)
+	wsServer := &http.Server{
+		Addr:              fmt.Sprintf(":%s", cfg.WS.Port),
+		Handler:           wsMux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		log.Info("API Gateway WebSocket server listening", "service", cfg.App.Name, "port", cfg.WS.Port)
+		if err := wsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("API Gateway WebSocket server failed", "error", err)
+		}
+	}()
+
 	if cfg.GraphQL.PlaygroundEnabled {
 		playgroundHandler := gwGraphQL.PlaygroundHandler("GoCart API Gateway GraphQL", "/graphql")
 		app.Get("/playground", adaptor.HTTPHandler(playgroundHandler))
@@ -139,6 +156,12 @@ func main() {
 
 	<-ctx.Done()
 	log.Info("Shutting down API Gateway gracefully", "service", cfg.App.Name)
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	if err := wsServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("Failed to gracefully shutdown WebSocket server", "error", err)
+	}
 
 	if err := app.Shutdown(); err != nil {
 		log.Error("Failed to gracefully shutdown HTTP server", "error", err)

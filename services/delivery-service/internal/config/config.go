@@ -13,6 +13,7 @@ import (
 type Config struct {
 	App      AppConfig
 	HTTP     HTTPConfig
+	WS       WSConfig
 	GRPC     GRPCConfig
 	Database DatabaseConfig
 	Logger   LoggerConfig
@@ -78,6 +79,10 @@ type HTTPConfig struct {
 	Port string
 }
 
+type WSConfig struct {
+	Port string
+}
+
 type DatabaseConfig struct {
 	URL            string
 	MaxConns       int32
@@ -113,6 +118,9 @@ func LoadEnv() *Config {
 		},
 		HTTP: HTTPConfig{
 			Port: GetEnv("PORT", "9050"),
+		},
+		WS: WSConfig{
+			Port: GetEnv("WS_PORT", "9051"),
 		},
 		GRPC: GRPCConfig{
 			Port: GetEnv("GRPC_PORT", "50061"),

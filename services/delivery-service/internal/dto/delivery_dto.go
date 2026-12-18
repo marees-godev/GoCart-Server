@@ -6,16 +6,28 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
 )
 
+type TrackingUpdateResponse struct {
+	ID         string               `json:"id"`
+	DeliveryID string               `json:"delivery_id"`
+	Status     model.DeliveryStatus `json:"status"`
+	Location   string               `json:"location,omitempty"`
+	Notes      string               `json:"notes,omitempty"`
+	CreatedAt  string               `json:"created_at"`
+}
+
 type TrackingResponse struct {
-	OrderID           string                `json:"order_id"`
-	TrackingNumber    string                `json:"tracking_number"`
-	DeliveryPartner   string                `json:"delivery_partner"`
-	Status            model.DeliveryStatus  `json:"status"`
-	ShippingAddress   model.ShippingAddress `json:"shipping_address"`
-	ShippingAddressID string                `json:"shipping_address_id,omitempty"`
-	EstimatedDelivery *string               `json:"estimated_delivery,omitempty"`
-	ActualDelivery    *string               `json:"actual_delivery,omitempty"`
-	UpdatedAt         string                `json:"updated_at"`
+	ID                string                   `json:"id,omitempty"`
+	OrderID           string                   `json:"order_id"`
+	TrackingNumber    string                   `json:"tracking_number"`
+	DeliveryPartner   string                   `json:"delivery_partner"`
+	Status            model.DeliveryStatus     `json:"status"`
+	ShippingAddress   model.ShippingAddress    `json:"shipping_address"`
+	ShippingAddressID string                   `json:"shipping_address_id,omitempty"`
+	EstimatedDelivery *string                  `json:"estimated_delivery,omitempty"`
+	ActualDelivery    *string                  `json:"actual_delivery,omitempty"`
+	TrackingUpdates   []TrackingUpdateResponse `json:"tracking_updates,omitempty"`
+	CreatedAt         string                   `json:"created_at,omitempty"`
+	UpdatedAt         string                   `json:"updated_at"`
 }
 
 func FromDelivery(d *model.Delivery) *TrackingResponse {
@@ -23,6 +35,7 @@ func FromDelivery(d *model.Delivery) *TrackingResponse {
 		return nil
 	}
 	res := &TrackingResponse{
+		ID:                d.ID,
 		OrderID:           d.OrderID,
 		TrackingNumber:    d.TrackingNumber,
 		DeliveryPartner:   d.DeliveryPartner,
@@ -31,6 +44,9 @@ func FromDelivery(d *model.Delivery) *TrackingResponse {
 		ShippingAddressID: d.ShippingAddressID,
 		UpdatedAt:         d.UpdatedAt.Format(time.RFC3339),
 	}
+	if !d.CreatedAt.IsZero() {
+		res.CreatedAt = d.CreatedAt.Format(time.RFC3339)
+	}
 	if d.EstimatedDelivery != nil {
 		est := d.EstimatedDelivery.Format(time.RFC3339)
 		res.EstimatedDelivery = &est
@@ -38,6 +54,16 @@ func FromDelivery(d *model.Delivery) *TrackingResponse {
 	if d.ActualDelivery != nil {
 		act := d.ActualDelivery.Format(time.RFC3339)
 		res.ActualDelivery = &act
+	}
+	for _, u := range d.TrackingUpdates {
+		res.TrackingUpdates = append(res.TrackingUpdates, TrackingUpdateResponse{
+			ID:         u.ID,
+			DeliveryID: u.DeliveryID,
+			Status:     u.Status,
+			Location:   u.Location,
+			Notes:      u.Notes,
+			CreatedAt:  u.CreatedAt.Format(time.RFC3339),
+		})
 	}
 	return res
 }
