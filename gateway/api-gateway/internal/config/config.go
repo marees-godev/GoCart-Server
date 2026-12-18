@@ -15,6 +15,7 @@ import (
 type Config struct {
 	App                         AppConfig
 	HTTP                        HTTPConfig
+	WS                          WSConfig
 	Services                    ServicesConfig
 	Logger                      LoggerConfig
 	Tracing                     TracingConfig
@@ -43,6 +44,11 @@ type AppConfig struct {
 
 type HTTPConfig struct {
 	Port string
+}
+
+type WSConfig struct {
+	Port                 string
+	DeliveryServiceWSURL string
 }
 
 type ServicesConfig struct {
@@ -134,6 +140,10 @@ func LoadEnv() *Config {
 		},
 		HTTP: HTTPConfig{
 			Port: GetEnv("PORT", "8080"),
+		},
+		WS: WSConfig{
+			Port:                 GetEnv("WS_PORT", "8081"),
+			DeliveryServiceWSURL: GetEnv("DELIVERY_SERVICE_WS_URL", "ws://localhost:9051"),
 		},
 		Services: ServicesConfig{
 			UserServiceAddr:    userServiceAddr,

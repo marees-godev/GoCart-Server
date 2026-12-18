@@ -15,6 +15,14 @@ enum PartnerApprovalStatus {
   APPEALED
 }
 
+type DeliveryTrackingUpdate {
+  id: ID!
+  status: DeliveryStatus!
+  location: String
+  notes: String
+  createdAt: String!
+}
+
 type Delivery {
   id: ID!
   orderId: String!
@@ -26,6 +34,7 @@ type Delivery {
   shippingAddress: String
   shippingAddressId: String
   contactNumber: String
+  trackingUpdates: [DeliveryTrackingUpdate!]!
   createdAt: String
   updatedAt: String
 }

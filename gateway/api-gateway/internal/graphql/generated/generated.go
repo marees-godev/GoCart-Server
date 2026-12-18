@@ -242,6 +242,7 @@ type ComplexityRoot struct {
 		ShippingAddressID   func(childComplexity int) int
 		Status              func(childComplexity int) int
 		TrackingNumber      func(childComplexity int) int
+		TrackingUpdates     func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
 	}
 
@@ -275,6 +276,14 @@ type ComplexityRoot struct {
 		PartnerID          func(childComplexity int) int
 		RejectionReason    func(childComplexity int) int
 		UpdatedAt          func(childComplexity int) int
+	}
+
+	DeliveryTrackingUpdate struct {
+		CreatedAt func(childComplexity int) int
+		ID        func(childComplexity int) int
+		Location  func(childComplexity int) int
+		Notes     func(childComplexity int) int
+		Status    func(childComplexity int) int
 	}
 
 	DiscountFacetCount struct {
@@ -2229,6 +2238,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Delivery.TrackingNumber(childComplexity), true
 
+	case "Delivery.trackingUpdates":
+		if e.complexity.Delivery.TrackingUpdates == nil {
+			break
+		}
+
+		return e.complexity.Delivery.TrackingUpdates(childComplexity), true
+
 	case "Delivery.updatedAt":
 		if e.complexity.Delivery.UpdatedAt == nil {
 			break
@@ -2396,6 +2412,41 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.DeliveryPartnerProfile.UpdatedAt(childComplexity), true
+
+	case "DeliveryTrackingUpdate.createdAt":
+		if e.complexity.DeliveryTrackingUpdate.CreatedAt == nil {
+			break
+		}
+
+		return e.complexity.DeliveryTrackingUpdate.CreatedAt(childComplexity), true
+
+	case "DeliveryTrackingUpdate.id":
+		if e.complexity.DeliveryTrackingUpdate.ID == nil {
+			break
+		}
+
+		return e.complexity.DeliveryTrackingUpdate.ID(childComplexity), true
+
+	case "DeliveryTrackingUpdate.location":
+		if e.complexity.DeliveryTrackingUpdate.Location == nil {
+			break
+		}
+
+		return e.complexity.DeliveryTrackingUpdate.Location(childComplexity), true
+
+	case "DeliveryTrackingUpdate.notes":
+		if e.complexity.DeliveryTrackingUpdate.Notes == nil {
+			break
+		}
+
+		return e.complexity.DeliveryTrackingUpdate.Notes(childComplexity), true
+
+	case "DeliveryTrackingUpdate.status":
+		if e.complexity.DeliveryTrackingUpdate.Status == nil {
+			break
+		}
+
+		return e.complexity.DeliveryTrackingUpdate.Status(childComplexity), true
 
 	case "DiscountFacetCount.count":
 		if e.complexity.DiscountFacetCount.Count == nil {
@@ -8468,6 +8519,14 @@ enum PartnerApprovalStatus {
   APPEALED
 }
 
+type DeliveryTrackingUpdate {
+  id: ID!
+  status: DeliveryStatus!
+  location: String
+  notes: String
+  createdAt: String!
+}
+
 type Delivery {
   id: ID!
   orderId: String!
@@ -8479,6 +8538,7 @@ type Delivery {
   shippingAddress: String
   shippingAddressId: String
   contactNumber: String
+  trackingUpdates: [DeliveryTrackingUpdate!]!
   createdAt: String
   updatedAt: String
 }
@@ -18838,6 +18898,62 @@ func (ec *executionContext) fieldContext_Delivery_contactNumber(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Delivery_trackingUpdates(ctx context.Context, field graphql.CollectedField, obj *model.Delivery) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Delivery_trackingUpdates(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TrackingUpdates, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.DeliveryTrackingUpdate)
+	fc.Result = res
+	return ec.marshalNDeliveryTrackingUpdate2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryTrackingUpdateᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Delivery_trackingUpdates(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_DeliveryTrackingUpdate_id(ctx, field)
+			case "status":
+				return ec.fieldContext_DeliveryTrackingUpdate_status(ctx, field)
+			case "location":
+				return ec.fieldContext_DeliveryTrackingUpdate_location(ctx, field)
+			case "notes":
+				return ec.fieldContext_DeliveryTrackingUpdate_notes(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_DeliveryTrackingUpdate_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DeliveryTrackingUpdate", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Delivery_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.Delivery) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Delivery_createdAt(ctx, field)
 	if err != nil {
@@ -18979,6 +19095,8 @@ func (ec *executionContext) fieldContext_DeliveryList_deliveries(_ context.Conte
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -19912,6 +20030,220 @@ func (ec *executionContext) _DeliveryPartnerProfile_updatedAt(ctx context.Contex
 func (ec *executionContext) fieldContext_DeliveryPartnerProfile_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DeliveryPartnerProfile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryTrackingUpdate_id(ctx context.Context, field graphql.CollectedField, obj *model.DeliveryTrackingUpdate) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DeliveryTrackingUpdate_id(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.ID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DeliveryTrackingUpdate_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryTrackingUpdate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryTrackingUpdate_status(ctx context.Context, field graphql.CollectedField, obj *model.DeliveryTrackingUpdate) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DeliveryTrackingUpdate_status(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Status, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(model.DeliveryStatus)
+	fc.Result = res
+	return ec.marshalNDeliveryStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryStatus(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DeliveryTrackingUpdate_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryTrackingUpdate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DeliveryStatus does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryTrackingUpdate_location(ctx context.Context, field graphql.CollectedField, obj *model.DeliveryTrackingUpdate) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DeliveryTrackingUpdate_location(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Location, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DeliveryTrackingUpdate_location(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryTrackingUpdate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryTrackingUpdate_notes(ctx context.Context, field graphql.CollectedField, obj *model.DeliveryTrackingUpdate) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DeliveryTrackingUpdate_notes(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Notes, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DeliveryTrackingUpdate_notes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryTrackingUpdate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryTrackingUpdate_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.DeliveryTrackingUpdate) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DeliveryTrackingUpdate_createdAt(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CreatedAt, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DeliveryTrackingUpdate_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryTrackingUpdate",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -28104,6 +28436,8 @@ func (ec *executionContext) fieldContext_Mutation_createDelivery(ctx context.Con
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -28206,6 +28540,8 @@ func (ec *executionContext) fieldContext_Mutation_updateDeliveryStatus(ctx conte
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -28307,6 +28643,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelDelivery(ctx context.Con
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -45892,6 +46230,8 @@ func (ec *executionContext) fieldContext_Query_delivery(ctx context.Context, fie
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -45990,6 +46330,8 @@ func (ec *executionContext) fieldContext_Query_deliveryByTracking(ctx context.Co
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -46088,6 +46430,8 @@ func (ec *executionContext) fieldContext_Query_deliveryByOrder(ctx context.Conte
 				return ec.fieldContext_Delivery_shippingAddressId(ctx, field)
 			case "contactNumber":
 				return ec.fieldContext_Delivery_contactNumber(ctx, field)
+			case "trackingUpdates":
+				return ec.fieldContext_Delivery_trackingUpdates(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_Delivery_createdAt(ctx, field)
 			case "updatedAt":
@@ -66345,6 +66689,11 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			out.Values[i] = ec._Delivery_shippingAddressId(ctx, field, obj)
 		case "contactNumber":
 			out.Values[i] = ec._Delivery_contactNumber(ctx, field, obj)
+		case "trackingUpdates":
+			out.Values[i] = ec._Delivery_trackingUpdates(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createdAt":
 			out.Values[i] = ec._Delivery_createdAt(ctx, field, obj)
 		case "updatedAt":
@@ -66530,6 +66879,59 @@ func (ec *executionContext) _DeliveryPartnerProfile(ctx context.Context, sel ast
 			out.Values[i] = ec._DeliveryPartnerProfile_createdAt(ctx, field, obj)
 		case "updatedAt":
 			out.Values[i] = ec._DeliveryPartnerProfile_updatedAt(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var deliveryTrackingUpdateImplementors = []string{"DeliveryTrackingUpdate"}
+
+func (ec *executionContext) _DeliveryTrackingUpdate(ctx context.Context, sel ast.SelectionSet, obj *model.DeliveryTrackingUpdate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryTrackingUpdateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryTrackingUpdate")
+		case "id":
+			out.Values[i] = ec._DeliveryTrackingUpdate_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._DeliveryTrackingUpdate_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "location":
+			out.Values[i] = ec._DeliveryTrackingUpdate_location(ctx, field, obj)
+		case "notes":
+			out.Values[i] = ec._DeliveryTrackingUpdate_notes(ctx, field, obj)
+		case "createdAt":
+			out.Values[i] = ec._DeliveryTrackingUpdate_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -74765,6 +75167,60 @@ func (ec *executionContext) unmarshalNDeliveryStatus2githubᚗcomᚋmareesᚑgod
 
 func (ec *executionContext) marshalNDeliveryStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryStatus(ctx context.Context, sel ast.SelectionSet, v model.DeliveryStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNDeliveryTrackingUpdate2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryTrackingUpdateᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DeliveryTrackingUpdate) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNDeliveryTrackingUpdate2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryTrackingUpdate(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDeliveryTrackingUpdate2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDeliveryTrackingUpdate(ctx context.Context, sel ast.SelectionSet, v *model.DeliveryTrackingUpdate) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DeliveryTrackingUpdate(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNDiscountFacetCount2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDiscountFacetCountᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DiscountFacetCount) graphql.Marshaler {

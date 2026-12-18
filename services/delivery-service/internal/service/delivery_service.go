@@ -22,6 +22,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/repository"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/service/shipping_fee"
+	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/ws"
 )
 
 type DeliveryService interface {
@@ -60,6 +61,7 @@ type deliveryService struct {
 	inventoryClient client.InventoryClient
 	gstinClient     gstinClientPkg.GSTINClient
 	shippingEngine  *shipping_fee.Engine
+	wsHub           *ws.Hub
 	logger          *slog.Logger
 }
 
@@ -85,6 +87,8 @@ func NewDeliveryService(repo repository.DeliveryRepository, args ...any) Deliver
 			if v != nil {
 				s.shippingEngine = v
 			}
+		case *ws.Hub:
+			s.wsHub = v
 		case *slog.Logger:
 			if v != nil {
 				s.logger = v
@@ -279,9 +283,11 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 
 	persisted, err := s.repo.GetByOrderID(ctx, orderID)
 	if err == nil && persisted != nil {
+		s.broadcastTrackingEvent(ws.EventCreated, "", persisted, persisted.ShippingAddress.City, "Delivery record created")
 		return persisted, nil
 	}
 
+	s.broadcastTrackingEvent(ws.EventCreated, "", delivery, delivery.ShippingAddress.City, "Delivery record created")
 	return delivery, nil
 }
 
@@ -463,7 +469,11 @@ func (s *deliveryService) ProcessStatusUpdate(ctx context.Context, req *dto.Deli
 	if delivery.Status == cleanStatus {
 		s.logger.Info("Delivery is already in target status (idempotent)", slog.String("delivery_id", delivery.ID), slog.String("status", string(cleanStatus)))
 		if req.EstimatedDelivery != nil || req.ActualDelivery != nil {
-			return s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, req.EstimatedDelivery, req.ActualDelivery, req.Location, req.Notes)
+			updated, uErr := s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, req.EstimatedDelivery, req.ActualDelivery, req.Location, req.Notes)
+			if uErr == nil && updated != nil {
+				s.broadcastTrackingEvent(ws.EventStatusChanged, delivery.Status, updated, req.Location, req.Notes)
+			}
+			return updated, uErr
 		}
 		return delivery, nil
 	}
@@ -484,8 +494,13 @@ func (s *deliveryService) ProcessStatusUpdate(ctx context.Context, req *dto.Deli
 		actDelivery = &now
 	}
 
+	prevStatus := delivery.Status
 	s.logger.Info("Processing delivery status update", slog.String("delivery_id", delivery.ID), slog.String("current", string(delivery.Status)), slog.String("target", string(cleanStatus)))
-	return s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, req.EstimatedDelivery, actDelivery, req.Location, req.Notes)
+	updated, uErr := s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, req.EstimatedDelivery, actDelivery, req.Location, req.Notes)
+	if uErr == nil && updated != nil {
+		s.broadcastTrackingEvent(ws.EventStatusChanged, prevStatus, updated, req.Location, req.Notes)
+	}
+	return updated, uErr
 }
 
 func (s *deliveryService) CancelDelivery(ctx context.Context, deliveryID, orderID, reason string) (*model.Delivery, error) {
@@ -536,8 +551,20 @@ func (s *deliveryService) CancelDelivery(ctx context.Context, deliveryID, orderI
 		cleanReason = "Cancelled prior to carrier pickup"
 	}
 
+	prevStatus := delivery.Status
 	s.logger.Info("Cancelling delivery prior to pickup", slog.String("delivery_id", delivery.ID), slog.String("reason", cleanReason))
-	return s.repo.UpdateStatusWithDetails(ctx, delivery.ID, model.StatusCancelled, nil, nil, "", cleanReason)
+	updated, uErr := s.repo.UpdateStatusWithDetails(ctx, delivery.ID, model.StatusCancelled, nil, nil, "", cleanReason)
+	if uErr == nil && updated != nil {
+		s.broadcastTrackingEvent(ws.EventCancelled, prevStatus, updated, "", cleanReason)
+	}
+	return updated, uErr
+}
+
+func (s *deliveryService) broadcastTrackingEvent(eventType string, prevStatus model.DeliveryStatus, d *model.Delivery, location, notes string) {
+	if s.wsHub == nil || d == nil {
+		return
+	}
+	s.wsHub.Broadcast(ws.NewTrackingEvent(eventType, prevStatus, d, location, notes))
 }
 
 func (s *deliveryService) CalculateShippingFee(ctx context.Context, req *shipping_fee.CalculationRequest) (*shipping_fee.CalculationResult, error) {

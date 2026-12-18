@@ -239,6 +239,12 @@ func (r *pgDeliveryRepository) Create(ctx context.Context, delivery *model.Deliv
 		return appErrors.Internal(err, "failed to insert delivery record")
 	}
 
+	// Record initial tracking update for CREATED status
+	_, _ = tx.Exec(ctx, `
+		INSERT INTO delivery_tracking_updates (delivery_id, status, location, notes, created_at)
+		VALUES ($1, $2, $3, $4, $5)
+	`, delivery.ID, delivery.Status, delivery.ShippingAddress.City, "Delivery record created", delivery.CreatedAt)
+
 	// Transactional Outbox: Persist DeliveryCreated event in outbox inside same DB transaction
 	createdEvt := events.DeliveryCreatedEvent{
 		DeliveryID:      delivery.ID,
@@ -277,6 +283,7 @@ func (r *pgDeliveryRepository) Create(ctx context.Context, delivery *model.Deliv
 		return appErrors.Internal(err, "failed to commit transaction")
 	}
 
+	r.loadTrackingUpdates(ctx, delivery)
 	r.logger.Debug("Repository: delivery and outbox event inserted successfully", slog.String("delivery_id", delivery.ID))
 	return nil
 }
@@ -528,8 +535,10 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 			if commitErr := tx.Commit(ctx); commitErr != nil {
 				return nil, appErrors.Internal(commitErr, "failed to commit update transaction")
 			}
+			r.loadTrackingUpdates(ctx, updatedDelivery)
 			return updatedDelivery, nil
 		}
+		r.loadTrackingUpdates(ctx, existing)
 		return existing, nil
 	}
 
@@ -710,14 +719,16 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 		return nil, appErrors.Internal(err, "failed to commit transaction")
 	}
 
+	r.loadTrackingUpdates(ctx, updatedDelivery)
 	r.logger.Info("Repository: delivery status updated successfully", slog.String("delivery_id", existing.ID), slog.String("new_status", string(cleanStatus)))
 	return updatedDelivery, nil
 }
 
 func (r *pgDeliveryRepository) loadTrackingUpdates(ctx context.Context, delivery *model.Delivery) {
-	if delivery == nil || delivery.ID == "" {
+	if delivery == nil || delivery.ID == "" || r.db == nil || r.db.Pool == nil {
 		return
 	}
+	delivery.TrackingUpdates = nil
 	rows, err := r.db.Pool.Query(ctx, `
 		SELECT id, delivery_id, status, COALESCE(location, ''), COALESCE(notes, ''), created_at
 		FROM delivery_tracking_updates

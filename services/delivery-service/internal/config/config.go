@@ -11,10 +11,12 @@ import (
 )
 
 type Config struct {
-	App      AppConfig
-	HTTP     HTTPConfig
-	GRPC     GRPCConfig
-	Database DatabaseConfig
+	App       AppConfig
+	HTTP      HTTPConfig
+	WS        WSConfig
+	GRPC      GRPCConfig
+	JWT       JWTConfig
+	Database  DatabaseConfig
 	Logger   LoggerConfig
 	Tracing  TracingConfig
 	Kafka    KafkaConfig
@@ -78,6 +80,15 @@ type HTTPConfig struct {
 	Port string
 }
 
+type WSConfig struct {
+	Port           string
+	AllowedOrigins []string
+}
+
+type JWTConfig struct {
+	Secret string
+}
+
 type DatabaseConfig struct {
 	URL            string
 	MaxConns       int32
@@ -114,8 +125,24 @@ func LoadEnv() *Config {
 		HTTP: HTTPConfig{
 			Port: GetEnv("PORT", "9050"),
 		},
+		WS: WSConfig{
+			Port: GetEnv("WS_PORT", "9051"),
+			AllowedOrigins: func() []string {
+				raw := GetEnv("WS_ALLOWED_ORIGINS", GetEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173,http://localhost:8080"))
+				var out []string
+				for _, o := range strings.Split(raw, ",") {
+					if trimmed := strings.TrimSpace(o); trimmed != "" {
+						out = append(out, trimmed)
+					}
+				}
+				return out
+			}(),
+		},
 		GRPC: GRPCConfig{
 			Port: GetEnv("GRPC_PORT", "50061"),
+		},
+		JWT: JWTConfig{
+			Secret: GetEnv("JWT_SECRET", "gocart-secret-key-change-in-production"),
 		},
 		Database: DatabaseConfig{
 			URL:            GetEnv("DELIVERY_SERVICE_DATABASE_URL", GetEnv("DATABASE_URL", "")),
