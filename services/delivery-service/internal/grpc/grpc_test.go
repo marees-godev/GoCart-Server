@@ -545,7 +545,11 @@ func TestGRPC_GetDeliveryByID(t *testing.T) {
 	client, cleanup := setupTestGRPCServer(t, svc)
 	defer cleanup()
 
-	resp, err := client.GetDelivery(context.Background(), &deliverypb.GetDeliveryRequest{Id: "del-999"})
+	authCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "admin-1",
+		"x-user-role", "ADMIN",
+	))
+	resp, err := client.GetDelivery(authCtx, &deliverypb.GetDeliveryRequest{Id: "del-999"})
 	if err != nil {
 		t.Fatalf("GetDelivery failed: %v", err)
 	}
@@ -915,5 +919,43 @@ func TestGRPC_GetDeliveryTrackingHistory_AndAuthorization(t *testing.T) {
 	})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Errorf("expected PermissionDenied for another customer, got %v", err)
+	}
+
+	_, err = client.GetDeliveryTrackingHistory(context.Background(), &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	})
+	if status.Code(err) != codes.Unauthenticated {
+		t.Errorf("expected Unauthenticated for missing caller identity, got %v", err)
+	}
+
+	unassignedPartnerCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "partner-other",
+		"x-user-role", "DELIVERY_PARTNER",
+	))
+	_, err = client.GetDeliveryTrackingHistory(unassignedPartnerCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Errorf("expected PermissionDenied for unassigned delivery partner, got %v", err)
+	}
+
+	assignedPartnerCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "partner-1",
+		"x-user-role", "DELIVERY_PARTNER",
+	))
+	if _, err := client.GetDeliveryTrackingHistory(assignedPartnerCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	}); err != nil {
+		t.Errorf("expected assigned delivery partner to succeed, got %v", err)
+	}
+
+	adminCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "admin-1",
+		"x-user-role", "ADMIN",
+	))
+	if _, err := client.GetDeliveryTrackingHistory(adminCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	}); err != nil {
+		t.Errorf("expected admin to succeed, got %v", err)
 	}
 }

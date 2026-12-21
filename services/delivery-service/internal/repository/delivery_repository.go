@@ -287,7 +287,9 @@ func (r *pgDeliveryRepository) Create(ctx context.Context, delivery *model.Deliv
 		return appErrors.Internal(err, "failed to commit transaction")
 	}
 
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return err
+	}
 	r.logger.Debug("Repository: delivery and outbox event inserted successfully", slog.String("delivery_id", delivery.ID))
 	return nil
 }
@@ -325,7 +327,9 @@ func (r *pgDeliveryRepository) GetByID(ctx context.Context, id string) (*model.D
 		r.logger.Error("Repository: failed to query delivery by id", slog.String("delivery_id", cleanID), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by id")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -348,7 +352,9 @@ func (r *pgDeliveryRepository) GetByOrderID(ctx context.Context, orderID string)
 		r.logger.Error("Repository: failed to query delivery by order_id", slog.String("order_id", orderID), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by order_id")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -371,7 +377,9 @@ func (r *pgDeliveryRepository) GetByTrackingNumber(ctx context.Context, tracking
 		r.logger.Error("Repository: failed to query delivery by tracking_number", slog.String("tracking_number", trackingNumber), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by tracking_number")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -539,10 +547,14 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 			if commitErr := tx.Commit(ctx); commitErr != nil {
 				return nil, appErrors.Internal(commitErr, "failed to commit update transaction")
 			}
-			r.loadTrackingUpdates(ctx, updatedDelivery)
+			if err := r.loadTrackingUpdates(ctx, updatedDelivery); err != nil {
+				return nil, err
+			}
 			return updatedDelivery, nil
 		}
-		r.loadTrackingUpdates(ctx, existing)
+		if err := r.loadTrackingUpdates(ctx, existing); err != nil {
+			return nil, err
+		}
 		return existing, nil
 	}
 
@@ -726,7 +738,9 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 		return nil, appErrors.Internal(err, "failed to commit transaction")
 	}
 
-	r.loadTrackingUpdates(ctx, updatedDelivery)
+	if err := r.loadTrackingUpdates(ctx, updatedDelivery); err != nil {
+		return nil, err
+	}
 	r.logger.Info("Repository: delivery status updated successfully", slog.String("delivery_id", existing.ID), slog.String("new_status", string(cleanStatus)))
 	return updatedDelivery, nil
 }
@@ -768,15 +782,16 @@ func (r *pgDeliveryRepository) GetTrackingHistory(ctx context.Context, deliveryI
 	return updates, nil
 }
 
-func (r *pgDeliveryRepository) loadTrackingUpdates(ctx context.Context, delivery *model.Delivery) {
+func (r *pgDeliveryRepository) loadTrackingUpdates(ctx context.Context, delivery *model.Delivery) error {
 	if delivery == nil || delivery.ID == "" || r.db == nil || r.db.Pool == nil {
-		return
+		return nil
 	}
 	updates, err := r.GetTrackingHistory(ctx, delivery.ID)
 	if err != nil {
-		return
+		return err
 	}
 	delivery.TrackingUpdates = updates
+	return nil
 }
 
 func (r *pgDeliveryRepository) scanOne(row pgx.Row) (*model.Delivery, error) {

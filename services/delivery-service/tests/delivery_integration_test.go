@@ -14,6 +14,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/metadata"
 	"github.com/marees-godev/GoCart-Server/contracts/events"
 	deliverypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/delivery"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
@@ -613,7 +614,11 @@ func TestEndToEnd_DeliveryLifecycleAndAPIs(t *testing.T) {
 	respPatchTerminal.Body.Close()
 
 	// 7. Verify gRPC endpoints work seamlessly
-	grpcResp, err := grpcHandler.GetDeliveryByOrder(ctx, &deliverypb.GetDeliveryByOrderRequest{
+	grpcCtx := metadata.NewIncomingContext(ctx, metadata.Pairs(
+		"x-user-id", "admin-e2e",
+		"x-user-role", "ADMIN",
+	))
+	grpcResp, err := grpcHandler.GetDeliveryByOrder(grpcCtx, &deliverypb.GetDeliveryByOrderRequest{
 		OrderId: orderID,
 	})
 	if err != nil {
@@ -630,7 +635,7 @@ func TestEndToEnd_DeliveryLifecycleAndAPIs(t *testing.T) {
 	}
 
 	// 8. Verify lookup and status updates via Order ID work seamlessly
-	orderIDResp, err := grpcHandler.GetDelivery(ctx, &deliverypb.GetDeliveryRequest{
+	orderIDResp, err := grpcHandler.GetDelivery(grpcCtx, &deliverypb.GetDeliveryRequest{
 		Id: orderID,
 	})
 	if err != nil {

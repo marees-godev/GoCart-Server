@@ -272,10 +272,24 @@ func (s *DeliveryGRPCServer) authorizeDeliveryRead(ctx context.Context, delivery
 		}
 	}
 	if callerID == "" {
+		return appErrors.Unauthorized("authentication required: caller identity is missing").ToGRPC()
+	}
+	if callerRole == "ADMIN" {
 		return nil
 	}
-	if callerRole == "ADMIN" || callerRole == "DELIVERY_PARTNER" {
-		return nil
+	if callerRole == "DELIVERY_PARTNER" {
+		assigned := strings.TrimSpace(delivery.DeliveryPartner)
+		if assigned != "" {
+			if strings.EqualFold(assigned, callerID) {
+				return nil
+			}
+			if prof, profErr := s.deliveryService.GetPartnerProfile(ctx, callerID); profErr == nil && prof != nil {
+				if cn := strings.TrimSpace(prof.CompanyName); cn != "" && strings.EqualFold(assigned, cn) {
+					return nil
+				}
+			}
+		}
+		return appErrors.Forbidden("access denied: delivery is not assigned to this partner").ToGRPC()
 	}
 	ownerID := strings.TrimSpace(delivery.ShippingAddress.UserID)
 	if ownerID != "" && !strings.EqualFold(ownerID, callerID) {
