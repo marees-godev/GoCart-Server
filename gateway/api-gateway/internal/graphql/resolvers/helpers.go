@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
+	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	maps "github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/mappers"
@@ -141,4 +142,96 @@ func (r *queryResolver) appendDiscoveryProducts(
 		dst = append(dst, mapped)
 	}
 	return dst
+}
+
+func isAdminUser(ctx context.Context) bool {
+	userCtx, ok := auth.UserFromContext(ctx)
+	if !ok || userCtx == nil {
+		return false
+	}
+	return userCtx.Role == auth.RoleAdmin || strings.EqualFold(userCtx.Role, "ADMIN")
+}
+
+func authorizeInvoiceAccess(ctx context.Context, inv *orderpb.Invoice) error {
+	authUID := getAuthUserIDFromCtx(ctx)
+	if authUID == "" {
+		return appErrors.Unauthorized("unauthenticated: user_id is required")
+	}
+	if isAdminUser(ctx) {
+		return nil
+	}
+	if inv != nil && inv.GetUserId() != authUID {
+		return appErrors.Forbidden("you do not have permission to view this invoice")
+	}
+	return nil
+}
+
+func mapProtoInvoiceToGraphQL(inv *orderpb.Invoice) *model.Invoice {
+	if inv == nil {
+		return nil
+	}
+
+	items := make([]*model.InvoiceItem, len(inv.GetItems()))
+	for i, it := range inv.GetItems() {
+		var variantID *string
+		if v := it.GetVariantId(); v != "" {
+			variantID = &v
+		}
+		items[i] = &model.InvoiceItem{
+			ID:             it.GetId(),
+			InvoiceID:      it.GetInvoiceId(),
+			OrderItemID:    it.GetOrderItemId(),
+			ProductID:      it.GetProductId(),
+			VariantID:      variantID,
+			Sku:            it.GetSku(),
+			ProductName:    it.GetProductName(),
+			Quantity:       int(it.GetQuantity()),
+			UnitPrice:      it.GetUnitPrice(),
+			TaxAmount:      it.GetTaxAmount(),
+			DiscountAmount: it.GetDiscountAmount(),
+			TotalPrice:     it.GetTotalPrice(),
+		}
+	}
+
+	var paidAt *string
+	if p := inv.GetPaidAt(); p != "" {
+		paidAt = &p
+	}
+
+	return &model.Invoice{
+		ID:                   inv.GetId(),
+		InvoiceNumber:        inv.GetInvoiceNumber(),
+		OrderID:              inv.GetOrderId(),
+		OrderNumber:          inv.GetOrderNumber(),
+		UserID:               inv.GetUserId(),
+		StoreID:              inv.GetStoreId(),
+		CustomerName:         inv.GetCustomerName(),
+		CustomerEmail:        inv.GetCustomerEmail(),
+		CustomerPhone:        inv.GetCustomerPhone(),
+		BillingAddress:       inv.GetBillingAddress(),
+		ShippingAddress:      inv.GetShippingAddress(),
+		SellerName:           inv.GetSellerName(),
+		SellerEmail:          inv.GetSellerEmail(),
+		SellerPhone:          inv.GetSellerPhone(),
+		SellerAddress:        inv.GetSellerAddress(),
+		SellerGstin:          inv.GetSellerGstin(),
+		Subtotal:             inv.GetSubtotal(),
+		TaxAmount:            inv.GetTaxAmount(),
+		DiscountAmount:       inv.GetDiscountAmount(),
+		ShippingFee:          inv.GetShippingFee(),
+		PlatformFee:          inv.GetPlatformFee(),
+		TotalAmount:          inv.GetTotalAmount(),
+		Currency:             inv.GetCurrency(),
+		PaymentID:            inv.GetPaymentId(),
+		PaymentMethod:        inv.GetPaymentMethod(),
+		PaymentStatus:        inv.GetPaymentStatus(),
+		TransactionReference: inv.GetTransactionReference(),
+		PaidAt:               paidAt,
+		Status:               inv.GetStatus(),
+		IsInvoiceGenerated:   inv.GetIsInvoiceGenerated(),
+		IssuedAt:             inv.GetIssuedAt(),
+		Items:                items,
+		CreatedAt:            inv.GetCreatedAt(),
+		UpdatedAt:            inv.GetUpdatedAt(),
+	}
 }

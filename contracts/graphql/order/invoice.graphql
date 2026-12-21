@@ -1,0 +1,60 @@
+type InvoiceItem {
+  id: ID!
+  invoiceId: ID!
+  orderItemId: ID!
+  productId: ID!
+  variantId: String
+  sku: String!
+  productName: String!
+  quantity: Int!
+  unitPrice: Float!
+  taxAmount: Float!
+  discountAmount: Float!
+  totalPrice: Float!
+}
+
+type Invoice {
+  id: ID!
+  invoiceNumber: String!
+  orderId: ID!
+  orderNumber: String!
+  userId: ID!
+  storeId: ID!
+  customerName: String!
+  customerEmail: String!
+  customerPhone: String!
+  billingAddress: String!
+  shippingAddress: String!
+  sellerName: String!
+  sellerEmail: String!
+  sellerPhone: String!
+  sellerAddress: String!
+  sellerGstin: String!
+  subtotal: Float!
+  taxAmount: Float!
+  discountAmount: Float!
+  shippingFee: Float!
+  platformFee: Float!
+  totalAmount: Float!
+  currency: String!
+  paymentId: String!
+  paymentMethod: String!
+  paymentStatus: String!
+  transactionReference: String!
+  paidAt: String
+  status: String!
+  isInvoiceGenerated: Boolean!
+  issuedAt: String!
+  items: [InvoiceItem!]!
+  createdAt: String!
+  updatedAt: String!
+}
+
+extend type Query {
+  invoice(id: ID!): Invoice @auth
+  invoiceByOrder(orderId: ID!): Invoice @auth
+}
+
+extend type Mutation {
+  generateInvoice(orderId: ID!): Invoice @auth(requires: [ADMIN])
+}

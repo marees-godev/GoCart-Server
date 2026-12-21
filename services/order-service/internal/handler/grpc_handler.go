@@ -18,17 +18,23 @@ import (
 
 type OrderGRPCHandler struct {
 	orderpb.UnimplementedOrderServiceServer
-	svc service.OrderService
-	log *slog.Logger
+	svc        service.OrderService
+	invoiceSvc service.InvoiceService
+	log        *slog.Logger
 }
 
-func NewOrderGRPCHandler(svc service.OrderService, log *slog.Logger) *OrderGRPCHandler {
+func NewOrderGRPCHandler(svc service.OrderService, log *slog.Logger, invoiceSvc ...service.InvoiceService) *OrderGRPCHandler {
 	if log == nil {
 		log = slog.Default()
 	}
+	var invSvc service.InvoiceService
+	if len(invoiceSvc) > 0 {
+		invSvc = invoiceSvc[0]
+	}
 	return &OrderGRPCHandler{
-		svc: svc,
-		log: log,
+		svc:        svc,
+		invoiceSvc: invSvc,
+		log:        log,
 	}
 }
 
@@ -297,5 +303,122 @@ func mapModelToProtoOrder(o *model.Order) *orderpb.Order {
 		UpdatedAt:         o.UpdatedAt.Format(time.RFC3339),
 		CanCancel:         model.CanCancel(o.Status),
 		MerchantCanCancel: model.CanMerchantCancelOrder(o.Status, o.PaymentStatus),
+	}
+}
+
+func (h *OrderGRPCHandler) GenerateInvoice(ctx context.Context, req *orderpb.GenerateInvoiceRequest) (*orderpb.InvoiceResponse, error) {
+	if req == nil || req.GetOrderId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "order_id is required")
+	}
+	if h.invoiceSvc == nil {
+		return nil, status.Error(codes.Unimplemented, "invoice service is not configured")
+	}
+
+	inv, err := h.invoiceSvc.GenerateInvoice(ctx, req.GetOrderId())
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+	return &orderpb.InvoiceResponse{
+		Invoice: mapModelToProtoInvoice(inv),
+	}, nil
+}
+
+func (h *OrderGRPCHandler) GetInvoiceByOrderID(ctx context.Context, req *orderpb.GetInvoiceByOrderIDRequest) (*orderpb.InvoiceResponse, error) {
+	if req == nil || req.GetOrderId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "order_id is required")
+	}
+	if h.invoiceSvc == nil {
+		return nil, status.Error(codes.Unimplemented, "invoice service is not configured")
+	}
+
+	inv, err := h.invoiceSvc.GetInvoiceByOrderID(ctx, req.GetOrderId())
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+	return &orderpb.InvoiceResponse{
+		Invoice: mapModelToProtoInvoice(inv),
+	}, nil
+}
+
+func (h *OrderGRPCHandler) GetInvoice(ctx context.Context, req *orderpb.GetInvoiceRequest) (*orderpb.InvoiceResponse, error) {
+	if req == nil || req.GetId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "invoice id is required")
+	}
+	if h.invoiceSvc == nil {
+		return nil, status.Error(codes.Unimplemented, "invoice service is not configured")
+	}
+
+	inv, err := h.invoiceSvc.GetInvoiceByID(ctx, req.GetId())
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+	return &orderpb.InvoiceResponse{
+		Invoice: mapModelToProtoInvoice(inv),
+	}, nil
+}
+
+func mapModelToProtoInvoice(inv *model.Invoice) *orderpb.Invoice {
+	if inv == nil {
+		return nil
+	}
+
+	items := make([]*orderpb.InvoiceItem, len(inv.Items))
+	for i, it := range inv.Items {
+		items[i] = &orderpb.InvoiceItem{
+			Id:             it.ID,
+			InvoiceId:      it.InvoiceID,
+			OrderItemId:    it.OrderItemID,
+			ProductId:      it.ProductID,
+			VariantId:      it.VariantID,
+			Sku:            it.SKU,
+			ProductName:    it.ProductName,
+			Quantity:       int32(it.Quantity),
+			UnitPrice:      it.UnitPrice,
+			TaxAmount:      it.TaxAmount,
+			DiscountAmount: it.DiscountAmount,
+			TotalPrice:     it.TotalPrice,
+		}
+	}
+
+	paidAt := ""
+	if inv.PaidAt != nil {
+		paidAt = inv.PaidAt.Format(time.RFC3339)
+	}
+
+	return &orderpb.Invoice{
+		Id:                   inv.ID,
+		InvoiceNumber:        inv.InvoiceNumber,
+		OrderId:              inv.OrderID,
+		OrderNumber:          inv.OrderNumber,
+		UserId:               inv.UserID,
+		StoreId:              inv.StoreID,
+		CustomerName:         inv.CustomerName,
+		CustomerEmail:        inv.CustomerEmail,
+		CustomerPhone:        inv.CustomerPhone,
+		BillingAddress:       inv.BillingAddress,
+		ShippingAddress:      inv.ShippingAddress,
+		SellerName:           inv.SellerName,
+		SellerEmail:          inv.SellerEmail,
+		SellerPhone:          inv.SellerPhone,
+		SellerAddress:        inv.SellerAddress,
+		SellerGstin:          inv.SellerGSTIN,
+		Subtotal:             inv.Subtotal,
+		TaxAmount:            inv.TaxAmount,
+		DiscountAmount:       inv.DiscountAmount,
+		ShippingFee:          inv.ShippingFee,
+		PlatformFee:          inv.PlatformFee,
+		TotalAmount:          inv.TotalAmount,
+		Currency:             inv.Currency,
+		PaymentId:            inv.PaymentID,
+		PaymentMethod:        inv.PaymentMethod,
+		PaymentStatus:        inv.PaymentStatus,
+		TransactionReference: inv.TransactionReference,
+		PaidAt:               paidAt,
+		Status:               string(inv.Status),
+		IsInvoiceGenerated:   inv.IsInvoiceGenerated,
+		IssuedAt:             inv.IssuedAt.Format(time.RFC3339),
+		Items:                items,
+		CreatedAt:            inv.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:            inv.UpdatedAt.Format(time.RFC3339),
 	}
 }

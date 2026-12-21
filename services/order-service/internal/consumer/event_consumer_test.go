@@ -397,3 +397,51 @@ func TestOrderEventConsumer_PaymentEvents_NonRetryableNotFoundAcknowledged(t *te
 		t.Errorf("expected missing order on PaymentFailed to be acknowledged without error, got: %v", err)
 	}
 }
+
+type mockInvoiceService struct {
+	generatedOrderIDs []string
+	err               error
+}
+
+func (m *mockInvoiceService) GenerateInvoice(ctx context.Context, orderID string) (*model.Invoice, error) {
+	m.generatedOrderIDs = append(m.generatedOrderIDs, orderID)
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &model.Invoice{OrderID: orderID, InvoiceNumber: "INV-202612-000001"}, nil
+}
+
+func (m *mockInvoiceService) GetInvoiceByOrderID(ctx context.Context, orderID string) (*model.Invoice, error) {
+	return nil, nil
+}
+
+func (m *mockInvoiceService) GetInvoiceByID(ctx context.Context, id string) (*model.Invoice, error) {
+	return nil, nil
+}
+
+func TestOrderEventConsumer_OrderPaymentConfirmed_GeneratesInvoice(t *testing.T) {
+	ctx := context.Background()
+	invSvc := &mockInvoiceService{}
+	c := consumer.NewOrderEventConsumer(nil, invSvc)
+
+	payload := events.OrderPaymentConfirmedEvent{
+		OrderID:       "ord-paid-123",
+		OrderNumber:   "ORD-123",
+		UserID:        "usr-1",
+		StoreID:       "str-1",
+		TotalAmount:   250.0,
+		Currency:      "INR",
+		PaymentStatus: "PAID",
+	}
+	env, err := events.NewEventEnvelopeWithAggregate(events.EventTypeOrderPaymentConfirmed, "order-service", payload.OrderID, payload)
+	if err != nil {
+		t.Fatalf("failed to create envelope: %v", err)
+	}
+
+	if err := c.HandleEvent(ctx, env); err != nil {
+		t.Fatalf("HandleEvent returned unexpected error: %v", err)
+	}
+	if len(invSvc.generatedOrderIDs) != 1 || invSvc.generatedOrderIDs[0] != "ord-paid-123" {
+		t.Errorf("expected GenerateInvoice to be called for ord-paid-123, got %v", invSvc.generatedOrderIDs)
+	}
+}
