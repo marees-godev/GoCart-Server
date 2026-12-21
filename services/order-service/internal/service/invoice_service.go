@@ -12,6 +12,8 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/client"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/repository"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type InvoiceService interface {
@@ -82,11 +84,6 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 		return nil, appErrors.FailedPrecondition("order is not eligible for invoice generation")
 	}
 
-	invoiceNumber, err := s.invoiceRepo.NextInvoiceNumber(ctx)
-	if err != nil {
-		return nil, appErrors.Internal(err, "failed to generate invoice number")
-	}
-
 	now := time.Now().UTC()
 	invoiceID := uuid.NewString()
 
@@ -97,7 +94,6 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 
 	inv := &model.Invoice{
 		ID:                 invoiceID,
-		InvoiceNumber:      invoiceNumber,
 		OrderID:            ord.ID,
 		OrderNumber:        ord.OrderNumber,
 		UserID:             ord.UserID,
@@ -119,9 +115,25 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 		UpdatedAt:          now,
 	}
 
-	s.populateCustomerSnapshot(ctx, inv)
-	s.populateSellerSnapshot(ctx, inv)
-	s.populatePaymentSnapshot(ctx, inv)
+	if err := s.populateCustomerSnapshot(ctx, inv); err != nil {
+		return nil, err
+	}
+	if err := s.populateSellerSnapshot(ctx, inv); err != nil {
+		return nil, err
+	}
+	if err := s.populatePaymentSnapshot(ctx, inv, ord.OrderType); err != nil {
+		return nil, err
+	}
+	if inv.PaidAt == nil && ord.OrderType == model.OrderTypeCOD && !ord.UpdatedAt.IsZero() {
+		paidAt := ord.UpdatedAt
+		inv.PaidAt = &paidAt
+	}
+
+	invoiceNumber, err := s.invoiceRepo.NextInvoiceNumber(ctx)
+	if err != nil {
+		return nil, appErrors.Internal(err, "failed to generate invoice number")
+	}
+	inv.InvoiceNumber = invoiceNumber
 
 	inv.Items = make([]model.InvoiceItem, len(ord.Items))
 	for i, item := range ord.Items {
@@ -188,63 +200,82 @@ func (s *invoiceService) GetInvoiceByID(ctx context.Context, id string) (*model.
 	return inv, nil
 }
 
-func (s *invoiceService) populateCustomerSnapshot(ctx context.Context, inv *model.Invoice) {
-	if s.userClient == nil || inv.UserID == "" {
-		return
+func (s *invoiceService) populateCustomerSnapshot(ctx context.Context, inv *model.Invoice) error {
+	if s.userClient == nil {
+		return appErrors.ServiceUnavailable("user service client is not configured")
+	}
+	if strings.TrimSpace(inv.UserID) == "" {
+		return appErrors.BadRequest("order user_id is required for invoice generation")
 	}
 	callCtx, cancel := context.WithTimeout(ctx, s.grpcTimeout)
 	defer cancel()
 
 	user, err := s.userClient.GetUser(callCtx, inv.UserID)
 	if err != nil {
-		s.log.WarnContext(ctx, "Failed to fetch customer details for invoice snapshot", "user_id", inv.UserID, "error", err)
-		return
+		s.log.ErrorContext(ctx, "Failed to fetch customer details for invoice snapshot", "user_id", inv.UserID, "error", err)
+		return appErrors.ServiceUnavailable("failed to fetch customer details for invoice")
 	}
 	if user == nil {
-		return
+		return appErrors.NotFound("customer not found for invoice")
 	}
 	fullName := strings.TrimSpace(user.GetFirstName() + " " + user.GetLastName())
 	inv.CustomerName = fullName
 	inv.CustomerEmail = user.GetEmail()
 	inv.CustomerPhone = user.GetPhone()
+	return nil
 }
 
-func (s *invoiceService) populateSellerSnapshot(ctx context.Context, inv *model.Invoice) {
-	if s.storeClient == nil || inv.StoreID == "" {
-		return
+func (s *invoiceService) populateSellerSnapshot(ctx context.Context, inv *model.Invoice) error {
+	if s.storeClient == nil {
+		return appErrors.ServiceUnavailable("store service client is not configured")
+	}
+	if strings.TrimSpace(inv.StoreID) == "" {
+		return appErrors.BadRequest("order store_id is required for invoice generation")
 	}
 	callCtx, cancel := context.WithTimeout(ctx, s.grpcTimeout)
 	defer cancel()
 
 	store, err := s.storeClient.GetStore(callCtx, inv.StoreID)
 	if err != nil {
-		s.log.WarnContext(ctx, "Failed to fetch seller details for invoice snapshot", "store_id", inv.StoreID, "error", err)
-		return
+		s.log.ErrorContext(ctx, "Failed to fetch seller details for invoice snapshot", "store_id", inv.StoreID, "error", err)
+		return appErrors.ServiceUnavailable("failed to fetch seller details for invoice")
 	}
 	if store == nil {
-		return
+		return appErrors.NotFound("seller store not found for invoice")
 	}
 	inv.SellerName = store.GetName()
 	inv.SellerEmail = store.GetBusinessEmail()
 	inv.SellerPhone = store.GetBusinessPhone()
 	inv.SellerAddress = store.GetAddress()
 	inv.SellerGSTIN = store.GetGstin()
+	return nil
 }
 
-func (s *invoiceService) populatePaymentSnapshot(ctx context.Context, inv *model.Invoice) {
-	if s.paymentClient == nil || inv.OrderID == "" {
-		return
+func (s *invoiceService) populatePaymentSnapshot(ctx context.Context, inv *model.Invoice, orderType model.OrderType) error {
+	if s.paymentClient == nil {
+		if orderType == model.OrderTypeCOD {
+			inv.PaymentMethod = string(model.OrderTypeCOD)
+			return nil
+		}
+		return appErrors.ServiceUnavailable("payment service client is not configured")
+	}
+	if strings.TrimSpace(inv.OrderID) == "" {
+		return appErrors.BadRequest("order_id is required for payment snapshot")
 	}
 	callCtx, cancel := context.WithTimeout(ctx, s.grpcTimeout)
 	defer cancel()
 
 	payment, err := s.paymentClient.GetPaymentByOrderID(callCtx, inv.OrderID)
-	if err != nil {
-		s.log.WarnContext(ctx, "Failed to fetch payment details for invoice snapshot", "order_id", inv.OrderID, "error", err)
-		return
+	if (err != nil && status.Code(err) == codes.NotFound) || (err == nil && payment == nil) {
+		if orderType == model.OrderTypeCOD {
+			inv.PaymentMethod = string(model.OrderTypeCOD)
+			return nil
+		}
+		return appErrors.NotFound("payment not found for invoice")
 	}
-	if payment == nil {
-		return
+	if err != nil {
+		s.log.ErrorContext(ctx, "Failed to fetch payment details for invoice snapshot", "order_id", inv.OrderID, "error", err)
+		return appErrors.ServiceUnavailable("failed to fetch payment details for invoice")
 	}
 	inv.PaymentID = payment.GetId()
 	inv.PaymentMethod = payment.GetPaymentMethod()
@@ -256,9 +287,19 @@ func (s *invoiceService) populatePaymentSnapshot(ctx context.Context, inv *model
 		ref = payment.GetTransactionReference()
 	}
 	inv.TransactionReference = ref
-	if payment.GetCreatedAt() != "" {
-		if parsed, parseErr := time.Parse(time.RFC3339, payment.GetCreatedAt()); parseErr == nil {
+	if isPaymentCompletedStatus(payment.GetStatus()) && payment.GetUpdatedAt() != "" {
+		if parsed, parseErr := time.Parse(time.RFC3339, payment.GetUpdatedAt()); parseErr == nil {
 			inv.PaidAt = &parsed
 		}
+	}
+	return nil
+}
+
+func isPaymentCompletedStatus(status string) bool {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "SUCCESS", "PAID":
+		return true
+	default:
+		return false
 	}
 }
