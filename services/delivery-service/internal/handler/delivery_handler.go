@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/middleware"
@@ -30,8 +31,10 @@ func NewDeliveryHandler(deliveryService service.DeliveryService, jwtSecret ...st
 
 func (h *DeliveryHandler) RegisterRoutes(app *fiber.App) {
 	app.Get("/orders/:orderId/tracking", h.GetTrackingByOrderID)
+	app.Get("/orders/:orderId/tracking/history", h.GetTrackingHistory)
 	app.Get("/orders/:orderId/estimate", h.EstimateDelivery)
 	app.Get("/api/deliveries/estimate/:orderId", h.EstimateDelivery)
+	app.Get("/deliveries/:id/history", h.GetTrackingHistory)
 	app.Get("/deliveries/:trackingNumber", h.GetTrackingByNumber)
 	app.Patch("/deliveries/:id/status", h.UpdateStatus)
 	app.Post("/webhooks/delivery", h.HandleWebhook)
@@ -59,6 +62,9 @@ func (h *DeliveryHandler) GetTrackingByOrderID(c *fiber.Ctx) error {
 	if err != nil {
 		return h.handleError(c, err)
 	}
+	if authResp, ok := h.authorizeDeliveryHTTP(c, delivery); !ok {
+		return authResp
+	}
 
 	return c.Status(fiber.StatusOK).JSON(dto.FromDelivery(delivery))
 }
@@ -78,8 +84,90 @@ func (h *DeliveryHandler) GetTrackingByNumber(c *fiber.Ctx) error {
 	if err != nil {
 		return h.handleError(c, err)
 	}
+	if authResp, ok := h.authorizeDeliveryHTTP(c, delivery); !ok {
+		return authResp
+	}
 
 	return c.Status(fiber.StatusOK).JSON(dto.FromDelivery(delivery))
+}
+
+func (h *DeliveryHandler) GetTrackingHistory(c *fiber.Ctx) error {
+	deliveryID := strings.TrimSpace(c.Params("id"))
+	orderID := strings.TrimSpace(c.Params("orderId"))
+	trackingNumber := strings.TrimSpace(c.Query("tracking_number"))
+
+	delivery, updates, err := h.deliveryService.GetTrackingHistory(c.UserContext(), deliveryID, orderID, trackingNumber)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	if authResp, ok := h.authorizeDeliveryHTTP(c, delivery); !ok {
+		return authResp
+	}
+
+	resp := dto.FromDelivery(&model.Delivery{
+		ID:              delivery.ID,
+		OrderID:         delivery.OrderID,
+		TrackingNumber:  delivery.TrackingNumber,
+		DeliveryPartner: delivery.DeliveryPartner,
+		Status:          delivery.Status,
+		TrackingUpdates: updates,
+		UpdatedAt:       delivery.UpdatedAt,
+	})
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"delivery_id":      delivery.ID,
+		"order_id":         delivery.OrderID,
+		"tracking_number":  delivery.TrackingNumber,
+		"status":           delivery.Status,
+		"tracking_updates": resp.TrackingUpdates,
+	})
+}
+
+func (h *DeliveryHandler) authorizeDeliveryHTTP(c *fiber.Ctx, delivery *model.Delivery) (error, bool) {
+	if strings.TrimSpace(h.jwtSecret) == "" {
+		return nil, true
+	}
+	authHeader := strings.TrimSpace(c.Get("Authorization"))
+	if authHeader == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": fiber.Map{
+				"code":    appErrors.CodeUnauthorized,
+				"message": "authorization header is required",
+			},
+		}), false
+	}
+	parts := strings.SplitN(authHeader, " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": fiber.Map{
+				"code":    appErrors.CodeUnauthorized,
+				"message": "invalid authorization format, expected Bearer <token>",
+			},
+		}), false
+	}
+	claims, err := auth.ValidateToken(strings.TrimSpace(parts[1]), h.jwtSecret)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": fiber.Map{
+				"code":    appErrors.CodeUnauthorized,
+				"message": "invalid or expired token",
+			},
+		}), false
+	}
+	role := strings.ToUpper(strings.TrimSpace(claims.Role))
+	if role == "ADMIN" || role == "DELIVERY_PARTNER" {
+		return nil, true
+	}
+	ownerID := strings.TrimSpace(delivery.ShippingAddress.UserID)
+	if ownerID == "" || !strings.EqualFold(ownerID, strings.TrimSpace(claims.UserID)) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"error": fiber.Map{
+				"code":    appErrors.CodeForbidden,
+				"message": "access denied: cannot access another customer's tracking history",
+			},
+		}), false
+	}
+	return nil, true
 }
 
 func (h *DeliveryHandler) UpdateStatus(c *fiber.Ctx) error {

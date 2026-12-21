@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 )
@@ -88,6 +89,25 @@ func (m *mockDeliveryService) GetDeliveryByID(ctx context.Context, id string) (*
 		return nil, appErrors.NotFound("delivery not found")
 	}
 	return d, nil
+}
+
+func (m *mockDeliveryService) GetTrackingHistory(ctx context.Context, deliveryID, orderID, trackingNumber string) (*model.Delivery, []model.TrackingUpdate, error) {
+	var d *model.Delivery
+	var err error
+	switch {
+	case strings.TrimSpace(deliveryID) != "":
+		d, err = m.GetDeliveryByID(ctx, strings.TrimSpace(deliveryID))
+	case strings.TrimSpace(orderID) != "":
+		d, err = m.GetDeliveryByOrderID(ctx, strings.TrimSpace(orderID))
+	case strings.TrimSpace(trackingNumber) != "":
+		d, err = m.GetDeliveryByTrackingNumber(ctx, strings.TrimSpace(trackingNumber))
+	default:
+		return nil, nil, appErrors.BadRequest("delivery_id, order_id, or tracking_number is required")
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, append([]model.TrackingUpdate(nil), d.TrackingUpdates...), nil
 }
 
 func (m *mockDeliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error) {
@@ -835,5 +855,65 @@ func TestGRPC_CreateDelivery_PreservesFullAddressDetails(t *testing.T) {
 	}
 	if parsed["full_name"] != "Rahul Sharma" || parsed["label"] != "Office" || parsed["email_address"] != "rahul@example.com" {
 		t.Errorf("expected full_name, label, email_address preserved, got %+v", parsed)
+	}
+}
+
+func TestGRPC_GetDeliveryTrackingHistory_AndAuthorization(t *testing.T) {
+	svc := newMockDeliveryService()
+	client, cleanup := setupTestGRPCServer(t, svc)
+	defer cleanup()
+
+	t1 := time.Now().UTC().Add(-2 * time.Hour)
+	t2 := time.Now().UTC().Add(-1 * time.Hour)
+	t3 := time.Now().UTC()
+
+	d := &model.Delivery{
+		ID:              "del-hist-1",
+		OrderID:         "ord-hist-1",
+		DeliveryPartner: "partner-1",
+		TrackingNumber:  "TRK-HIST-1",
+		Status:          model.StatusInTransit,
+		ShippingAddress: model.ShippingAddress{
+			UserID: "cust-owner",
+			City:   "Chennai",
+		},
+		TrackingUpdates: []model.TrackingUpdate{
+			{ID: "u1", DeliveryID: "del-hist-1", Status: model.StatusCreated, Location: "Chennai", Notes: "Delivery record created", CreatedAt: t1},
+			{ID: "u2", DeliveryID: "del-hist-1", Status: model.StatusPickedUp, Location: "Warehouse", Notes: "Picked up", CreatedAt: t2},
+			{ID: "u3", DeliveryID: "del-hist-1", Status: model.StatusInTransit, Location: "Hub", Notes: "In transit", CreatedAt: t3},
+		},
+		CreatedAt: t1,
+		UpdatedAt: t3,
+	}
+	svc.deliveries[d.ID] = d
+	svc.byOrder[d.OrderID] = d.ID
+	svc.byTracking[d.TrackingNumber] = d.ID
+
+	ownerCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "cust-owner",
+		"x-user-role", "CUSTOMER",
+	))
+	histResp, err := client.GetDeliveryTrackingHistory(ownerCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	})
+	if err != nil {
+		t.Fatalf("expected owner to retrieve tracking history, got: %v", err)
+	}
+	if len(histResp.TrackingUpdates) != 3 {
+		t.Fatalf("expected 3 tracking updates, got %d", len(histResp.TrackingUpdates))
+	}
+	if histResp.TrackingUpdates[0].Status != "CREATED" || histResp.TrackingUpdates[1].Status != "PICKED_UP" || histResp.TrackingUpdates[2].Status != "IN_TRANSIT" {
+		t.Errorf("expected chronological statuses, got %+v", histResp.TrackingUpdates)
+	}
+
+	otherCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "cust-other",
+		"x-user-role", "CUSTOMER",
+	))
+	_, err = client.GetDeliveryTrackingHistory(otherCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		OrderId: "ord-hist-1",
+	})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Errorf("expected PermissionDenied for another customer, got %v", err)
 	}
 }

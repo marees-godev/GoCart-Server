@@ -253,8 +253,13 @@ func toModelDelivery(d *deliverypb.Delivery) *model.Delivery {
 	if d.UpdatedAt != "" {
 		res.UpdatedAt = &d.UpdatedAt
 	}
-	res.TrackingUpdates = make([]*model.DeliveryTrackingUpdate, 0, len(d.TrackingUpdates))
-	for _, u := range d.TrackingUpdates {
+	res.TrackingUpdates = toModelDeliveryTrackingUpdates(d.TrackingUpdates)
+	return res
+}
+
+func toModelDeliveryTrackingUpdates(updates []*deliverypb.DeliveryTrackingUpdate) []*model.DeliveryTrackingUpdate {
+	res := make([]*model.DeliveryTrackingUpdate, 0, len(updates))
+	for _, u := range updates {
 		if u == nil {
 			continue
 		}
@@ -271,7 +276,7 @@ func toModelDelivery(d *deliverypb.Delivery) *model.Delivery {
 			notes := u.Notes
 			item.Notes = &notes
 		}
-		res.TrackingUpdates = append(res.TrackingUpdates, item)
+		res = append(res, item)
 	}
 	return res
 }

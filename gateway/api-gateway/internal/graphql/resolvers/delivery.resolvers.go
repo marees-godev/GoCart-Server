@@ -200,7 +200,7 @@ func (r *mutationResolver) CreateDelivery(ctx context.Context, input model.Creat
 }
 
 // UpdateDeliveryStatus is the resolver for the updateDeliveryStatus field.
-func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string) (*model.Delivery, error) {
+func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string) (*model.Delivery, error) {
 	if r.Clients == nil || r.Clients.DeliveryClient == nil {
 		return nil, appErrors.Internal(nil, "delivery service client unavailable")
 	}
@@ -209,11 +209,16 @@ func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, 
 	if location != nil {
 		loc = *location
 	}
+	noteStr := ""
+	if notes != nil {
+		noteStr = *notes
+	}
 
 	res, err := r.Clients.DeliveryClient.UpdateDeliveryStatus(ctx, &deliverypb.UpdateDeliveryStatusRequest{
 		Id:       id,
 		Status:   string(status),
 		Location: loc,
+		Notes:    noteStr,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
@@ -692,6 +697,9 @@ func (r *queryResolver) Delivery(ctx context.Context, id string) (*model.Deliver
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
+	if err := r.authorizeDeliveryAccess(ctx, res.Delivery); err != nil {
+		return nil, err
+	}
 
 	return toModelDelivery(res.Delivery), nil
 }
@@ -705,6 +713,9 @@ func (r *queryResolver) DeliveryByTracking(ctx context.Context, trackingNumber s
 	res, err := r.Clients.DeliveryClient.GetDeliveryByTracking(ctx, &deliverypb.GetDeliveryByTrackingRequest{TrackingNumber: trackingNumber})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	if err := r.authorizeDeliveryAccess(ctx, res.Delivery); err != nil {
+		return nil, err
 	}
 
 	return toModelDelivery(res.Delivery), nil
@@ -720,8 +731,79 @@ func (r *queryResolver) DeliveryByOrder(ctx context.Context, orderID string) (*m
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
+	if err := r.authorizeDeliveryAccess(ctx, res.Delivery); err != nil {
+		return nil, err
+	}
 
 	return toModelDelivery(res.Delivery), nil
+}
+
+// DeliveryTrackingHistory is the resolver for the deliveryTrackingHistory field.
+func (r *queryResolver) DeliveryTrackingHistory(ctx context.Context, deliveryID *string, orderID *string, trackingNumber *string) ([]*model.DeliveryTrackingUpdate, error) {
+	if r.Clients == nil || r.Clients.DeliveryClient == nil {
+		return nil, appErrors.Internal(nil, "delivery service client unavailable")
+	}
+
+	userCtx := getAuthUser(ctx)
+	if userCtx == nil || strings.TrimSpace(userCtx.UserID) == "" {
+		return nil, appErrors.Unauthorized("authentication required")
+	}
+
+	var dID, oID, tNum string
+	if deliveryID != nil {
+		dID = strings.TrimSpace(*deliveryID)
+	}
+	if orderID != nil {
+		oID = strings.TrimSpace(*orderID)
+	}
+	if trackingNumber != nil {
+		tNum = strings.TrimSpace(*trackingNumber)
+	}
+	if dID == "" && oID == "" && tNum == "" {
+		return nil, appErrors.BadRequest("deliveryId, orderId, or trackingNumber is required")
+	}
+
+	var del *deliverypb.Delivery
+	switch {
+	case dID != "":
+		resp, err := r.Clients.DeliveryClient.GetDelivery(ctx, &deliverypb.GetDeliveryRequest{Id: dID})
+		if err != nil {
+			return nil, grpcclient.TranslateGRPCError(err)
+		}
+		del = resp.GetDelivery()
+	case oID != "":
+		resp, err := r.Clients.DeliveryClient.GetDeliveryByOrder(ctx, &deliverypb.GetDeliveryByOrderRequest{OrderId: oID})
+		if err != nil {
+			return nil, grpcclient.TranslateGRPCError(err)
+		}
+		del = resp.GetDelivery()
+	default:
+		resp, err := r.Clients.DeliveryClient.GetDeliveryByTracking(ctx, &deliverypb.GetDeliveryByTrackingRequest{TrackingNumber: tNum})
+		if err != nil {
+			return nil, grpcclient.TranslateGRPCError(err)
+		}
+		del = resp.GetDelivery()
+	}
+
+	if err := r.authorizeDeliveryAccess(ctx, del); err != nil {
+		return nil, err
+	}
+
+	histResp, err := r.Clients.DeliveryClient.GetDeliveryTrackingHistory(ctx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		DeliveryId:     dID,
+		OrderId:        oID,
+		TrackingNumber: tNum,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	if histResp != nil && len(histResp.TrackingUpdates) > 0 {
+		return toModelDeliveryTrackingUpdates(histResp.TrackingUpdates), nil
+	}
+	if del != nil {
+		return toModelDeliveryTrackingUpdates(del.TrackingUpdates), nil
+	}
+	return []*model.DeliveryTrackingUpdate{}, nil
 }
 
 // CalculateShippingFee is the resolver for the calculateShippingFee field.
@@ -1067,4 +1149,69 @@ func (r *queryResolver) Deliveries(ctx context.Context, status *model.DeliverySt
 		Deliveries: items,
 		Total:      int(res.GetTotal()),
 	}, nil
+}
+
+// !!! WARNING !!!
+// The code below was going to be deleted when updating resolvers. It has been copied here so you have
+// one last chance to move it out of harms way if you want. There are two reasons this happens:
+//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
+//     it when you're done.
+//   - You have helper methods in this file. Move them out to keep these resolver files clean.
+func (r *queryResolver) authorizeDeliveryAccess(ctx context.Context, del *deliverypb.Delivery) error {
+	userCtx := getAuthUser(ctx)
+	if userCtx == nil || strings.TrimSpace(userCtx.UserID) == "" {
+		return appErrors.Unauthorized("authentication required")
+	}
+	if del == nil {
+		return appErrors.NotFound("delivery not found")
+	}
+
+	role := strings.ToUpper(strings.TrimSpace(userCtx.Role))
+	if role == auth.RoleAdmin || role == "ADMIN" {
+		return nil
+	}
+
+	if role == auth.RoleDeliveryPartner || role == "DELIVERY_PARTNER" {
+		assigned := strings.TrimSpace(del.DeliveryPartner)
+		if assigned != "" {
+			partnerID := strings.TrimSpace(userCtx.PartnerID)
+			if partnerID == "" {
+				partnerID = strings.TrimSpace(userCtx.UserID)
+			}
+			if (partnerID != "" && strings.EqualFold(assigned, partnerID)) || strings.EqualFold(assigned, strings.TrimSpace(userCtx.UserID)) {
+				return nil
+			}
+			if r.Clients != nil && r.Clients.DeliveryClient != nil && partnerID != "" {
+				if profResp, err := r.Clients.DeliveryClient.GetPartnerProfile(ctx, &deliverypb.GetPartnerProfileRequest{PartnerId: partnerID}); err == nil && profResp != nil && profResp.Profile != nil {
+					if cn := strings.TrimSpace(profResp.Profile.CompanyName); cn != "" && strings.EqualFold(assigned, cn) {
+						return nil
+					}
+				}
+			}
+		}
+		return appErrors.Forbidden("access denied: delivery is not assigned to this partner")
+	}
+
+	if del.ShippingAddress != "" {
+		var addr struct {
+			UserID string `json:"user_id"`
+		}
+		if err := json.Unmarshal([]byte(del.ShippingAddress), &addr); err == nil && strings.TrimSpace(addr.UserID) != "" {
+			if strings.EqualFold(strings.TrimSpace(addr.UserID), strings.TrimSpace(userCtx.UserID)) {
+				return nil
+			}
+			return appErrors.Forbidden("access denied: cannot access another customer's tracking history")
+		}
+	}
+
+	if orderClient, oErr := r.getOrderClient(); oErr == nil && orderClient != nil && strings.TrimSpace(del.OrderId) != "" {
+		if ordResp, err := orderClient.GetOrder(ctx, &orderpb.GetOrderRequest{Id: del.OrderId}); err == nil && ordResp != nil && ordResp.Order != nil {
+			if strings.EqualFold(strings.TrimSpace(ordResp.Order.UserId), strings.TrimSpace(userCtx.UserID)) {
+				return nil
+			}
+			return appErrors.Forbidden("access denied: cannot access another customer's tracking history")
+		}
+	}
+
+	return appErrors.Forbidden("access denied: cannot verify delivery ownership")
 }

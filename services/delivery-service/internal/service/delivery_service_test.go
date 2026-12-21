@@ -46,6 +46,7 @@ func (m *mockGSTINClient) VerifyGSTIN(ctx context.Context, gstinStr string) (*gs
 type mockDeliveryRepoForServiceTest struct {
 	repository.DeliveryRepository
 	getByIDFunc                             func(ctx context.Context, id string) (*model.Delivery, error)
+	getTrackingHistoryFunc                  func(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error)
 	updateStatusWithDetailsFunc             func(ctx context.Context, id string, status model.DeliveryStatus, est, act *time.Time, loc, notes string) (*model.Delivery, error)
 	getPartnerProfileFunc                   func(ctx context.Context, partnerID uuid.UUID) (*model.DeliveryPartnerProfile, error)
 	getPartnerProfileByGSTINFunc            func(ctx context.Context, gstin string) (*model.DeliveryPartnerProfile, error)
@@ -65,6 +66,13 @@ func (m *mockDeliveryRepoForServiceTest) GetByID(ctx context.Context, id string)
 		return m.getByIDFunc(ctx, id)
 	}
 	return nil, appErrors.NotFound("delivery not found")
+}
+
+func (m *mockDeliveryRepoForServiceTest) GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	if m.getTrackingHistoryFunc != nil {
+		return m.getTrackingHistoryFunc(ctx, deliveryID)
+	}
+	return nil, nil
 }
 
 func (m *mockDeliveryRepoForServiceTest) UpdateStatusWithDetails(ctx context.Context, id string, status model.DeliveryStatus, est, act *time.Time, loc, notes string) (*model.Delivery, error) {

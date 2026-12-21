@@ -67,6 +67,15 @@ func (r *memoryDeliveryRepo) Create(ctx context.Context, delivery *model.Deliver
 	}
 
 	stored := *delivery
+	stored.TrackingUpdates = append(stored.TrackingUpdates, model.TrackingUpdate{
+		ID:         uuid.NewString(),
+		DeliveryID: stored.ID,
+		Status:     stored.Status,
+		Location:   stored.ShippingAddress.City,
+		Notes:      "Delivery record created",
+		CreatedAt:  stored.CreatedAt,
+	})
+	delivery.TrackingUpdates = append([]model.TrackingUpdate(nil), stored.TrackingUpdates...)
 	r.deliveries[delivery.ID] = &stored
 	r.byOrderID[delivery.OrderID] = delivery.ID
 	r.byTracking[delivery.TrackingNumber] = delivery.ID
@@ -178,8 +187,28 @@ func (r *memoryDeliveryRepo) UpdateStatusWithDetails(ctx context.Context, id str
 
 	d.Status = cleanStatus
 	d.UpdatedAt = time.Now().UTC()
+	d.TrackingUpdates = append(d.TrackingUpdates, model.TrackingUpdate{
+		ID:         uuid.NewString(),
+		DeliveryID: d.ID,
+		Status:     cleanStatus,
+		Location:   location,
+		Notes:      notes,
+		CreatedAt:  d.UpdatedAt,
+	})
 	copyD := *d
+	copyD.TrackingUpdates = append([]model.TrackingUpdate(nil), d.TrackingUpdates...)
 	return &copyD, nil
+}
+
+func (r *memoryDeliveryRepo) GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	d, ok := r.deliveries[deliveryID]
+	if !ok {
+		return nil, appErrors.NotFound("delivery not found")
+	}
+	return append([]model.TrackingUpdate(nil), d.TrackingUpdates...), nil
 }
 
 func (r *memoryDeliveryRepo) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {

@@ -167,6 +167,17 @@ func (r *memoryDeliveryRepo) UpdateStatusWithDetails(ctx context.Context, id str
 	return &copyD, nil
 }
 
+func (r *memoryDeliveryRepo) GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	d, ok := r.deliveries[deliveryID]
+	if !ok {
+		return nil, appErrors.NotFound("delivery not found")
+	}
+	return append([]model.TrackingUpdate(nil), d.TrackingUpdates...), nil
+}
+
 func (r *memoryDeliveryRepo) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
