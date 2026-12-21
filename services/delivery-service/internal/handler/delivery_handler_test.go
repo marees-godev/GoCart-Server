@@ -14,6 +14,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/handler"
@@ -59,6 +60,15 @@ func (r *memoryDeliveryRepo) Create(ctx context.Context, delivery *model.Deliver
 	}
 
 	stored := *delivery
+	stored.TrackingUpdates = append(stored.TrackingUpdates, model.TrackingUpdate{
+		ID:         uuid.NewString(),
+		DeliveryID: stored.ID,
+		Status:     stored.Status,
+		Location:   stored.ShippingAddress.City,
+		Notes:      "Delivery record created",
+		CreatedAt:  stored.CreatedAt,
+	})
+	delivery.TrackingUpdates = append([]model.TrackingUpdate(nil), stored.TrackingUpdates...)
 	r.deliveries[delivery.ID] = &stored
 	r.byOrderID[delivery.OrderID] = delivery.ID
 	r.byTracking[delivery.TrackingNumber] = delivery.ID
@@ -162,8 +172,28 @@ func (r *memoryDeliveryRepo) UpdateStatusWithDetails(ctx context.Context, id str
 
 	d.Status = cleanStatus
 	d.UpdatedAt = time.Now().UTC()
+	d.TrackingUpdates = append(d.TrackingUpdates, model.TrackingUpdate{
+		ID:         uuid.NewString(),
+		DeliveryID: d.ID,
+		Status:     cleanStatus,
+		Location:   location,
+		Notes:      notes,
+		CreatedAt:  d.UpdatedAt,
+	})
 	copyD := *d
+	copyD.TrackingUpdates = append([]model.TrackingUpdate(nil), d.TrackingUpdates...)
 	return &copyD, nil
+}
+
+func (r *memoryDeliveryRepo) GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	d, ok := r.deliveries[deliveryID]
+	if !ok {
+		return nil, appErrors.NotFound("delivery not found")
+	}
+	return append([]model.TrackingUpdate(nil), d.TrackingUpdates...), nil
 }
 
 func (r *memoryDeliveryRepo) GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error) {
@@ -716,4 +746,108 @@ func TestPartnerProfile_NeverBypassesAuthentication(t *testing.T) {
 			t.Errorf("expected 401 Unauthorized for missing token, got %d", resp.StatusCode)
 		}
 	})
+}
+
+func TestDeliveryTrackingHistory_ChronologicalAndAuthorized(t *testing.T) {
+	secret := "test-secret-key-for-tracking-history"
+	repo := newMemoryDeliveryRepo()
+	svc := service.NewDeliveryService(repo)
+	app := fiber.New()
+	h := handler.NewDeliveryHandler(svc, secret)
+	h.RegisterRoutes(app)
+
+	ctx := context.Background()
+	orderID := "ord-" + uuid.NewString()
+	delivery, err := svc.HandleOrderConfirmed(ctx, &dto.OrderConfirmedPayload{
+		OrderID:         orderID,
+		DeliveryPartner: "FEDEX",
+		ShippingAddress: &model.ShippingAddress{
+			UserID:        "cust-101",
+			Street:        "10 Main St",
+			City:          "Austin",
+			State:         "TX",
+			PostalCode:    "78701",
+			Country:       "USA",
+			ContactNumber: "+1-555-0101",
+		},
+	})
+	if err != nil {
+		t.Fatalf("HandleOrderConfirmed failed: %v", err)
+	}
+
+	if _, err := svc.ProcessStatusUpdate(ctx, &dto.DeliveryStatusUpdateRequest{
+		DeliveryID: delivery.ID,
+		Status:     model.StatusPickedUp,
+		Location:   "Austin Origin",
+		Notes:      "Picked up from seller",
+	}); err != nil {
+		t.Fatalf("ProcessStatusUpdate PICKED_UP failed: %v", err)
+	}
+	if _, err := svc.ProcessStatusUpdate(ctx, &dto.DeliveryStatusUpdateRequest{
+		DeliveryID: delivery.ID,
+		Status:     model.StatusInTransit,
+		Location:   "Dallas Hub",
+		Notes:      "Departed facility",
+	}); err != nil {
+		t.Fatalf("ProcessStatusUpdate IN_TRANSIT failed: %v", err)
+	}
+
+	ownerToken, err := auth.GenerateToken(auth.UserContext{
+		UserID: "cust-101",
+		Role:   auth.RoleCustomer,
+	}, secret, time.Hour)
+	if err != nil {
+		t.Fatalf("failed to generate owner token: %v", err)
+	}
+	otherToken, err := auth.GenerateToken(auth.UserContext{
+		UserID: "cust-999",
+		Role:   auth.RoleCustomer,
+	}, secret, time.Hour)
+	if err != nil {
+		t.Fatalf("failed to generate other token: %v", err)
+	}
+
+	reqOwner := httptest.NewRequest(http.MethodGet, "/orders/"+orderID+"/tracking/history", nil)
+	reqOwner.Header.Set("Authorization", "Bearer "+ownerToken)
+	respOwner, err := app.Test(reqOwner)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer respOwner.Body.Close()
+	if respOwner.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK for owner, got %d", respOwner.StatusCode)
+	}
+
+	var histBody struct {
+		DeliveryID      string                       `json:"delivery_id"`
+		OrderID         string                       `json:"order_id"`
+		TrackingUpdates []dto.TrackingUpdateResponse `json:"tracking_updates"`
+	}
+	if err := json.NewDecoder(respOwner.Body).Decode(&histBody); err != nil {
+		t.Fatalf("failed to decode history body: %v", err)
+	}
+	if len(histBody.TrackingUpdates) != 3 {
+		t.Fatalf("expected 3 non-overwritten tracking updates, got %d", len(histBody.TrackingUpdates))
+	}
+	if histBody.TrackingUpdates[0].Status != model.StatusCreated ||
+		histBody.TrackingUpdates[1].Status != model.StatusPickedUp ||
+		histBody.TrackingUpdates[2].Status != model.StatusInTransit {
+		t.Errorf("expected chronological status sequence CREATED -> PICKED_UP -> IN_TRANSIT, got %+v", histBody.TrackingUpdates)
+	}
+	for i, upd := range histBody.TrackingUpdates {
+		if upd.CreatedAt == "" {
+			t.Errorf("expected timestamp on tracking event %d", i)
+		}
+	}
+
+	reqOther := httptest.NewRequest(http.MethodGet, "/orders/"+orderID+"/tracking/history", nil)
+	reqOther.Header.Set("Authorization", "Bearer "+otherToken)
+	respOther, err := app.Test(reqOther)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer respOther.Body.Close()
+	if respOther.StatusCode != http.StatusForbidden {
+		t.Errorf("expected 403 Forbidden for another customer, got %d", respOther.StatusCode)
+	}
 }

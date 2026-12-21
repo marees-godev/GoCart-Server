@@ -19,7 +19,11 @@ import (
 type mockDeliveryClient struct {
 	deliverypb.DeliveryServiceClient
 	lastCreateReq       *deliverypb.CreateDeliveryRequest
-	lastUpdateReq       *deliverypb.UpdateDeliveryStatusRequest
+	lastUpdateReq             *deliverypb.UpdateDeliveryStatusRequest
+	getDeliveryFunc           func(ctx context.Context, in *deliverypb.GetDeliveryRequest) (*deliverypb.GetDeliveryResponse, error)
+	getDeliveryByTrackingFunc func(ctx context.Context, in *deliverypb.GetDeliveryByTrackingRequest) (*deliverypb.GetDeliveryResponse, error)
+	getDeliveryByOrderFunc    func(ctx context.Context, in *deliverypb.GetDeliveryByOrderRequest) (*deliverypb.GetDeliveryResponse, error)
+	getTrackingHistoryFunc    func(ctx context.Context, in *deliverypb.GetDeliveryTrackingHistoryRequest) (*deliverypb.GetDeliveryTrackingHistoryResponse, error)
 	lastGetReq          *deliverypb.GetDeliveryRequest
 	lastGetTrackingReq  *deliverypb.GetDeliveryByTrackingRequest
 	lastGetOrderReq     *deliverypb.GetDeliveryByOrderRequest
@@ -84,6 +88,9 @@ func (m *mockDeliveryClient) UpdateDeliveryStatus(ctx context.Context, in *deliv
 
 func (m *mockDeliveryClient) GetDelivery(ctx context.Context, in *deliverypb.GetDeliveryRequest, opts ...grpcPkg.CallOption) (*deliverypb.GetDeliveryResponse, error) {
 	m.lastGetReq = in
+	if m.getDeliveryFunc != nil {
+		return m.getDeliveryFunc(ctx, in)
+	}
 	if in.Id == "not-found" {
 		return nil, appErrors.NotFound("delivery not found")
 	}
@@ -102,6 +109,9 @@ func (m *mockDeliveryClient) GetDelivery(ctx context.Context, in *deliverypb.Get
 
 func (m *mockDeliveryClient) GetDeliveryByTracking(ctx context.Context, in *deliverypb.GetDeliveryByTrackingRequest, opts ...grpcPkg.CallOption) (*deliverypb.GetDeliveryResponse, error) {
 	m.lastGetTrackingReq = in
+	if m.getDeliveryByTrackingFunc != nil {
+		return m.getDeliveryByTrackingFunc(ctx, in)
+	}
 	return &deliverypb.GetDeliveryResponse{
 		Delivery: &deliverypb.Delivery{
 			Id:             "del-123",
@@ -113,12 +123,27 @@ func (m *mockDeliveryClient) GetDeliveryByTracking(ctx context.Context, in *deli
 
 func (m *mockDeliveryClient) GetDeliveryByOrder(ctx context.Context, in *deliverypb.GetDeliveryByOrderRequest, opts ...grpcPkg.CallOption) (*deliverypb.GetDeliveryResponse, error) {
 	m.lastGetOrderReq = in
+	if m.getDeliveryByOrderFunc != nil {
+		return m.getDeliveryByOrderFunc(ctx, in)
+	}
 	return &deliverypb.GetDeliveryResponse{
 		Delivery: &deliverypb.Delivery{
 			Id:      "del-123",
 			OrderId: in.OrderId,
 			Status:  "DELIVERED",
 		},
+	}, nil
+}
+
+func (m *mockDeliveryClient) GetDeliveryTrackingHistory(ctx context.Context, in *deliverypb.GetDeliveryTrackingHistoryRequest, opts ...grpcPkg.CallOption) (*deliverypb.GetDeliveryTrackingHistoryResponse, error) {
+	if m.getTrackingHistoryFunc != nil {
+		return m.getTrackingHistoryFunc(ctx, in)
+	}
+	return &deliverypb.GetDeliveryTrackingHistoryResponse{
+		DeliveryId:     in.DeliveryId,
+		OrderId:        in.OrderId,
+		TrackingNumber: in.TrackingNumber,
+		CurrentStatus:  "CREATED",
 	}, nil
 }
 
@@ -671,13 +696,20 @@ func TestDeliveryQueriesAndStatusUpdate(t *testing.T) {
 	mResolver := &mutationResolver{Resolver: &Resolver{Clients: clients}}
 	qResolver := &queryResolver{Resolver: &Resolver{Clients: clients}}
 
-	ctx := context.Background()
+	ctx := auth.WithUser(context.Background(), &auth.UserContext{
+		UserID: "admin-1",
+		Role:   auth.RoleAdmin,
+	})
 
 	// Update status
 	loc := "Depot A"
-	upd, err := mResolver.UpdateDeliveryStatus(ctx, "del-1", model.DeliveryStatusInTransit, &loc)
+	note := "Arrived at regional hub"
+	upd, err := mResolver.UpdateDeliveryStatus(ctx, "del-1", model.DeliveryStatusInTransit, &loc, &note)
 	if err != nil || upd.Status != model.DeliveryStatusInTransit {
 		t.Errorf("UpdateDeliveryStatus failed: %v", err)
+	}
+	if deliveryMock.lastUpdateReq == nil || deliveryMock.lastUpdateReq.Notes != note {
+		t.Errorf("expected notes %q to be forwarded, got %+v", note, deliveryMock.lastUpdateReq)
 	}
 
 	// Get by ID
@@ -1280,7 +1312,18 @@ func TestCalculateShippingFee_WithOrder(t *testing.T) {
 }
 
 func TestDeliveryByTracking_Success(t *testing.T) {
-	deliveryMock := &mockDeliveryClient{}
+	deliveryMock := &mockDeliveryClient{
+		getDeliveryByTrackingFunc: func(ctx context.Context, in *deliverypb.GetDeliveryByTrackingRequest) (*deliverypb.GetDeliveryResponse, error) {
+			return &deliverypb.GetDeliveryResponse{
+				Delivery: &deliverypb.Delivery{
+					Id:              "del-123",
+					TrackingNumber:  in.TrackingNumber,
+					Status:          "IN_TRANSIT",
+					ShippingAddress: `{"user_id":"usr-1"}`,
+				},
+			}, nil
+		},
+	}
 	clients := &grpc.Clients{DeliveryClient: deliveryMock}
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "usr-1", Role: "CUSTOMER"})
@@ -1295,7 +1338,18 @@ func TestDeliveryByTracking_Success(t *testing.T) {
 }
 
 func TestDeliveryByOrder_Success(t *testing.T) {
-	deliveryMock := &mockDeliveryClient{}
+	deliveryMock := &mockDeliveryClient{
+		getDeliveryByOrderFunc: func(ctx context.Context, in *deliverypb.GetDeliveryByOrderRequest) (*deliverypb.GetDeliveryResponse, error) {
+			return &deliverypb.GetDeliveryResponse{
+				Delivery: &deliverypb.Delivery{
+					Id:              "del-123",
+					OrderId:         in.OrderId,
+					Status:          "DELIVERED",
+					ShippingAddress: `{"user_id":"usr-1"}`,
+				},
+			}, nil
+		},
+	}
 	clients := &grpc.Clients{DeliveryClient: deliveryMock}
 	r := &queryResolver{Resolver: &Resolver{Clients: clients}}
 	ctx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "usr-1", Role: "CUSTOMER"})
@@ -1381,4 +1435,144 @@ func TestCreateDelivery_IncludesFullAddressDetails(t *testing.T) {
 			t.Errorf("expected shippingAddress[%q] = %q, got %q", k, want, got)
 		}
 	}
+}
+
+func TestDeliveryTrackingHistory_CustomerAndUnauthorizedAccess(t *testing.T) {
+	t1 := "2026-12-19T08:00:00Z"
+	t2 := "2026-12-19T09:30:00Z"
+	t3 := "2026-12-19T11:00:00Z"
+
+	custADelivery := &deliverypb.Delivery{
+		Id:              "del-cust-a",
+		OrderId:         "ord-cust-a",
+		TrackingNumber:  "TRK-CUST-A",
+		DeliveryPartner: "partner-1",
+		Status:          "IN_TRANSIT",
+		ShippingAddress: `{"user_id":"cust-a","city":"Bengaluru"}`,
+		TrackingUpdates: []*deliverypb.DeliveryTrackingUpdate{
+			{Id: "trk-1", Status: "CREATED", Location: "Bengaluru", Notes: "Delivery record created", CreatedAt: t1},
+			{Id: "trk-2", Status: "PICKED_UP", Location: "Warehouse", Notes: "Picked up by carrier", CreatedAt: t2},
+			{Id: "trk-3", Status: "IN_TRANSIT", Location: "Hub", Notes: "In transit", CreatedAt: t3},
+		},
+	}
+
+	deliveryMock := &mockDeliveryClient{
+		getDeliveryFunc: func(ctx context.Context, in *deliverypb.GetDeliveryRequest) (*deliverypb.GetDeliveryResponse, error) {
+			return &deliverypb.GetDeliveryResponse{Delivery: custADelivery}, nil
+		},
+		getDeliveryByOrderFunc: func(ctx context.Context, in *deliverypb.GetDeliveryByOrderRequest) (*deliverypb.GetDeliveryResponse, error) {
+			return &deliverypb.GetDeliveryResponse{Delivery: custADelivery}, nil
+		},
+		getDeliveryByTrackingFunc: func(ctx context.Context, in *deliverypb.GetDeliveryByTrackingRequest) (*deliverypb.GetDeliveryResponse, error) {
+			return &deliverypb.GetDeliveryResponse{Delivery: custADelivery}, nil
+		},
+		getTrackingHistoryFunc: func(ctx context.Context, in *deliverypb.GetDeliveryTrackingHistoryRequest) (*deliverypb.GetDeliveryTrackingHistoryResponse, error) {
+			return &deliverypb.GetDeliveryTrackingHistoryResponse{
+				DeliveryId:      custADelivery.Id,
+				OrderId:         custADelivery.OrderId,
+				TrackingNumber:  custADelivery.TrackingNumber,
+				CurrentStatus:   custADelivery.Status,
+				TrackingUpdates: custADelivery.TrackingUpdates,
+			}, nil
+		},
+	}
+
+	qResolver := &queryResolver{
+		Resolver: &Resolver{
+			Clients: &grpc.Clients{DeliveryClient: deliveryMock},
+		},
+	}
+
+	delID := "del-cust-a"
+	ordID := "ord-cust-a"
+	trkNum := "TRK-CUST-A"
+
+	t.Run("Owner customer can retrieve chronological delivery timeline", func(t *testing.T) {
+		ctx := auth.WithUser(context.Background(), &auth.UserContext{
+			UserID: "cust-a",
+			Role:   auth.RoleCustomer,
+		})
+
+		history, err := qResolver.DeliveryTrackingHistory(ctx, &delID, nil, nil)
+		if err != nil {
+			t.Fatalf("expected owner customer to retrieve timeline, got error: %v", err)
+		}
+		if len(history) != 3 {
+			t.Fatalf("expected 3 chronological tracking events, got %d", len(history))
+		}
+		if history[0].Status != model.DeliveryStatusCreated || history[0].CreatedAt != t1 {
+			t.Errorf("unexpected first event: %+v", history[0])
+		}
+		if history[1].Status != model.DeliveryStatusPickedUp || history[1].CreatedAt != t2 {
+			t.Errorf("unexpected second event: %+v", history[1])
+		}
+		if history[2].Status != model.DeliveryStatusInTransit || history[2].CreatedAt != t3 {
+			t.Errorf("unexpected third event: %+v", history[2])
+		}
+
+		if _, err := qResolver.Delivery(ctx, delID); err != nil {
+			t.Errorf("expected owner customer to access Delivery, got: %v", err)
+		}
+		if _, err := qResolver.DeliveryByOrder(ctx, ordID); err != nil {
+			t.Errorf("expected owner customer to access DeliveryByOrder, got: %v", err)
+		}
+		if _, err := qResolver.DeliveryByTracking(ctx, trkNum); err != nil {
+			t.Errorf("expected owner customer to access DeliveryByTracking, got: %v", err)
+		}
+	})
+
+	t.Run("Another customer cannot access customer A tracking history or delivery", func(t *testing.T) {
+		ctx := auth.WithUser(context.Background(), &auth.UserContext{
+			UserID: "cust-b",
+			Role:   auth.RoleCustomer,
+		})
+
+		if _, err := qResolver.DeliveryTrackingHistory(ctx, &delID, nil, nil); err == nil {
+			t.Fatal("expected forbidden error for another customer on DeliveryTrackingHistory")
+		}
+		if _, err := qResolver.DeliveryTrackingHistory(ctx, nil, &ordID, nil); err == nil {
+			t.Fatal("expected forbidden error for another customer on DeliveryTrackingHistory by order")
+		}
+		if _, err := qResolver.DeliveryTrackingHistory(ctx, nil, nil, &trkNum); err == nil {
+			t.Fatal("expected forbidden error for another customer on DeliveryTrackingHistory by tracking")
+		}
+		if _, err := qResolver.Delivery(ctx, delID); err == nil {
+			t.Fatal("expected forbidden error for another customer on Delivery")
+		}
+		if _, err := qResolver.DeliveryByOrder(ctx, ordID); err == nil {
+			t.Fatal("expected forbidden error for another customer on DeliveryByOrder")
+		}
+		if _, err := qResolver.DeliveryByTracking(ctx, trkNum); err == nil {
+			t.Fatal("expected forbidden error for another customer on DeliveryByTracking")
+		}
+	})
+
+	t.Run("Unauthenticated user is rejected", func(t *testing.T) {
+		if _, err := qResolver.DeliveryTrackingHistory(context.Background(), &delID, nil, nil); err == nil {
+			t.Fatal("expected unauthorized error when no user in context")
+		}
+		if _, err := qResolver.Delivery(context.Background(), delID); err == nil {
+			t.Fatal("expected unauthorized error on Delivery when no user in context")
+		}
+	})
+
+	t.Run("Unassigned delivery partner is rejected and assigned partner is allowed", func(t *testing.T) {
+		unassignedCtx := auth.WithUser(context.Background(), &auth.UserContext{
+			UserID:    "partner-2",
+			PartnerID: "partner-2",
+			Role:      auth.RoleDeliveryPartner,
+		})
+		if _, err := qResolver.DeliveryTrackingHistory(unassignedCtx, &delID, nil, nil); err == nil {
+			t.Fatal("expected forbidden error for unassigned delivery partner")
+		}
+
+		assignedCtx := auth.WithUser(context.Background(), &auth.UserContext{
+			UserID:    "partner-1",
+			PartnerID: "partner-1",
+			Role:      auth.RoleDeliveryPartner,
+		})
+		if _, err := qResolver.DeliveryTrackingHistory(assignedCtx, &delID, nil, nil); err != nil {
+			t.Fatalf("expected assigned delivery partner to succeed, got: %v", err)
+		}
+	})
 }

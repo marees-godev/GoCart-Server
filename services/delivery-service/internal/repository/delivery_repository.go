@@ -28,6 +28,7 @@ type DeliveryRepository interface {
 	List(ctx context.Context, limit, offset int, status string, deliveryPartners ...string) ([]*model.Delivery, int, error)
 	UpdateStatus(ctx context.Context, id string, status model.DeliveryStatus) (*model.Delivery, error)
 	UpdateStatusWithDetails(ctx context.Context, id string, status model.DeliveryStatus, estimatedDelivery, actualDelivery *time.Time, location, notes string) (*model.Delivery, error)
+	GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error)
 
 	// Warehouse & Partner Profile operations
 	GetAvailableWarehouses(ctx context.Context) ([]*model.Warehouse, error)
@@ -240,10 +241,13 @@ func (r *pgDeliveryRepository) Create(ctx context.Context, delivery *model.Deliv
 	}
 
 	// Record initial tracking update for CREATED status
-	_, _ = tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO delivery_tracking_updates (delivery_id, status, location, notes, created_at)
 		VALUES ($1, $2, $3, $4, $5)
-	`, delivery.ID, delivery.Status, delivery.ShippingAddress.City, "Delivery record created", delivery.CreatedAt)
+	`, delivery.ID, delivery.Status, delivery.ShippingAddress.City, "Delivery record created", delivery.CreatedAt); err != nil {
+		r.log().Error("Repository: failed to record initial tracking update", slog.String("delivery_id", delivery.ID), slog.Any("error", err))
+		return appErrors.Internal(err, "failed to record initial tracking update")
+	}
 
 	// Transactional Outbox: Persist DeliveryCreated event in outbox inside same DB transaction
 	createdEvt := events.DeliveryCreatedEvent{
@@ -283,7 +287,9 @@ func (r *pgDeliveryRepository) Create(ctx context.Context, delivery *model.Deliv
 		return appErrors.Internal(err, "failed to commit transaction")
 	}
 
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return err
+	}
 	r.logger.Debug("Repository: delivery and outbox event inserted successfully", slog.String("delivery_id", delivery.ID))
 	return nil
 }
@@ -321,7 +327,9 @@ func (r *pgDeliveryRepository) GetByID(ctx context.Context, id string) (*model.D
 		r.logger.Error("Repository: failed to query delivery by id", slog.String("delivery_id", cleanID), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by id")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -344,7 +352,9 @@ func (r *pgDeliveryRepository) GetByOrderID(ctx context.Context, orderID string)
 		r.logger.Error("Repository: failed to query delivery by order_id", slog.String("order_id", orderID), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by order_id")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -367,7 +377,9 @@ func (r *pgDeliveryRepository) GetByTrackingNumber(ctx context.Context, tracking
 		r.logger.Error("Repository: failed to query delivery by tracking_number", slog.String("tracking_number", trackingNumber), slog.Any("error", err))
 		return nil, appErrors.Internal(err, "failed to query delivery by tracking_number")
 	}
-	r.loadTrackingUpdates(ctx, delivery)
+	if err := r.loadTrackingUpdates(ctx, delivery); err != nil {
+		return nil, err
+	}
 	return delivery, nil
 }
 
@@ -413,7 +425,7 @@ func (r *pgDeliveryRepository) List(ctx context.Context, limit, offset int, stat
 	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM deliveries %s`, whereSQL)
 	var total int
 	if err := r.db.Pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
-		r.logger.Error("Repository: failed to count delivieries", slog.Any("error",err))
+		r.logger.Error("Repository: failed to count delivieries", slog.Any("error", err))
 		return nil, 0, appErrors.Internal(err, "failed to count deliveries")
 	}
 
@@ -427,7 +439,7 @@ func (r *pgDeliveryRepository) List(ctx context.Context, limit, offset int, stat
 		LIMIT $%d OFFSET $%d
 	`, whereSQL, argIdx, argIdx+1)
 
-	args =  append(args, limit, offset)
+	args = append(args, limit, offset)
 
 	rows, err := r.db.Pool.Query(ctx, listQuery, args...)
 	if err != nil {
@@ -535,10 +547,14 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 			if commitErr := tx.Commit(ctx); commitErr != nil {
 				return nil, appErrors.Internal(commitErr, "failed to commit update transaction")
 			}
-			r.loadTrackingUpdates(ctx, updatedDelivery)
+			if err := r.loadTrackingUpdates(ctx, updatedDelivery); err != nil {
+				return nil, err
+			}
 			return updatedDelivery, nil
 		}
-		r.loadTrackingUpdates(ctx, existing)
+		if err := r.loadTrackingUpdates(ctx, existing); err != nil {
+			return nil, err
+		}
 		return existing, nil
 	}
 
@@ -588,11 +604,14 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 		return nil, appErrors.Internal(err, "failed to update delivery status")
 	}
 
-	// Record tracking history
-	_, _ = tx.Exec(ctx, `
+	// Record tracking history (append-only; never overwrites prior entries)
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO delivery_tracking_updates (delivery_id, status, location, notes, created_at)
-		VALUES ($1, $2, $3, $4, NOW())
-	`, existing.ID, cleanStatus, location, notes)
+		VALUES ($1, $2, $3, $4, $5)
+	`, existing.ID, cleanStatus, location, notes, updatedDelivery.UpdatedAt); err != nil {
+		r.log().Error("Repository: failed to record tracking update", slog.String("delivery_id", existing.ID), slog.Any("error", err))
+		return nil, appErrors.Internal(err, "failed to record delivery tracking update")
+	}
 
 	// Publish DeliveryStatusChanged domain event to transactional outbox
 	changedEvt := events.DeliveryStatusChangedEvent{
@@ -719,33 +738,60 @@ func (r *pgDeliveryRepository) UpdateStatusWithDetails(ctx context.Context, id s
 		return nil, appErrors.Internal(err, "failed to commit transaction")
 	}
 
-	r.loadTrackingUpdates(ctx, updatedDelivery)
+	if err := r.loadTrackingUpdates(ctx, updatedDelivery); err != nil {
+		return nil, err
+	}
 	r.logger.Info("Repository: delivery status updated successfully", slog.String("delivery_id", existing.ID), slog.String("new_status", string(cleanStatus)))
 	return updatedDelivery, nil
 }
 
-func (r *pgDeliveryRepository) loadTrackingUpdates(ctx context.Context, delivery *model.Delivery) {
-	if delivery == nil || delivery.ID == "" || r.db == nil || r.db.Pool == nil {
-		return
+func (r *pgDeliveryRepository) GetTrackingHistory(ctx context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	cleanID := strings.TrimSpace(deliveryID)
+	if cleanID == "" {
+		return nil, appErrors.BadRequest("delivery_id is required")
 	}
-	delivery.TrackingUpdates = nil
+	if r.db == nil || r.db.Pool == nil {
+		return nil, nil
+	}
+
 	rows, err := r.db.Pool.Query(ctx, `
 		SELECT id, delivery_id, status, COALESCE(location, ''), COALESCE(notes, ''), created_at
 		FROM delivery_tracking_updates
 		WHERE delivery_id = $1
 		ORDER BY created_at ASC
-	`, delivery.ID)
+	`, cleanID)
 	if err != nil {
-		return
+		r.log().Error("Repository: failed to query delivery tracking history", slog.String("delivery_id", cleanID), slog.Any("error", err))
+		return nil, appErrors.Internal(err, "failed to query delivery tracking history")
 	}
 	defer rows.Close()
 
+	var updates []model.TrackingUpdate
 	for rows.Next() {
 		var u model.TrackingUpdate
-		if err := rows.Scan(&u.ID, &u.DeliveryID, &u.Status, &u.Location, &u.Notes, &u.CreatedAt); err == nil {
-			delivery.TrackingUpdates = append(delivery.TrackingUpdates, u)
+		if scanErr := rows.Scan(&u.ID, &u.DeliveryID, &u.Status, &u.Location, &u.Notes, &u.CreatedAt); scanErr != nil {
+			r.log().Error("Repository: failed to scan tracking update", slog.String("delivery_id", cleanID), slog.Any("error", scanErr))
+			return nil, appErrors.Internal(scanErr, "failed to scan delivery tracking update")
 		}
+		updates = append(updates, u)
 	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		r.log().Error("Repository: error iterating tracking updates", slog.String("delivery_id", cleanID), slog.Any("error", rowsErr))
+		return nil, appErrors.Internal(rowsErr, "failed to read delivery tracking history")
+	}
+	return updates, nil
+}
+
+func (r *pgDeliveryRepository) loadTrackingUpdates(ctx context.Context, delivery *model.Delivery) error {
+	if delivery == nil || delivery.ID == "" || r.db == nil || r.db.Pool == nil {
+		return nil
+	}
+	updates, err := r.GetTrackingHistory(ctx, delivery.ID)
+	if err != nil {
+		return err
+	}
+	delivery.TrackingUpdates = updates
+	return nil
 }
 
 func (r *pgDeliveryRepository) scanOne(row pgx.Row) (*model.Delivery, error) {

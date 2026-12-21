@@ -172,6 +172,16 @@ func (r *memDeliveryRepo) UpdateStatusWithDetails(_ context.Context, id string, 
 	return cloneDelivery(d), nil
 }
 
+func (r *memDeliveryRepo) GetTrackingHistory(_ context.Context, deliveryID string) ([]model.TrackingUpdate, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	d, ok := r.byID[deliveryID]
+	if !ok {
+		return nil, appErrors.NotFound("delivery not found")
+	}
+	return append([]model.TrackingUpdate(nil), d.TrackingUpdates...), nil
+}
+
 func (r *memDeliveryRepo) CreateOrUpdatePartnerProfile(_ context.Context, _ *model.DeliveryPartnerProfile) error {
 	return nil
 }

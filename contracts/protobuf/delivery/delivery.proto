@@ -11,6 +11,7 @@ service DeliveryService {
   rpc GetDeliveryByOrder (GetDeliveryByOrderRequest) returns (GetDeliveryResponse);
   rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
   rpc UpdateDeliveryStatus (UpdateDeliveryStatusRequest) returns (UpdateDeliveryStatusResponse);
+  rpc GetDeliveryTrackingHistory (GetDeliveryTrackingHistoryRequest) returns (GetDeliveryTrackingHistoryResponse);
   rpc CancelDelivery (CancelDeliveryRequest) returns (CancelDeliveryResponse);
   rpc CalculateShippingFee (CalculateShippingFeeRequest) returns (CalculateShippingFeeResponse);
 
@@ -86,10 +87,25 @@ message UpdateDeliveryStatusRequest {
   string id = 1;
   string status = 2;
   string location = 3;
+  string notes = 4;
 }
 
 message UpdateDeliveryStatusResponse {
   Delivery delivery = 1;
+}
+
+message GetDeliveryTrackingHistoryRequest {
+  string delivery_id = 1;
+  string order_id = 2;
+  string tracking_number = 3;
+}
+
+message GetDeliveryTrackingHistoryResponse {
+  string delivery_id = 1;
+  string order_id = 2;
+  string tracking_number = 3;
+  string current_status = 4;
+  repeated DeliveryTrackingUpdate tracking_updates = 5;
 }
 
 message CancelDeliveryRequest {

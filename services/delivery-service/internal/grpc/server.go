@@ -16,6 +16,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/service"
 	"github.com/marees-godev/GoCart-Server/services/delivery-service/internal/service/shipping_fee"
+	"google.golang.org/grpc/metadata"
 )
 
 type DeliveryGRPCServer struct {
@@ -93,6 +94,9 @@ func (s *DeliveryGRPCServer) GetDelivery(ctx context.Context, req *deliverypb.Ge
 		}
 		return nil, appErrors.ToGRPC(err)
 	}
+	if authErr := s.authorizeDeliveryRead(ctx, delivery); authErr != nil {
+		return nil, authErr
+	}
 
 	return &deliverypb.GetDeliveryResponse{
 		Delivery: toProtoDelivery(delivery),
@@ -115,6 +119,9 @@ func (s *DeliveryGRPCServer) GetDeliveryByTracking(ctx context.Context, req *del
 		}
 		return nil, appErrors.ToGRPC(err)
 	}
+	if authErr := s.authorizeDeliveryRead(ctx, delivery); authErr != nil {
+		return nil, authErr
+	}
 
 	return &deliverypb.GetDeliveryResponse{
 		Delivery: toProtoDelivery(delivery),
@@ -136,6 +143,9 @@ func (s *DeliveryGRPCServer) GetDeliveryByOrder(ctx context.Context, req *delive
 			s.logger.Error("GetDeliveryByOrder failed", slog.String("order_id", req.OrderId), slog.Any("error", err))
 		}
 		return nil, appErrors.ToGRPC(err)
+	}
+	if authErr := s.authorizeDeliveryRead(ctx, delivery); authErr != nil {
+		return nil, authErr
 	}
 
 	return &deliverypb.GetDeliveryResponse{
@@ -192,6 +202,7 @@ func (s *DeliveryGRPCServer) UpdateDeliveryStatus(ctx context.Context, req *deli
 		DeliveryID: strings.TrimSpace(req.Id),
 		Status:     model.DeliveryStatus(req.Status),
 		Location:   strings.TrimSpace(req.Location),
+		Notes:      strings.TrimSpace(req.Notes),
 	})
 	if err != nil {
 		appErr := appErrors.AsAppError(err)
@@ -206,6 +217,85 @@ func (s *DeliveryGRPCServer) UpdateDeliveryStatus(ctx context.Context, req *deli
 	return &deliverypb.UpdateDeliveryStatusResponse{
 		Delivery: toProtoDelivery(delivery),
 	}, nil
+}
+
+func (s *DeliveryGRPCServer) GetDeliveryTrackingHistory(ctx context.Context, req *deliverypb.GetDeliveryTrackingHistoryRequest) (*deliverypb.GetDeliveryTrackingHistoryResponse, error) {
+	if req == nil || (strings.TrimSpace(req.DeliveryId) == "" && strings.TrimSpace(req.OrderId) == "" && strings.TrimSpace(req.TrackingNumber) == "") {
+		s.logger.Warn("GetDeliveryTrackingHistory: delivery_id, order_id, or tracking_number is required")
+		return nil, appErrors.BadRequest("delivery_id, order_id, or tracking_number is required").ToGRPC()
+	}
+
+	delivery, updates, err := s.deliveryService.GetTrackingHistory(ctx, req.DeliveryId, req.OrderId, req.TrackingNumber)
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+	if authErr := s.authorizeDeliveryRead(ctx, delivery); authErr != nil {
+		return nil, authErr
+	}
+
+	pbUpdates := make([]*deliverypb.DeliveryTrackingUpdate, 0, len(updates))
+	for _, u := range updates {
+		pbUpdates = append(pbUpdates, &deliverypb.DeliveryTrackingUpdate{
+			Id:        u.ID,
+			Status:    string(u.Status),
+			Location:  u.Location,
+			Notes:     u.Notes,
+			CreatedAt: u.CreatedAt.Format(time.RFC3339),
+		})
+	}
+
+	return &deliverypb.GetDeliveryTrackingHistoryResponse{
+		DeliveryId:      delivery.ID,
+		OrderId:         delivery.OrderID,
+		TrackingNumber:  delivery.TrackingNumber,
+		CurrentStatus:   string(delivery.Status),
+		TrackingUpdates: pbUpdates,
+	}, nil
+}
+
+func (s *DeliveryGRPCServer) authorizeDeliveryRead(ctx context.Context, delivery *model.Delivery) error {
+	if delivery == nil {
+		return nil
+	}
+	callerID := strings.TrimSpace(grpcclient.GetUserID(ctx))
+	callerRole := strings.ToUpper(strings.TrimSpace(grpcclient.GetUserRole(ctx)))
+	if callerID == "" {
+		if md, ok := metadata.FromIncomingContext(ctx); ok {
+			if vals := md.Get(grpcclient.HeaderUserID); len(vals) > 0 {
+				callerID = strings.TrimSpace(vals[0])
+			}
+			if callerRole == "" {
+				if roles := md.Get(grpcclient.HeaderUserRole); len(roles) > 0 {
+					callerRole = strings.ToUpper(strings.TrimSpace(roles[0]))
+				}
+			}
+		}
+	}
+	if callerID == "" {
+		return appErrors.Unauthorized("authentication required: caller identity is missing").ToGRPC()
+	}
+	if callerRole == "ADMIN" {
+		return nil
+	}
+	if callerRole == "DELIVERY_PARTNER" {
+		assigned := strings.TrimSpace(delivery.DeliveryPartner)
+		if assigned != "" {
+			if strings.EqualFold(assigned, callerID) {
+				return nil
+			}
+			if prof, profErr := s.deliveryService.GetPartnerProfile(ctx, callerID); profErr == nil && prof != nil {
+				if cn := strings.TrimSpace(prof.CompanyName); cn != "" && strings.EqualFold(assigned, cn) {
+					return nil
+				}
+			}
+		}
+		return appErrors.Forbidden("access denied: delivery is not assigned to this partner").ToGRPC()
+	}
+	ownerID := strings.TrimSpace(delivery.ShippingAddress.UserID)
+	if ownerID != "" && !strings.EqualFold(ownerID, callerID) {
+		return appErrors.Forbidden("access denied: cannot access another customer's tracking history").ToGRPC()
+	}
+	return nil
 }
 
 func (s *DeliveryGRPCServer) CancelDelivery(ctx context.Context, req *deliverypb.CancelDeliveryRequest) (*deliverypb.CancelDeliveryResponse, error) {

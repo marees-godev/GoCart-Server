@@ -30,6 +30,7 @@ type DeliveryService interface {
 	GetDeliveryByOrderID(ctx context.Context, orderID string) (*model.Delivery, error)
 	GetDeliveryByTrackingNumber(ctx context.Context, trackingNumber string) (*model.Delivery, error)
 	GetDeliveryByID(ctx context.Context, id string) (*model.Delivery, error)
+	GetTrackingHistory(ctx context.Context, deliveryID, orderID, trackingNumber string) (*model.Delivery, []model.TrackingUpdate, error)
 	ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error)
 	UpdateStatus(ctx context.Context, id string, targetStatus model.DeliveryStatus) (*model.Delivery, error)
 	ProcessStatusUpdate(ctx context.Context, req *dto.DeliveryStatusUpdateRequest) (*model.Delivery, error)
@@ -401,6 +402,42 @@ func (s *deliveryService) GetDeliveryByID(ctx context.Context, id string) (*mode
 		}
 	}
 	return delivery, err
+}
+
+func (s *deliveryService) GetTrackingHistory(ctx context.Context, deliveryID, orderID, trackingNumber string) (*model.Delivery, []model.TrackingUpdate, error) {
+	cleanDeliveryID := strings.TrimSpace(deliveryID)
+	cleanOrderID := strings.TrimSpace(orderID)
+	cleanTracking := strings.TrimSpace(trackingNumber)
+
+	if cleanDeliveryID == "" && cleanOrderID == "" && cleanTracking == "" {
+		s.logger.Warn("GetTrackingHistory failed: delivery_id, order_id, or tracking_number is required")
+		return nil, nil, appErrors.BadRequest("delivery_id, order_id, or tracking_number is required")
+	}
+
+	var delivery *model.Delivery
+	var err error
+
+	switch {
+	case cleanDeliveryID != "":
+		delivery, err = s.GetDeliveryByID(ctx, cleanDeliveryID)
+	case cleanOrderID != "":
+		delivery, err = s.GetDeliveryByOrderID(ctx, cleanOrderID)
+	default:
+		delivery, err = s.GetDeliveryByTrackingNumber(ctx, cleanTracking)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	updates, histErr := s.repo.GetTrackingHistory(ctx, delivery.ID)
+	if histErr != nil {
+		return nil, nil, histErr
+	}
+	if len(updates) == 0 && len(delivery.TrackingUpdates) > 0 {
+		updates = append([]model.TrackingUpdate(nil), delivery.TrackingUpdates...)
+	}
+	delivery.TrackingUpdates = updates
+	return delivery, updates, nil
 }
 
 func (s *deliveryService) ListDeliveries(ctx context.Context, limit, offset int, status string, deliveryPartner ...string) ([]*model.Delivery, int, error) {
