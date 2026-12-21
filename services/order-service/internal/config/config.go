@@ -27,6 +27,8 @@ type GRPCConfig struct {
 	InventoryServiceAddr string
 	DeliveryServiceAddr  string
 	PaymentServiceAddr   string
+	UserServiceAddr      string
+	StoreServiceAddr     string
 	TimeoutSeconds       int
 }
 
@@ -121,6 +123,8 @@ func LoadEnv() *Config {
 			InventoryServiceAddr: GetEnv("INVENTORY_SERVICE_GRPC_ADDR", "localhost:50058"),
 			DeliveryServiceAddr:  GetEnv("DELIVERY_SERVICE_GRPC_ADDR", "localhost:50062"),
 			PaymentServiceAddr:   GetEnv("PAYMENT_SERVICE_GRPC_ADDR", "localhost:50060"),
+			UserServiceAddr:      GetEnv("USER_SERVICE_GRPC_ADDR", "localhost:50052"),
+			StoreServiceAddr:     GetEnv("STORE_SERVICE_GRPC_ADDR", "localhost:50055"),
 			TimeoutSeconds:       GetEnvAsInt("GRPC_TIMEOUT_SECONDS", 5),
 		},
 	}

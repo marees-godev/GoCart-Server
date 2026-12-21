@@ -201,10 +201,33 @@ func main() {
 		log.Warn("Failed to dial Payment Service", "error", payErr)
 	}
 
+	grpcClientTimeout := time.Duration(cfg.GRPC.TimeoutSeconds) * time.Second
+	if grpcClientTimeout <= 0 {
+		grpcClientTimeout = 5 * time.Second
+	}
+
+	var userClient client.UserClient
+	if rawUserCli, userConn, userErr := grpcclient.NewUserClient(cfg.GRPC.UserServiceAddr, grpcClientTimeout); userErr == nil {
+		userClient = client.NewUserClient(rawUserCli)
+		defer userConn.Close()
+	} else {
+		log.Warn("Failed to dial User Service", "error", userErr)
+	}
+
+	var storeClient client.StoreClient
+	if rawStoreCli, storeConn, storeErr := grpcclient.NewStoreClient(cfg.GRPC.StoreServiceAddr, grpcClientTimeout); storeErr == nil {
+		storeClient = client.NewStoreClient(rawStoreCli)
+		defer storeConn.Close()
+	} else {
+		log.Warn("Failed to dial Store Service", "error", storeErr)
+	}
+
 	// 8. Initialize business layers
 	orderRepo := repository.NewOrderRepo(db, outboxStore)
+	invoiceRepo := repository.NewInvoiceRepo(db)
 	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log, paymentClient)
-	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log)
+	invoiceService := service.NewInvoiceService(invoiceRepo, orderRepo, userClient, storeClient, paymentClient, cfg.GRPC.TimeoutSeconds, log)
+	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log, invoiceService)
 
 	go orderService.StartUnpaidOrderExpirationWorker(ctx, 1*time.Minute, 15*time.Minute)
 
@@ -216,6 +239,7 @@ func main() {
 				events.TopicPaymentSuccessful,
 				events.TopicPaymentFailed,
 				events.TopicPaymentCancelled,
+				events.TopicOrderPaymentConfirmed,
 				events.TopicOrderShipped,
 				events.TopicOrderDelivered,
 				events.TopicDeliveryStatusChanged,
@@ -234,7 +258,7 @@ func main() {
 			RetrySuffix:    ".retry",
 		}, consumerCfg, producer)
 
-		orderEvtConsumer := consumer.NewOrderEventConsumer(orderService)
+		orderEvtConsumer := consumer.NewOrderEventConsumer(orderService, invoiceService)
 		go func() {
 			log.Info("Starting Order Kafka Event Consumer...")
 			if err := orderKafkaConsumer.Start(ctx, orderEvtConsumer.HandleEvent); err != nil && !errors.Is(err, context.Canceled) {

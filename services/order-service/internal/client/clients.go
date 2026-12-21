@@ -8,6 +8,8 @@ import (
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	productpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/product"
+	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
+	userpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/user"
 )
 
 type CartClient interface {
@@ -31,6 +33,14 @@ type DeliveryClient interface {
 
 type PaymentClient interface {
 	GetPaymentByOrderID(ctx context.Context, orderID string) (*paymentpb.Payment, error)
+}
+
+type UserClient interface {
+	GetUser(ctx context.Context, userID string) (*userpb.User, error)
+}
+
+type StoreClient interface {
+	GetStore(ctx context.Context, storeID string) (*storepb.Store, error)
 }
 
 type cartClient struct {
@@ -135,4 +145,36 @@ func (p *paymentClient) GetPaymentByOrderID(ctx context.Context, orderID string)
 		return nil, err
 	}
 	return resp.GetPayment(), nil
+}
+
+type userClient struct {
+	client userpb.UserServiceClient
+}
+
+func NewUserClient(c userpb.UserServiceClient) UserClient {
+	return &userClient{client: c}
+}
+
+func (u *userClient) GetUser(ctx context.Context, userID string) (*userpb.User, error) {
+	resp, err := u.client.GetUser(ctx, &userpb.GetUserRequest{Id: userID})
+	if err != nil {
+		return nil, err
+	}
+	return resp.GetUser(), nil
+}
+
+type storeClient struct {
+	client storepb.StoreServiceClient
+}
+
+func NewStoreClient(c storepb.StoreServiceClient) StoreClient {
+	return &storeClient{client: c}
+}
+
+func (s *storeClient) GetStore(ctx context.Context, storeID string) (*storepb.Store, error) {
+	resp, err := s.client.GetStore(ctx, &storepb.GetStoreRequest{Id: storeID})
+	if err != nil {
+		return nil, err
+	}
+	return resp.GetStore(), nil
 }

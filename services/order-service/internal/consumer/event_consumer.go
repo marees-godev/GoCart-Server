@@ -15,12 +15,18 @@ import (
 )
 
 type OrderEventConsumer struct {
-	orderService service.OrderService
+	orderService   service.OrderService
+	invoiceService service.InvoiceService
 }
 
-func NewOrderEventConsumer(orderService service.OrderService) *OrderEventConsumer {
+func NewOrderEventConsumer(orderService service.OrderService, invoiceService ...service.InvoiceService) *OrderEventConsumer {
+	var invSvc service.InvoiceService
+	if len(invoiceService) > 0 {
+		invSvc = invoiceService[0]
+	}
 	return &OrderEventConsumer{
-		orderService: orderService,
+		orderService:   orderService,
+		invoiceService: invSvc,
 	}
 }
 
@@ -100,6 +106,42 @@ func (c *OrderEventConsumer) HandleEvent(ctx context.Context, envelope *events.E
 				return nil
 			}
 			return err
+		}
+		return nil
+
+	case events.EventTypeOrderPaymentConfirmed:
+		if c.invoiceService == nil {
+			return nil
+		}
+		var payload events.OrderPaymentConfirmedEvent
+		if err := envelope.UnmarshalData(&payload); err != nil {
+			return fmt.Errorf("failed to unmarshal OrderPaymentConfirmedEvent payload: %w", err)
+		}
+		orderID := strings.TrimSpace(payload.OrderID)
+		if orderID == "" {
+			orderID = strings.TrimSpace(envelope.AggregateID)
+		}
+		if orderID == "" {
+			return nil
+		}
+		inv, err := c.invoiceService.GenerateInvoice(ctx, orderID)
+		if err != nil {
+			var appErr *appErrors.AppError
+			if errors.As(err, &appErr) && (appErr.Code == appErrors.CodeBadRequest || appErr.Code == appErrors.CodeConflict || appErr.Code == appErrors.CodeNotFound || appErr.Code == appErrors.CodeFailedPrecondition) {
+				slog.WarnContext(ctx, "non-retryable error in GenerateInvoice, acknowledging event",
+					"order_id", orderID,
+					"error", err,
+				)
+				return nil
+			}
+			return err
+		}
+		if inv != nil {
+			slog.InfoContext(ctx, "Invoice generated from OrderPaymentConfirmed event",
+				"order_id", orderID,
+				"invoice_id", inv.ID,
+				"invoice_number", inv.InvoiceNumber,
+			)
 		}
 		return nil
 

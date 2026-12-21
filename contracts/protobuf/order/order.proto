@@ -12,6 +12,9 @@ service OrderService {
   rpc GetStoreOrderAnalytics (GetStoreOrderAnalyticsRequest) returns (GetStoreOrderAnalyticsResponse);
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
+  rpc GenerateInvoice (GenerateInvoiceRequest) returns (InvoiceResponse);
+  rpc GetInvoiceByOrderID (GetInvoiceByOrderIDRequest) returns (InvoiceResponse);
+  rpc GetInvoice (GetInvoiceRequest) returns (InvoiceResponse);
 }
 
 message OrderItem {
@@ -157,5 +160,73 @@ message GetStoreOrderAnalyticsResponse {
   repeated TopSellingProduct top_products = 9;
   repeated SalesTrendPoint sales_trends = 10;
   repeated TopSellingProduct product_sales = 11;
+}
+
+message InvoiceItem {
+  string id = 1;
+  string invoice_id = 2;
+  string order_item_id = 3;
+  string product_id = 4;
+  string variant_id = 5;
+  string sku = 6;
+  string product_name = 7;
+  int32 quantity = 8;
+  double unit_price = 9;
+  double tax_amount = 10;
+  double discount_amount = 11;
+  double total_price = 12;
+}
+
+message Invoice {
+  string id = 1;
+  string invoice_number = 2;
+  string order_id = 3;
+  string order_number = 4;
+  string user_id = 5;
+  string store_id = 6;
+  string customer_name = 7;
+  string customer_email = 8;
+  string customer_phone = 9;
+  string billing_address = 10;
+  string shipping_address = 11;
+  string seller_name = 12;
+  string seller_email = 13;
+  string seller_phone = 14;
+  string seller_address = 15;
+  string seller_gstin = 16;
+  double subtotal = 17;
+  double tax_amount = 18;
+  double discount_amount = 19;
+  double shipping_fee = 20;
+  double platform_fee = 21;
+  double total_amount = 22;
+  string currency = 23;
+  string payment_id = 24;
+  string payment_method = 25;
+  string payment_status = 26;
+  string transaction_reference = 27;
+  string paid_at = 28;
+  string status = 29;
+  string issued_at = 30;
+  repeated InvoiceItem items = 31;
+  string created_at = 32;
+  string updated_at = 33;
+  bool is_invoice_generated = 34;
+}
+
+message GenerateInvoiceRequest {
+  string order_id = 1;
+}
+
+message GetInvoiceByOrderIDRequest {
+  string order_id = 1;
+}
+
+message GetInvoiceRequest {
+  string id = 1;
+}
+
+message InvoiceResponse {
+  Invoice invoice = 1;
 }
 

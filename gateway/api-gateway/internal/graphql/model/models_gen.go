@@ -660,6 +660,58 @@ type InventoryItem struct {
 	CreatedAt         *string `json:"createdAt,omitempty"`
 }
 
+type Invoice struct {
+	ID                   string         `json:"id"`
+	InvoiceNumber        string         `json:"invoiceNumber"`
+	OrderID              string         `json:"orderId"`
+	OrderNumber          string         `json:"orderNumber"`
+	UserID               string         `json:"userId"`
+	StoreID              string         `json:"storeId"`
+	CustomerName         string         `json:"customerName"`
+	CustomerEmail        string         `json:"customerEmail"`
+	CustomerPhone        string         `json:"customerPhone"`
+	BillingAddress       string         `json:"billingAddress"`
+	ShippingAddress      string         `json:"shippingAddress"`
+	SellerName           string         `json:"sellerName"`
+	SellerEmail          string         `json:"sellerEmail"`
+	SellerPhone          string         `json:"sellerPhone"`
+	SellerAddress        string         `json:"sellerAddress"`
+	SellerGstin          string         `json:"sellerGstin"`
+	Subtotal             float64        `json:"subtotal"`
+	TaxAmount            float64        `json:"taxAmount"`
+	DiscountAmount       float64        `json:"discountAmount"`
+	ShippingFee          float64        `json:"shippingFee"`
+	PlatformFee          float64        `json:"platformFee"`
+	TotalAmount          float64        `json:"totalAmount"`
+	Currency             string         `json:"currency"`
+	PaymentID            string         `json:"paymentId"`
+	PaymentMethod        string         `json:"paymentMethod"`
+	PaymentStatus        string         `json:"paymentStatus"`
+	TransactionReference string         `json:"transactionReference"`
+	PaidAt               *string        `json:"paidAt,omitempty"`
+	Status               string         `json:"status"`
+	IsInvoiceGenerated   bool           `json:"isInvoiceGenerated"`
+	IssuedAt             string         `json:"issuedAt"`
+	Items                []*InvoiceItem `json:"items"`
+	CreatedAt            string         `json:"createdAt"`
+	UpdatedAt            string         `json:"updatedAt"`
+}
+
+type InvoiceItem struct {
+	ID             string  `json:"id"`
+	InvoiceID      string  `json:"invoiceId"`
+	OrderItemID    string  `json:"orderItemId"`
+	ProductID      string  `json:"productId"`
+	VariantID      *string `json:"variantId,omitempty"`
+	Sku            string  `json:"sku"`
+	ProductName    string  `json:"productName"`
+	Quantity       int     `json:"quantity"`
+	UnitPrice      float64 `json:"unitPrice"`
+	TaxAmount      float64 `json:"taxAmount"`
+	DiscountAmount float64 `json:"discountAmount"`
+	TotalPrice     float64 `json:"totalPrice"`
+}
+
 type LocationDetails struct {
 	Pincode     string        `json:"pincode"`
 	Country     string        `json:"country"`
