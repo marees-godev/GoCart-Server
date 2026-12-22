@@ -27,6 +27,7 @@ const (
 	OrderService_UpdateOrderStatus_FullMethodName      = "/gocart.order.v1.OrderService/UpdateOrderStatus"
 	OrderService_CancelOrder_FullMethodName            = "/gocart.order.v1.OrderService/CancelOrder"
 	OrderService_GenerateInvoice_FullMethodName        = "/gocart.order.v1.OrderService/GenerateInvoice"
+	OrderService_GenerateInvoicePDF_FullMethodName     = "/gocart.order.v1.OrderService/GenerateInvoicePDF"
 	OrderService_GetInvoiceByOrderID_FullMethodName    = "/gocart.order.v1.OrderService/GetInvoiceByOrderID"
 	OrderService_GetInvoice_FullMethodName             = "/gocart.order.v1.OrderService/GetInvoice"
 )
@@ -43,6 +44,7 @@ type OrderServiceClient interface {
 	UpdateOrderStatus(ctx context.Context, in *UpdateOrderStatusRequest, opts ...grpc.CallOption) (*UpdateOrderStatusResponse, error)
 	CancelOrder(ctx context.Context, in *CancelOrderRequest, opts ...grpc.CallOption) (*CancelOrderResponse, error)
 	GenerateInvoice(ctx context.Context, in *GenerateInvoiceRequest, opts ...grpc.CallOption) (*InvoiceResponse, error)
+	GenerateInvoicePDF(ctx context.Context, in *GenerateInvoicePDFRequest, opts ...grpc.CallOption) (*InvoiceResponse, error)
 	GetInvoiceByOrderID(ctx context.Context, in *GetInvoiceByOrderIDRequest, opts ...grpc.CallOption) (*InvoiceResponse, error)
 	GetInvoice(ctx context.Context, in *GetInvoiceRequest, opts ...grpc.CallOption) (*InvoiceResponse, error)
 }
@@ -135,6 +137,16 @@ func (c *orderServiceClient) GenerateInvoice(ctx context.Context, in *GenerateIn
 	return out, nil
 }
 
+func (c *orderServiceClient) GenerateInvoicePDF(ctx context.Context, in *GenerateInvoicePDFRequest, opts ...grpc.CallOption) (*InvoiceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InvoiceResponse)
+	err := c.cc.Invoke(ctx, OrderService_GenerateInvoicePDF_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *orderServiceClient) GetInvoiceByOrderID(ctx context.Context, in *GetInvoiceByOrderIDRequest, opts ...grpc.CallOption) (*InvoiceResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InvoiceResponse)
@@ -167,6 +179,7 @@ type OrderServiceServer interface {
 	UpdateOrderStatus(context.Context, *UpdateOrderStatusRequest) (*UpdateOrderStatusResponse, error)
 	CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error)
 	GenerateInvoice(context.Context, *GenerateInvoiceRequest) (*InvoiceResponse, error)
+	GenerateInvoicePDF(context.Context, *GenerateInvoicePDFRequest) (*InvoiceResponse, error)
 	GetInvoiceByOrderID(context.Context, *GetInvoiceByOrderIDRequest) (*InvoiceResponse, error)
 	GetInvoice(context.Context, *GetInvoiceRequest) (*InvoiceResponse, error)
 	mustEmbedUnimplementedOrderServiceServer()
@@ -202,6 +215,9 @@ func (UnimplementedOrderServiceServer) CancelOrder(context.Context, *CancelOrder
 }
 func (UnimplementedOrderServiceServer) GenerateInvoice(context.Context, *GenerateInvoiceRequest) (*InvoiceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GenerateInvoice not implemented")
+}
+func (UnimplementedOrderServiceServer) GenerateInvoicePDF(context.Context, *GenerateInvoicePDFRequest) (*InvoiceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GenerateInvoicePDF not implemented")
 }
 func (UnimplementedOrderServiceServer) GetInvoiceByOrderID(context.Context, *GetInvoiceByOrderIDRequest) (*InvoiceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInvoiceByOrderID not implemented")
@@ -374,6 +390,24 @@ func _OrderService_GenerateInvoice_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OrderService_GenerateInvoicePDF_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GenerateInvoicePDFRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServiceServer).GenerateInvoicePDF(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OrderService_GenerateInvoicePDF_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServiceServer).GenerateInvoicePDF(ctx, req.(*GenerateInvoicePDFRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OrderService_GetInvoiceByOrderID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetInvoiceByOrderIDRequest)
 	if err := dec(in); err != nil {
@@ -448,6 +482,10 @@ var OrderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GenerateInvoice",
 			Handler:    _OrderService_GenerateInvoice_Handler,
+		},
+		{
+			MethodName: "GenerateInvoicePDF",
+			Handler:    _OrderService_GenerateInvoicePDF_Handler,
 		},
 		{
 			MethodName: "GetInvoiceByOrderID",

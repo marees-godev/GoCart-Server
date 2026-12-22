@@ -411,6 +411,10 @@ func (m *mockInvoiceService) GenerateInvoice(ctx context.Context, orderID string
 	return &model.Invoice{OrderID: orderID, InvoiceNumber: "INV-202612-000001"}, nil
 }
 
+func (m *mockInvoiceService) GenerateInvoicePDF(ctx context.Context, orderID string) (*model.Invoice, error) {
+	return m.GenerateInvoice(ctx, orderID)
+}
+
 func (m *mockInvoiceService) GetInvoiceByOrderID(ctx context.Context, orderID string) (*model.Invoice, error) {
 	return nil, nil
 }

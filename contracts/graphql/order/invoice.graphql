@@ -44,15 +44,24 @@ type Invoice {
   paidAt: String
   status: String!
   isInvoiceGenerated: Boolean!
+  pdfUrl: String
   issuedAt: String!
   items: [InvoiceItem!]!
   createdAt: String!
   updatedAt: String!
 }
 
+type DownloadInvoicePayload {
+  invoiceId: ID!
+  invoiceNumber: String!
+  orderId: ID!
+  pdfUrl: String!
+}
+
 extend type Query {
   invoice(id: ID!): Invoice @auth
   invoiceByOrder(orderId: ID!): Invoice @auth
+  downloadInvoice(orderId: ID!): DownloadInvoicePayload! @auth
 }
 
 extend type Mutation {

@@ -3,14 +3,17 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/client"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
+	"github.com/marees-godev/GoCart-Server/services/order-service/internal/pdf"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/repository"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -18,6 +21,7 @@ import (
 
 type InvoiceService interface {
 	GenerateInvoice(ctx context.Context, orderID string) (*model.Invoice, error)
+	GenerateInvoicePDF(ctx context.Context, orderID string) (*model.Invoice, error)
 	GetInvoiceByOrderID(ctx context.Context, orderID string) (*model.Invoice, error)
 	GetInvoiceByID(ctx context.Context, id string) (*model.Invoice, error)
 }
@@ -28,6 +32,7 @@ type invoiceService struct {
 	userClient    client.UserClient
 	storeClient   client.StoreClient
 	paymentClient client.PaymentClient
+	storage       storage.Uploader
 	grpcTimeout   time.Duration
 	log           *slog.Logger
 }
@@ -40,6 +45,7 @@ func NewInvoiceService(
 	paymentClient client.PaymentClient,
 	grpcTimeoutSeconds int,
 	log *slog.Logger,
+	storageClient ...storage.Uploader,
 ) InvoiceService {
 	if grpcTimeoutSeconds <= 0 {
 		grpcTimeoutSeconds = 5
@@ -47,12 +53,17 @@ func NewInvoiceService(
 	if log == nil {
 		log = slog.Default()
 	}
+	var uploader storage.Uploader
+	if len(storageClient) > 0 {
+		uploader = storageClient[0]
+	}
 	return &invoiceService{
 		invoiceRepo:   invoiceRepo,
 		orderRepo:     orderRepo,
 		userClient:    userClient,
 		storeClient:   storeClient,
 		paymentClient: paymentClient,
+		storage:       uploader,
 		grpcTimeout:   time.Duration(grpcTimeoutSeconds) * time.Second,
 		log:           log,
 	}
@@ -66,8 +77,8 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 		return nil, appErrors.BadRequest("invalid order_id format: must be valid UUID")
 	}
 
-	if existing, err := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID); err == nil {
-		return existing, nil
+	if _, err := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID); err == nil {
+		return nil, appErrors.Conflict("invoice is already generated for this order")
 	} else if !errors.Is(err, repository.ErrInvoiceNotFound) {
 		return nil, appErrors.Internal(err, "failed to check existing invoice")
 	}
@@ -155,15 +166,67 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 
 	if err := s.invoiceRepo.CreateInvoice(ctx, inv); err != nil {
 		if errors.Is(err, repository.ErrInvoiceAlreadyExists) {
-			existing, getErr := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID)
-			if getErr == nil {
-				return existing, nil
-			}
+			return nil, appErrors.Conflict("invoice is already generated for this order")
 		}
 		return nil, appErrors.Internal(err, "failed to persist invoice")
 	}
 
+	if s.storage != nil {
+		if _, pdfErr := s.renderAndUploadPDF(ctx, inv); pdfErr != nil {
+			s.log.WarnContext(ctx, "Failed to auto-upload invoice PDF to storage", "invoice_id", inv.ID, "order_id", inv.OrderID, "error", pdfErr)
+		}
+	}
+
 	return inv, nil
+}
+
+func (s *invoiceService) GenerateInvoicePDF(ctx context.Context, orderID string) (*model.Invoice, error) {
+	if strings.TrimSpace(orderID) == "" {
+		return nil, appErrors.BadRequest("order_id is required")
+	}
+	if _, err := uuid.Parse(orderID); err != nil {
+		return nil, appErrors.BadRequest("invalid order_id format: must be valid UUID")
+	}
+
+	inv, err := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID)
+	if err != nil {
+		if errors.Is(err, repository.ErrInvoiceNotFound) {
+			return nil, appErrors.NotFound("invoice not found")
+		}
+		return nil, appErrors.Internal(err, "failed to fetch invoice")
+	}
+
+	if strings.TrimSpace(inv.PDFURL) != "" {
+		return inv, nil
+	}
+
+	if _, err := s.renderAndUploadPDF(ctx, inv); err != nil {
+		return nil, err
+	}
+	return inv, nil
+}
+
+func (s *invoiceService) renderAndUploadPDF(ctx context.Context, inv *model.Invoice) (string, error) {
+	if s.storage == nil {
+		return "", appErrors.ServiceUnavailable("invoice storage is not configured")
+	}
+
+	pdfBytes, err := pdf.GenerateInvoicePDF(inv)
+	if err != nil {
+		return "", appErrors.Internal(err, "failed to generate invoice PDF")
+	}
+
+	key := fmt.Sprintf("invoices/%s/%s.pdf", inv.OrderID, inv.InvoiceNumber)
+	pdfURL, err := s.storage.UploadBytes(ctx, key, pdfBytes, "application/pdf")
+	if err != nil {
+		return "", appErrors.ServiceUnavailable("failed to upload invoice PDF to storage")
+	}
+
+	if err := s.invoiceRepo.UpdateInvoicePDFURL(ctx, inv.ID, pdfURL); err != nil {
+		return "", appErrors.Internal(err, "failed to save invoice PDF URL")
+	}
+	inv.PDFURL = pdfURL
+	return pdfURL, nil
 }
 
 func (s *invoiceService) GetInvoiceByOrderID(ctx context.Context, orderID string) (*model.Invoice, error) {
