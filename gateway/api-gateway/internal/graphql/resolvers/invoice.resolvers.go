@@ -76,3 +76,50 @@ func (r *queryResolver) InvoiceByOrder(ctx context.Context, orderID string) (*mo
 
 	return mapProtoInvoiceToGraphQL(resp.GetInvoice()), nil
 }
+
+// DownloadInvoice is the resolver for the downloadInvoice field.
+func (r *queryResolver) DownloadInvoice(ctx context.Context, orderID string) (*model.DownloadInvoicePayload, error) {
+	authUID := getAuthUserIDFromCtx(ctx)
+	if authUID == "" {
+		return nil, appErrors.Unauthorized("unauthenticated: user_id is required")
+	}
+
+	client, err := r.getOrderClient()
+	if err != nil {
+		return nil, err
+	}
+
+	trimmedOrderID := strings.TrimSpace(orderID)
+	resp, err := client.GetInvoiceByOrderID(ctx, &orderpb.GetInvoiceByOrderIDRequest{
+		OrderId: trimmedOrderID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	inv := resp.GetInvoice()
+	if err := authorizeInvoiceAccess(ctx, inv); err != nil {
+		return nil, err
+	}
+
+	if strings.TrimSpace(inv.GetPdfUrl()) == "" {
+		pdfResp, pdfErr := client.GenerateInvoicePDF(ctx, &orderpb.GenerateInvoicePDFRequest{
+			OrderId: trimmedOrderID,
+		})
+		if pdfErr != nil {
+			return nil, grpcclient.TranslateGRPCError(pdfErr)
+		}
+		inv = pdfResp.GetInvoice()
+	}
+
+	if strings.TrimSpace(inv.GetPdfUrl()) == "" {
+		return nil, appErrors.NotFound("invoice PDF URL is not available")
+	}
+
+	return &model.DownloadInvoicePayload{
+		InvoiceID:     inv.GetId(),
+		InvoiceNumber: inv.GetInvoiceNumber(),
+		OrderID:       inv.GetOrderId(),
+		PDFURL:        inv.GetPdfUrl(),
+	}, nil
+}

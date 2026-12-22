@@ -55,6 +55,7 @@ type Invoice struct {
 	PaidAt               *time.Time    `json:"paid_at,omitempty" db:"paid_at"`
 	Status               InvoiceStatus `json:"status" db:"status"`
 	IsInvoiceGenerated   bool          `json:"is_invoice_generated" db:"is_invoice_generated"`
+	PDFURL               string        `json:"pdf_url" db:"pdf_url"`
 	IssuedAt             time.Time     `json:"issued_at" db:"issued_at"`
 	Items                []InvoiceItem `json:"items,omitempty" db:"-"`
 	CreatedAt            time.Time     `json:"created_at" db:"created_at"`

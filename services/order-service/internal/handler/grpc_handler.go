@@ -323,6 +323,23 @@ func (h *OrderGRPCHandler) GenerateInvoice(ctx context.Context, req *orderpb.Gen
 	}, nil
 }
 
+func (h *OrderGRPCHandler) GenerateInvoicePDF(ctx context.Context, req *orderpb.GenerateInvoicePDFRequest) (*orderpb.InvoiceResponse, error) {
+	if req == nil || req.GetOrderId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "order_id is required")
+	}
+	if h.invoiceSvc == nil {
+		return nil, status.Error(codes.Unimplemented, "invoice service is not configured")
+	}
+
+	inv, err := h.invoiceSvc.GenerateInvoicePDF(ctx, req.GetOrderId())
+	if err != nil {
+		return nil, appErrors.ToGRPC(err)
+	}
+	return &orderpb.InvoiceResponse{
+		Invoice: mapModelToProtoInvoice(inv),
+	}, nil
+}
+
 func (h *OrderGRPCHandler) GetInvoiceByOrderID(ctx context.Context, req *orderpb.GetInvoiceByOrderIDRequest) (*orderpb.InvoiceResponse, error) {
 	if req == nil || req.GetOrderId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "order_id is required")
@@ -416,6 +433,7 @@ func mapModelToProtoInvoice(inv *model.Invoice) *orderpb.Invoice {
 		PaidAt:               paidAt,
 		Status:               string(inv.Status),
 		IsInvoiceGenerated:   inv.IsInvoiceGenerated,
+		PdfUrl:               inv.PDFURL,
 		IssuedAt:             inv.IssuedAt.Format(time.RFC3339),
 		Items:                items,
 		CreatedAt:            inv.CreatedAt.Format(time.RFC3339),

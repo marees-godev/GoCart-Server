@@ -23,6 +23,7 @@ type InvoiceRepository interface {
 	GetInvoiceByOrderID(ctx context.Context, orderID string) (*model.Invoice, error)
 	GetInvoiceByID(ctx context.Context, id string) (*model.Invoice, error)
 	GetInvoiceByNumber(ctx context.Context, invoiceNumber string) (*model.Invoice, error)
+	UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error
 }
 
 type InvoiceRepo struct {
@@ -50,14 +51,14 @@ func (r *InvoiceRepo) CreateInvoice(ctx context.Context, inv *model.Invoice) err
 				seller_name, seller_email, seller_phone, seller_address, seller_gstin,
 				subtotal, tax_amount, discount_amount, shipping_fee, platform_fee, total_amount, currency,
 				payment_id, payment_method, payment_status, transaction_reference, paid_at,
-				status, is_invoice_generated, issued_at, created_at, updated_at
+				status, is_invoice_generated, pdf_url, issued_at, created_at, updated_at
 			) VALUES (
 				$1, $2, $3, $4, $5, $6,
 				$7, $8, $9, $10, $11,
 				$12, $13, $14, $15, $16,
 				$17, $18, $19, $20, $21, $22, $23,
 				$24, $25, $26, $27, $28,
-				$29, $30, $31, $32, $33
+				$29, $30, $31, $32, $33, $34
 			)`
 
 		_, err := tx.Exec(ctx, insertInvoiceQuery,
@@ -66,7 +67,7 @@ func (r *InvoiceRepo) CreateInvoice(ctx context.Context, inv *model.Invoice) err
 			inv.SellerName, inv.SellerEmail, inv.SellerPhone, inv.SellerAddress, inv.SellerGSTIN,
 			inv.Subtotal, inv.TaxAmount, inv.DiscountAmount, inv.ShippingFee, inv.PlatformFee, inv.TotalAmount, inv.Currency,
 			inv.PaymentID, inv.PaymentMethod, inv.PaymentStatus, inv.TransactionReference, inv.PaidAt,
-			inv.Status, inv.IsInvoiceGenerated, inv.IssuedAt, inv.CreatedAt, inv.UpdatedAt,
+			inv.Status, inv.IsInvoiceGenerated, inv.PDFURL, inv.IssuedAt, inv.CreatedAt, inv.UpdatedAt,
 		)
 		if err != nil {
 			var pgErr *pgconn.PgError
@@ -118,7 +119,7 @@ func (r *InvoiceRepo) getInvoiceByColumn(ctx context.Context, column, value stri
 			seller_name, seller_email, seller_phone, seller_address, seller_gstin,
 			subtotal, tax_amount, discount_amount, shipping_fee, platform_fee, total_amount, currency,
 			payment_id, payment_method, payment_status, transaction_reference, paid_at,
-			status, is_invoice_generated, issued_at, created_at, updated_at
+			status, is_invoice_generated, pdf_url, issued_at, created_at, updated_at
 		FROM invoices
 		WHERE %s = $1`, column)
 
@@ -129,7 +130,7 @@ func (r *InvoiceRepo) getInvoiceByColumn(ctx context.Context, column, value stri
 		&inv.SellerName, &inv.SellerEmail, &inv.SellerPhone, &inv.SellerAddress, &inv.SellerGSTIN,
 		&inv.Subtotal, &inv.TaxAmount, &inv.DiscountAmount, &inv.ShippingFee, &inv.PlatformFee, &inv.TotalAmount, &inv.Currency,
 		&inv.PaymentID, &inv.PaymentMethod, &inv.PaymentStatus, &inv.TransactionReference, &inv.PaidAt,
-		&inv.Status, &inv.IsInvoiceGenerated, &inv.IssuedAt, &inv.CreatedAt, &inv.UpdatedAt,
+		&inv.Status, &inv.IsInvoiceGenerated, &inv.PDFURL, &inv.IssuedAt, &inv.CreatedAt, &inv.UpdatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -144,6 +145,21 @@ func (r *InvoiceRepo) getInvoiceByColumn(ctx context.Context, column, value stri
 	}
 	inv.Items = items
 	return &inv, nil
+}
+
+func (r *InvoiceRepo) UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error {
+	query := `
+		UPDATE invoices
+		SET pdf_url = $2, updated_at = $3
+		WHERE id = $1`
+	tag, err := r.db.Pool.Exec(ctx, query, invoiceID, pdfURL, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("update invoice pdf_url: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvoiceNotFound
+	}
+	return nil
 }
 
 func (r *InvoiceRepo) getInvoiceItems(ctx context.Context, invoiceID string) ([]model.InvoiceItem, error) {

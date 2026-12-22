@@ -459,6 +459,13 @@ type DiscountFacetCount struct {
 	Count       int    `json:"count"`
 }
 
+type DownloadInvoicePayload struct {
+	InvoiceID     string `json:"invoiceId"`
+	InvoiceNumber string `json:"invoiceNumber"`
+	OrderID       string `json:"orderId"`
+	PDFURL        string `json:"pdfUrl"`
+}
+
 type Exchange struct {
 	ID                      string                    `json:"id"`
 	UserID                  string                    `json:"userId"`
@@ -693,6 +700,7 @@ type Invoice struct {
 	PaidAt               *string        `json:"paidAt,omitempty"`
 	Status               string         `json:"status"`
 	IsInvoiceGenerated   bool           `json:"isInvoiceGenerated"`
+	PDFURL               *string        `json:"pdfUrl,omitempty"`
 	IssuedAt             string         `json:"issuedAt"`
 	Items                []*InvoiceItem `json:"items"`
 	CreatedAt            string         `json:"createdAt"`

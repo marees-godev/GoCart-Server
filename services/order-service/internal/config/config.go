@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 )
 
 type Config struct {
@@ -18,6 +19,7 @@ type Config struct {
 	Kafka    KafkaConfig
 	Outbox   OutboxConfig
 	GRPC     GRPCConfig
+	Storage  storage.Config
 }
 
 type GRPCConfig struct {
@@ -126,6 +128,15 @@ func LoadEnv() *Config {
 			UserServiceAddr:      GetEnv("USER_SERVICE_GRPC_ADDR", "localhost:50052"),
 			StoreServiceAddr:     GetEnv("STORE_SERVICE_GRPC_ADDR", "localhost:50055"),
 			TimeoutSeconds:       GetEnvAsInt("GRPC_TIMEOUT_SECONDS", 5),
+		},
+		Storage: storage.Config{
+			Endpoint:        GetEnv("ORDER_S3_ENDPOINT", GetEnv("S3_ENDPOINT", "")),
+			Region:          GetEnv("ORDER_S3_REGION", GetEnv("S3_REGION", "ap-south-1")),
+			AccessKeyID:     GetEnv("ORDER_S3_ACCESS_KEY_ID", GetEnv("S3_ACCESS_KEY_ID", "")),
+			SecretAccessKey: GetEnv("ORDER_S3_SECRET_ACCESS_KEY", GetEnv("S3_SECRET_ACCESS_KEY", "")),
+			Bucket:          GetEnv("ORDER_S3_BUCKET", GetEnv("S3_BUCKET", "invoices")),
+			PublicURLPrefix: GetEnv("ORDER_S3_PUBLIC_URL_PREFIX", GetEnv("S3_PUBLIC_URL_PREFIX", "")),
+			UsePathStyle:    true,
 		},
 	}
 }

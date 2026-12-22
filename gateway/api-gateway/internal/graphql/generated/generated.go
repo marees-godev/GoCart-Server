@@ -294,6 +294,13 @@ type ComplexityRoot struct {
 		MinDiscount func(childComplexity int) int
 	}
 
+	DownloadInvoicePayload struct {
+		InvoiceID     func(childComplexity int) int
+		InvoiceNumber func(childComplexity int) int
+		OrderID       func(childComplexity int) int
+		PDFURL        func(childComplexity int) int
+	}
+
 	Exchange struct {
 		Answers                 func(childComplexity int) int
 		BaseExchangeValue       func(childComplexity int) int
@@ -472,6 +479,7 @@ type ComplexityRoot struct {
 		Items                func(childComplexity int) int
 		OrderID              func(childComplexity int) int
 		OrderNumber          func(childComplexity int) int
+		PDFURL               func(childComplexity int) int
 		PaidAt               func(childComplexity int) int
 		PaymentID            func(childComplexity int) int
 		PaymentMethod        func(childComplexity int) int
@@ -955,6 +963,7 @@ type ComplexityRoot struct {
 		DeliveryByTracking            func(childComplexity int, trackingNumber string) int
 		DeliveryPartnerProfile        func(childComplexity int, partnerID *string) int
 		DeliveryTrackingHistory       func(childComplexity int, deliveryID *string, orderID *string, trackingNumber *string) int
+		DownloadInvoice               func(childComplexity int, orderID string) int
 		Exchange                      func(childComplexity int, id string) int
 		ExchangeQuestions             func(childComplexity int, categoryCode *string, productID *string) int
 		ExchangeQuote                 func(childComplexity int, id string) int
@@ -1425,6 +1434,7 @@ type QueryResolver interface {
 	MyNotificationPreferences(ctx context.Context) ([]*model.NotificationPreference, error)
 	Invoice(ctx context.Context, id string) (*model.Invoice, error)
 	InvoiceByOrder(ctx context.Context, orderID string) (*model.Invoice, error)
+	DownloadInvoice(ctx context.Context, orderID string) (*model.DownloadInvoicePayload, error)
 	Order(ctx context.Context, id string) (*model.Order, error)
 	GetOrder(ctx context.Context, id string) (*model.Order, error)
 	ListMyOrders(ctx context.Context, limit *int, offset *int) (*model.OrderList, error)
@@ -2545,6 +2555,34 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.DiscountFacetCount.MinDiscount(childComplexity), true
 
+	case "DownloadInvoicePayload.invoiceId":
+		if e.complexity.DownloadInvoicePayload.InvoiceID == nil {
+			break
+		}
+
+		return e.complexity.DownloadInvoicePayload.InvoiceID(childComplexity), true
+
+	case "DownloadInvoicePayload.invoiceNumber":
+		if e.complexity.DownloadInvoicePayload.InvoiceNumber == nil {
+			break
+		}
+
+		return e.complexity.DownloadInvoicePayload.InvoiceNumber(childComplexity), true
+
+	case "DownloadInvoicePayload.orderId":
+		if e.complexity.DownloadInvoicePayload.OrderID == nil {
+			break
+		}
+
+		return e.complexity.DownloadInvoicePayload.OrderID(childComplexity), true
+
+	case "DownloadInvoicePayload.pdfUrl":
+		if e.complexity.DownloadInvoicePayload.PDFURL == nil {
+			break
+		}
+
+		return e.complexity.DownloadInvoicePayload.PDFURL(childComplexity), true
+
 	case "Exchange.answers":
 		if e.complexity.Exchange.Answers == nil {
 			break
@@ -3447,6 +3485,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Invoice.OrderNumber(childComplexity), true
+
+	case "Invoice.pdfUrl":
+		if e.complexity.Invoice.PDFURL == nil {
+			break
+		}
+
+		return e.complexity.Invoice.PDFURL(childComplexity), true
 
 	case "Invoice.paidAt":
 		if e.complexity.Invoice.PaidAt == nil {
@@ -6704,6 +6749,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Query.DeliveryTrackingHistory(childComplexity, args["deliveryId"].(*string), args["orderId"].(*string), args["trackingNumber"].(*string)), true
 
+	case "Query.downloadInvoice":
+		if e.complexity.Query.DownloadInvoice == nil {
+			break
+		}
+
+		args, err := ec.field_Query_downloadInvoice_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.DownloadInvoice(childComplexity, args["orderId"].(string)), true
+
 	case "Query.exchange":
 		if e.complexity.Query.Exchange == nil {
 			break
@@ -9466,15 +9523,24 @@ type Invoice {
   paidAt: String
   status: String!
   isInvoiceGenerated: Boolean!
+  pdfUrl: String
   issuedAt: String!
   items: [InvoiceItem!]!
   createdAt: String!
   updatedAt: String!
 }
 
+type DownloadInvoicePayload {
+  invoiceId: ID!
+  invoiceNumber: String!
+  orderId: ID!
+  pdfUrl: String!
+}
+
 extend type Query {
   invoice(id: ID!): Invoice @auth
   invoiceByOrder(orderId: ID!): Invoice @auth
+  downloadInvoice(orderId: ID!): DownloadInvoicePayload! @auth
 }
 
 extend type Mutation {
@@ -13242,6 +13308,21 @@ func (ec *executionContext) field_Query_delivery_args(ctx context.Context, rawAr
 		}
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_downloadInvoice_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["orderId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("orderId"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["orderId"] = arg0
 	return args, nil
 }
 
@@ -21081,6 +21162,182 @@ func (ec *executionContext) fieldContext_DiscountFacetCount_count(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _DownloadInvoicePayload_invoiceId(ctx context.Context, field graphql.CollectedField, obj *model.DownloadInvoicePayload) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DownloadInvoicePayload_invoiceId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.InvoiceID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DownloadInvoicePayload_invoiceId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DownloadInvoicePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DownloadInvoicePayload_invoiceNumber(ctx context.Context, field graphql.CollectedField, obj *model.DownloadInvoicePayload) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DownloadInvoicePayload_invoiceNumber(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.InvoiceNumber, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DownloadInvoicePayload_invoiceNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DownloadInvoicePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DownloadInvoicePayload_orderId(ctx context.Context, field graphql.CollectedField, obj *model.DownloadInvoicePayload) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DownloadInvoicePayload_orderId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.OrderID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DownloadInvoicePayload_orderId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DownloadInvoicePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DownloadInvoicePayload_pdfUrl(ctx context.Context, field graphql.CollectedField, obj *model.DownloadInvoicePayload) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_DownloadInvoicePayload_pdfUrl(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.PDFURL, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_DownloadInvoicePayload_pdfUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DownloadInvoicePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Exchange_id(ctx context.Context, field graphql.CollectedField, obj *model.Exchange) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Exchange_id(ctx, field)
 	if err != nil {
@@ -27530,6 +27787,47 @@ func (ec *executionContext) fieldContext_Invoice_isInvoiceGenerated(_ context.Co
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Invoice_pdfUrl(ctx context.Context, field graphql.CollectedField, obj *model.Invoice) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Invoice_pdfUrl(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.PDFURL, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Invoice_pdfUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Invoice",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -34210,6 +34508,8 @@ func (ec *executionContext) fieldContext_Mutation_generateInvoice(ctx context.Co
 				return ec.fieldContext_Invoice_status(ctx, field)
 			case "isInvoiceGenerated":
 				return ec.fieldContext_Invoice_isInvoiceGenerated(ctx, field)
+			case "pdfUrl":
+				return ec.fieldContext_Invoice_pdfUrl(ctx, field)
 			case "issuedAt":
 				return ec.fieldContext_Invoice_issuedAt(ctx, field)
 			case "items":
@@ -51088,6 +51388,8 @@ func (ec *executionContext) fieldContext_Query_invoice(ctx context.Context, fiel
 				return ec.fieldContext_Invoice_status(ctx, field)
 			case "isInvoiceGenerated":
 				return ec.fieldContext_Invoice_isInvoiceGenerated(ctx, field)
+			case "pdfUrl":
+				return ec.fieldContext_Invoice_pdfUrl(ctx, field)
 			case "issuedAt":
 				return ec.fieldContext_Invoice_issuedAt(ctx, field)
 			case "items":
@@ -51230,6 +51532,8 @@ func (ec *executionContext) fieldContext_Query_invoiceByOrder(ctx context.Contex
 				return ec.fieldContext_Invoice_status(ctx, field)
 			case "isInvoiceGenerated":
 				return ec.fieldContext_Invoice_isInvoiceGenerated(ctx, field)
+			case "pdfUrl":
+				return ec.fieldContext_Invoice_pdfUrl(ctx, field)
 			case "issuedAt":
 				return ec.fieldContext_Invoice_issuedAt(ctx, field)
 			case "items":
@@ -51250,6 +51554,91 @@ func (ec *executionContext) fieldContext_Query_invoiceByOrder(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_invoiceByOrder_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_downloadInvoice(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_downloadInvoice(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		directive0 := func(rctx context.Context) (interface{}, error) {
+			ctx = rctx // use context from middleware stack in children
+			return ec.resolvers.Query().DownloadInvoice(rctx, fc.Args["orderId"].(string))
+		}
+		directive1 := func(ctx context.Context) (interface{}, error) {
+			if ec.directives.Auth == nil {
+				return nil, errors.New("directive auth is not implemented")
+			}
+			return ec.directives.Auth(ctx, nil, directive0, nil)
+		}
+
+		tmp, err := directive1(rctx)
+		if err != nil {
+			return nil, graphql.ErrorOnPath(ctx, err)
+		}
+		if tmp == nil {
+			return nil, nil
+		}
+		if data, ok := tmp.(*model.DownloadInvoicePayload); ok {
+			return data, nil
+		}
+		return nil, fmt.Errorf(`unexpected type %T from directive, should be *github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model.DownloadInvoicePayload`, tmp)
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.DownloadInvoicePayload)
+	fc.Result = res
+	return ec.marshalNDownloadInvoicePayload2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDownloadInvoicePayload(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_downloadInvoice(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "invoiceId":
+				return ec.fieldContext_DownloadInvoicePayload_invoiceId(ctx, field)
+			case "invoiceNumber":
+				return ec.fieldContext_DownloadInvoicePayload_invoiceNumber(ctx, field)
+			case "orderId":
+				return ec.fieldContext_DownloadInvoicePayload_orderId(ctx, field)
+			case "pdfUrl":
+				return ec.fieldContext_DownloadInvoicePayload_pdfUrl(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DownloadInvoicePayload", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_downloadInvoice_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -70291,6 +70680,60 @@ func (ec *executionContext) _DiscountFacetCount(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var downloadInvoicePayloadImplementors = []string{"DownloadInvoicePayload"}
+
+func (ec *executionContext) _DownloadInvoicePayload(ctx context.Context, sel ast.SelectionSet, obj *model.DownloadInvoicePayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, downloadInvoicePayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DownloadInvoicePayload")
+		case "invoiceId":
+			out.Values[i] = ec._DownloadInvoicePayload_invoiceId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "invoiceNumber":
+			out.Values[i] = ec._DownloadInvoicePayload_invoiceNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "orderId":
+			out.Values[i] = ec._DownloadInvoicePayload_orderId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pdfUrl":
+			out.Values[i] = ec._DownloadInvoicePayload_pdfUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var exchangeImplementors = []string{"Exchange"}
 
 func (ec *executionContext) _Exchange(ctx context.Context, sel ast.SelectionSet, obj *model.Exchange) graphql.Marshaler {
@@ -71481,6 +71924,8 @@ func (ec *executionContext) _Invoice(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "pdfUrl":
+			out.Values[i] = ec._Invoice_pdfUrl(ctx, field, obj)
 		case "issuedAt":
 			out.Values[i] = ec._Invoice_issuedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -74854,6 +75299,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_invoiceByOrder(ctx, field)
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "downloadInvoice":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_downloadInvoice(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
 				return res
 			}
 
@@ -78918,6 +79385,20 @@ func (ec *executionContext) marshalNDiscountFacetCount2ᚖgithubᚗcomᚋmarees�
 		return graphql.Null
 	}
 	return ec._DiscountFacetCount(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDownloadInvoicePayload2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDownloadInvoicePayload(ctx context.Context, sel ast.SelectionSet, v model.DownloadInvoicePayload) graphql.Marshaler {
+	return ec._DownloadInvoicePayload(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDownloadInvoicePayload2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐDownloadInvoicePayload(ctx context.Context, sel ast.SelectionSet, v *model.DownloadInvoicePayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DownloadInvoicePayload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNExchange2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐExchange(ctx context.Context, sel ast.SelectionSet, v model.Exchange) graphql.Marshaler {

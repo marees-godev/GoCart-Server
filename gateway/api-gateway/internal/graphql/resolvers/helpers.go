@@ -198,6 +198,11 @@ func mapProtoInvoiceToGraphQL(inv *orderpb.Invoice) *model.Invoice {
 		paidAt = &p
 	}
 
+	var pdfURL *string
+	if u := inv.GetPdfUrl(); u != "" {
+		pdfURL = &u
+	}
+
 	return &model.Invoice{
 		ID:                   inv.GetId(),
 		InvoiceNumber:        inv.GetInvoiceNumber(),
@@ -229,6 +234,7 @@ func mapProtoInvoiceToGraphQL(inv *orderpb.Invoice) *model.Invoice {
 		PaidAt:               paidAt,
 		Status:               inv.GetStatus(),
 		IsInvoiceGenerated:   inv.GetIsInvoiceGenerated(),
+		PDFURL:               pdfURL,
 		IssuedAt:             inv.GetIssuedAt(),
 		Items:                items,
 		CreatedAt:            inv.GetCreatedAt(),

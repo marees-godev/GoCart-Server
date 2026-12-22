@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,6 +86,46 @@ func (m *mockInvoiceRepo) GetInvoiceByNumber(ctx context.Context, invoiceNumber 
 		}
 	}
 	return nil, repository.ErrInvoiceNotFound
+}
+
+func (m *mockInvoiceRepo) UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error {
+	inv, ok := m.byID[invoiceID]
+	if !ok {
+		return repository.ErrInvoiceNotFound
+	}
+	inv.PDFURL = pdfURL
+	return nil
+}
+
+type mockStorageUploader struct {
+	uploadCalls int
+	lastKey     string
+	lastData    []byte
+	lastType    string
+	url         string
+	err         error
+}
+
+func (m *mockStorageUploader) Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, error) {
+	return "", nil
+}
+
+func (m *mockStorageUploader) UploadBytes(ctx context.Context, key string, data []byte, contentType string) (string, error) {
+	m.uploadCalls++
+	m.lastKey = key
+	m.lastData = data
+	m.lastType = contentType
+	if m.err != nil {
+		return "", m.err
+	}
+	return m.url, nil
+}
+
+func (m *mockStorageUploader) Delete(ctx context.Context, key string) error { return nil }
+func (m *mockStorageUploader) GetPublicURL(key string) string               { return "" }
+func (m *mockStorageUploader) GenerateKey(prefix, filename string) string   { return "" }
+func (m *mockStorageUploader) GetPresignedPutURL(ctx context.Context, key string, contentType string, expiry time.Duration) (string, error) {
+	return "", nil
 }
 
 type mockInvoiceOrderRepo struct {
@@ -491,5 +532,74 @@ func TestGenerateInvoice_FailsWhenCustomerOrSellerUnavailable(t *testing.T) {
 	}
 	if codInv.PaidAt == nil || !codInv.PaidAt.Equal(codTime) {
 		t.Errorf("expected COD PaidAt %v, got %v", codTime, codInv.PaidAt)
+	}
+}
+
+func TestGenerateInvoicePDF_UploadAndCaching(t *testing.T) {
+	invRepo := newMockInvoiceRepo()
+	orderID := uuid.NewString()
+	userID := uuid.NewString()
+	storeID := uuid.NewString()
+	orderRepo := &mockInvoiceOrderRepo{
+		orders: map[string]*model.Order{
+			orderID: {
+				ID:            orderID,
+				OrderNumber:   "ORD-PDF-1",
+				UserID:        userID,
+				StoreID:       storeID,
+				Subtotal:      1000,
+				TotalAmount:   1000,
+				Currency:      "INR",
+				PaymentStatus: model.PaymentStatusPaid,
+				Status:        model.OrderStatusPaid,
+				Items: []model.OrderItem{
+					{
+						ID:          uuid.NewString(),
+						OrderID:     orderID,
+						ProductID:   uuid.NewString(),
+						StoreID:     storeID,
+						SKU:         "SKU-1",
+						ProductName: "Running Shoes",
+						Quantity:    1,
+						UnitPrice:   1000,
+						TotalPrice:  1000,
+					},
+				},
+			},
+		},
+	}
+
+	uploader := &mockStorageUploader{
+		url: "https://example.supabase.co/storage/v1/object/public/invoices/invoices/" + orderID + "/INV-202612-000001.pdf",
+	}
+	svc := service.NewInvoiceService(
+		invRepo,
+		orderRepo,
+		&mockUserClient{user: &userpb.User{Id: userID, FirstName: "Arun", Email: "arun@example.com"}},
+		&mockStoreClient{store: &storepb.Store{Id: storeID, Name: "GoCart Store"}},
+		&mockPaymentClient{payment: &paymentpb.Payment{Id: uuid.NewString(), OrderId: orderID, PaymentMethod: "UPI", Status: "SUCCESS"}},
+		5,
+		nil,
+		uploader,
+	)
+
+	inv, err := svc.GenerateInvoice(context.Background(), orderID)
+	if err != nil {
+		t.Fatalf("GenerateInvoice failed: %v", err)
+	}
+	if inv.PDFURL != uploader.url {
+		t.Errorf("expected PDFURL %q, got %q", uploader.url, inv.PDFURL)
+	}
+	if uploader.uploadCalls != 1 || uploader.lastType != "application/pdf" || !strings.HasPrefix(string(uploader.lastData), "%PDF-") {
+		t.Errorf("expected 1 valid PDF upload, got calls=%d type=%s", uploader.uploadCalls, uploader.lastType)
+	}
+
+	// Second call to GenerateInvoicePDF must reuse cached PDFURL without re-uploading
+	cachedInv, err := svc.GenerateInvoicePDF(context.Background(), orderID)
+	if err != nil {
+		t.Fatalf("GenerateInvoicePDF failed: %v", err)
+	}
+	if cachedInv.PDFURL != uploader.url || uploader.uploadCalls != 1 {
+		t.Errorf("expected cached PDFURL without extra upload, got calls=%d url=%s", uploader.uploadCalls, cachedInv.PDFURL)
 	}
 }

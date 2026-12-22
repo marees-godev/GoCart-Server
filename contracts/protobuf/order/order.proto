@@ -13,6 +13,7 @@ service OrderService {
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc GenerateInvoice (GenerateInvoiceRequest) returns (InvoiceResponse);
+  rpc GenerateInvoicePDF (GenerateInvoicePDFRequest) returns (InvoiceResponse);
   rpc GetInvoiceByOrderID (GetInvoiceByOrderIDRequest) returns (InvoiceResponse);
   rpc GetInvoice (GetInvoiceRequest) returns (InvoiceResponse);
 }
@@ -212,9 +213,14 @@ message Invoice {
   string created_at = 32;
   string updated_at = 33;
   bool is_invoice_generated = 34;
+  string pdf_url = 35;
 }
 
 message GenerateInvoiceRequest {
+  string order_id = 1;
+}
+
+message GenerateInvoicePDFRequest {
   string order_id = 1;
 }
 

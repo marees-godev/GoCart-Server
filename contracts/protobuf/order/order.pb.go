@@ -1565,6 +1565,7 @@ type Invoice struct {
 	CreatedAt            string                 `protobuf:"bytes,32,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt            string                 `protobuf:"bytes,33,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	IsInvoiceGenerated   bool                   `protobuf:"varint,34,opt,name=is_invoice_generated,json=isInvoiceGenerated,proto3" json:"is_invoice_generated,omitempty"`
+	PdfUrl               string                 `protobuf:"bytes,35,opt,name=pdf_url,json=pdfUrl,proto3" json:"pdf_url,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -1837,6 +1838,13 @@ func (x *Invoice) GetIsInvoiceGenerated() bool {
 	return false
 }
 
+func (x *Invoice) GetPdfUrl() string {
+	if x != nil {
+		return x.PdfUrl
+	}
+	return ""
+}
+
 type GenerateInvoiceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
@@ -1881,6 +1889,50 @@ func (x *GenerateInvoiceRequest) GetOrderId() string {
 	return ""
 }
 
+type GenerateInvoicePDFRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenerateInvoicePDFRequest) Reset() {
+	*x = GenerateInvoicePDFRequest{}
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenerateInvoicePDFRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenerateInvoicePDFRequest) ProtoMessage() {}
+
+func (x *GenerateInvoicePDFRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenerateInvoicePDFRequest.ProtoReflect.Descriptor instead.
+func (*GenerateInvoicePDFRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GenerateInvoicePDFRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
 type GetInvoiceByOrderIDRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
@@ -1890,7 +1942,7 @@ type GetInvoiceByOrderIDRequest struct {
 
 func (x *GetInvoiceByOrderIDRequest) Reset() {
 	*x = GetInvoiceByOrderIDRequest{}
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[21]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1902,7 +1954,7 @@ func (x *GetInvoiceByOrderIDRequest) String() string {
 func (*GetInvoiceByOrderIDRequest) ProtoMessage() {}
 
 func (x *GetInvoiceByOrderIDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[21]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1915,7 +1967,7 @@ func (x *GetInvoiceByOrderIDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvoiceByOrderIDRequest.ProtoReflect.Descriptor instead.
 func (*GetInvoiceByOrderIDRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{21}
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetInvoiceByOrderIDRequest) GetOrderId() string {
@@ -1934,7 +1986,7 @@ type GetInvoiceRequest struct {
 
 func (x *GetInvoiceRequest) Reset() {
 	*x = GetInvoiceRequest{}
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[22]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +1998,7 @@ func (x *GetInvoiceRequest) String() string {
 func (*GetInvoiceRequest) ProtoMessage() {}
 
 func (x *GetInvoiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[22]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +2011,7 @@ func (x *GetInvoiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvoiceRequest.ProtoReflect.Descriptor instead.
 func (*GetInvoiceRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{22}
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetInvoiceRequest) GetId() string {
@@ -1978,7 +2030,7 @@ type InvoiceResponse struct {
 
 func (x *InvoiceResponse) Reset() {
 	*x = InvoiceResponse{}
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[23]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1990,7 +2042,7 @@ func (x *InvoiceResponse) String() string {
 func (*InvoiceResponse) ProtoMessage() {}
 
 func (x *InvoiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_protobuf_order_order_proto_msgTypes[23]
+	mi := &file_contracts_protobuf_order_order_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2003,7 +2055,7 @@ func (x *InvoiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvoiceResponse.ProtoReflect.Descriptor instead.
 func (*InvoiceResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{23}
+	return file_contracts_protobuf_order_order_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InvoiceResponse) GetInvoice() *Invoice {
@@ -2162,7 +2214,7 @@ const file_contracts_protobuf_order_order_proto_rawDesc = "" +
 	" \x01(\x01R\ttaxAmount\x12'\n" +
 	"\x0fdiscount_amount\x18\v \x01(\x01R\x0ediscountAmount\x12\x1f\n" +
 	"\vtotal_price\x18\f \x01(\x01R\n" +
-	"totalPrice\"\xa7\t\n" +
+	"totalPrice\"\xc0\t\n" +
 	"\aInvoice\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0einvoice_number\x18\x02 \x01(\tR\rinvoiceNumber\x12\x19\n" +
@@ -2203,15 +2255,18 @@ const file_contracts_protobuf_order_order_proto_rawDesc = "" +
 	"created_at\x18  \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18! \x01(\tR\tupdatedAt\x120\n" +
-	"\x14is_invoice_generated\x18\" \x01(\bR\x12isInvoiceGenerated\"3\n" +
+	"\x14is_invoice_generated\x18\" \x01(\bR\x12isInvoiceGenerated\x12\x17\n" +
+	"\apdf_url\x18# \x01(\tR\x06pdfUrl\"3\n" +
 	"\x16GenerateInvoiceRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\"6\n" +
+	"\x19GenerateInvoicePDFRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\"7\n" +
 	"\x1aGetInvoiceByOrderIDRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\"#\n" +
 	"\x11GetInvoiceRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"E\n" +
 	"\x0fInvoiceResponse\x122\n" +
-	"\ainvoice\x18\x01 \x01(\v2\x18.gocart.order.v1.InvoiceR\ainvoice2\xca\a\n" +
+	"\ainvoice\x18\x01 \x01(\v2\x18.gocart.order.v1.InvoiceR\ainvoice2\xae\b\n" +
 	"\fOrderService\x12X\n" +
 	"\vCreateOrder\x12#.gocart.order.v1.CreateOrderRequest\x1a$.gocart.order.v1.CreateOrderResponse\x12O\n" +
 	"\bGetOrder\x12 .gocart.order.v1.GetOrderRequest\x1a!.gocart.order.v1.GetOrderResponse\x12U\n" +
@@ -2221,7 +2276,8 @@ const file_contracts_protobuf_order_order_proto_rawDesc = "" +
 	"\x16GetStoreOrderAnalytics\x12..gocart.order.v1.GetStoreOrderAnalyticsRequest\x1a/.gocart.order.v1.GetStoreOrderAnalyticsResponse\x12j\n" +
 	"\x11UpdateOrderStatus\x12).gocart.order.v1.UpdateOrderStatusRequest\x1a*.gocart.order.v1.UpdateOrderStatusResponse\x12X\n" +
 	"\vCancelOrder\x12#.gocart.order.v1.CancelOrderRequest\x1a$.gocart.order.v1.CancelOrderResponse\x12\\\n" +
-	"\x0fGenerateInvoice\x12'.gocart.order.v1.GenerateInvoiceRequest\x1a .gocart.order.v1.InvoiceResponse\x12d\n" +
+	"\x0fGenerateInvoice\x12'.gocart.order.v1.GenerateInvoiceRequest\x1a .gocart.order.v1.InvoiceResponse\x12b\n" +
+	"\x12GenerateInvoicePDF\x12*.gocart.order.v1.GenerateInvoicePDFRequest\x1a .gocart.order.v1.InvoiceResponse\x12d\n" +
 	"\x13GetInvoiceByOrderID\x12+.gocart.order.v1.GetInvoiceByOrderIDRequest\x1a .gocart.order.v1.InvoiceResponse\x12R\n" +
 	"\n" +
 	"GetInvoice\x12\".gocart.order.v1.GetInvoiceRequest\x1a .gocart.order.v1.InvoiceResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/order;orderb\x06proto3"
@@ -2238,7 +2294,7 @@ func file_contracts_protobuf_order_order_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_order_order_proto_rawDescData
 }
 
-var file_contracts_protobuf_order_order_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_contracts_protobuf_order_order_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_contracts_protobuf_order_order_proto_goTypes = []any{
 	(*OrderItem)(nil),                      // 0: gocart.order.v1.OrderItem
 	(*Order)(nil),                          // 1: gocart.order.v1.Order
@@ -2261,9 +2317,10 @@ var file_contracts_protobuf_order_order_proto_goTypes = []any{
 	(*InvoiceItem)(nil),                    // 18: gocart.order.v1.InvoiceItem
 	(*Invoice)(nil),                        // 19: gocart.order.v1.Invoice
 	(*GenerateInvoiceRequest)(nil),         // 20: gocart.order.v1.GenerateInvoiceRequest
-	(*GetInvoiceByOrderIDRequest)(nil),     // 21: gocart.order.v1.GetInvoiceByOrderIDRequest
-	(*GetInvoiceRequest)(nil),              // 22: gocart.order.v1.GetInvoiceRequest
-	(*InvoiceResponse)(nil),                // 23: gocart.order.v1.InvoiceResponse
+	(*GenerateInvoicePDFRequest)(nil),      // 21: gocart.order.v1.GenerateInvoicePDFRequest
+	(*GetInvoiceByOrderIDRequest)(nil),     // 22: gocart.order.v1.GetInvoiceByOrderIDRequest
+	(*GetInvoiceRequest)(nil),              // 23: gocart.order.v1.GetInvoiceRequest
+	(*InvoiceResponse)(nil),                // 24: gocart.order.v1.InvoiceResponse
 }
 var file_contracts_protobuf_order_order_proto_depIdxs = []int32{
 	0,  // 0: gocart.order.v1.Order.items:type_name -> gocart.order.v1.OrderItem
@@ -2287,20 +2344,22 @@ var file_contracts_protobuf_order_order_proto_depIdxs = []int32{
 	8,  // 18: gocart.order.v1.OrderService.UpdateOrderStatus:input_type -> gocart.order.v1.UpdateOrderStatusRequest
 	10, // 19: gocart.order.v1.OrderService.CancelOrder:input_type -> gocart.order.v1.CancelOrderRequest
 	20, // 20: gocart.order.v1.OrderService.GenerateInvoice:input_type -> gocart.order.v1.GenerateInvoiceRequest
-	21, // 21: gocart.order.v1.OrderService.GetInvoiceByOrderID:input_type -> gocart.order.v1.GetInvoiceByOrderIDRequest
-	22, // 22: gocart.order.v1.OrderService.GetInvoice:input_type -> gocart.order.v1.GetInvoiceRequest
-	3,  // 23: gocart.order.v1.OrderService.CreateOrder:output_type -> gocart.order.v1.CreateOrderResponse
-	5,  // 24: gocart.order.v1.OrderService.GetOrder:output_type -> gocart.order.v1.GetOrderResponse
-	7,  // 25: gocart.order.v1.OrderService.ListOrders:output_type -> gocart.order.v1.ListOrdersResponse
-	7,  // 26: gocart.order.v1.OrderService.ListStoreOrders:output_type -> gocart.order.v1.ListOrdersResponse
-	17, // 27: gocart.order.v1.OrderService.GetStoreOrderAnalytics:output_type -> gocart.order.v1.GetStoreOrderAnalyticsResponse
-	9,  // 28: gocart.order.v1.OrderService.UpdateOrderStatus:output_type -> gocart.order.v1.UpdateOrderStatusResponse
-	11, // 29: gocart.order.v1.OrderService.CancelOrder:output_type -> gocart.order.v1.CancelOrderResponse
-	23, // 30: gocart.order.v1.OrderService.GenerateInvoice:output_type -> gocart.order.v1.InvoiceResponse
-	23, // 31: gocart.order.v1.OrderService.GetInvoiceByOrderID:output_type -> gocart.order.v1.InvoiceResponse
-	23, // 32: gocart.order.v1.OrderService.GetInvoice:output_type -> gocart.order.v1.InvoiceResponse
-	23, // [23:33] is the sub-list for method output_type
-	13, // [13:23] is the sub-list for method input_type
+	21, // 21: gocart.order.v1.OrderService.GenerateInvoicePDF:input_type -> gocart.order.v1.GenerateInvoicePDFRequest
+	22, // 22: gocart.order.v1.OrderService.GetInvoiceByOrderID:input_type -> gocart.order.v1.GetInvoiceByOrderIDRequest
+	23, // 23: gocart.order.v1.OrderService.GetInvoice:input_type -> gocart.order.v1.GetInvoiceRequest
+	3,  // 24: gocart.order.v1.OrderService.CreateOrder:output_type -> gocart.order.v1.CreateOrderResponse
+	5,  // 25: gocart.order.v1.OrderService.GetOrder:output_type -> gocart.order.v1.GetOrderResponse
+	7,  // 26: gocart.order.v1.OrderService.ListOrders:output_type -> gocart.order.v1.ListOrdersResponse
+	7,  // 27: gocart.order.v1.OrderService.ListStoreOrders:output_type -> gocart.order.v1.ListOrdersResponse
+	17, // 28: gocart.order.v1.OrderService.GetStoreOrderAnalytics:output_type -> gocart.order.v1.GetStoreOrderAnalyticsResponse
+	9,  // 29: gocart.order.v1.OrderService.UpdateOrderStatus:output_type -> gocart.order.v1.UpdateOrderStatusResponse
+	11, // 30: gocart.order.v1.OrderService.CancelOrder:output_type -> gocart.order.v1.CancelOrderResponse
+	24, // 31: gocart.order.v1.OrderService.GenerateInvoice:output_type -> gocart.order.v1.InvoiceResponse
+	24, // 32: gocart.order.v1.OrderService.GenerateInvoicePDF:output_type -> gocart.order.v1.InvoiceResponse
+	24, // 33: gocart.order.v1.OrderService.GetInvoiceByOrderID:output_type -> gocart.order.v1.InvoiceResponse
+	24, // 34: gocart.order.v1.OrderService.GetInvoice:output_type -> gocart.order.v1.InvoiceResponse
+	24, // [24:35] is the sub-list for method output_type
+	13, // [13:24] is the sub-list for method input_type
 	13, // [13:13] is the sub-list for extension type_name
 	13, // [13:13] is the sub-list for extension extendee
 	0,  // [0:13] is the sub-list for field type_name
@@ -2317,7 +2376,7 @@ func file_contracts_protobuf_order_order_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_order_order_proto_rawDesc), len(file_contracts_protobuf_order_order_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

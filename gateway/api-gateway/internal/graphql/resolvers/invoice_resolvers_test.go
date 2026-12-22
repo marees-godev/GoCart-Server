@@ -20,6 +20,10 @@ func (m *mockOrderForInvoiceTest) GenerateInvoice(ctx context.Context, in *order
 	return &orderpb.InvoiceResponse{Invoice: m.invoice}, nil
 }
 
+func (m *mockOrderForInvoiceTest) GenerateInvoicePDF(ctx context.Context, in *orderpb.GenerateInvoicePDFRequest, opts ...grpcPkg.CallOption) (*orderpb.InvoiceResponse, error) {
+	return &orderpb.InvoiceResponse{Invoice: m.invoice}, nil
+}
+
 func (m *mockOrderForInvoiceTest) GetInvoice(ctx context.Context, in *orderpb.GetInvoiceRequest, opts ...grpcPkg.CallOption) (*orderpb.InvoiceResponse, error) {
 	return &orderpb.InvoiceResponse{Invoice: m.invoice}, nil
 }
@@ -123,5 +127,17 @@ func TestInvoiceResolvers_GetByIDAndOrderID(t *testing.T) {
 	}
 	if _, err := q.InvoiceByOrder(otherCtx, "ord-1"); err == nil {
 		t.Error("expected Forbidden when another customer queries InvoiceByOrder")
+	}
+
+	inv.PdfUrl = "https://example.supabase.co/storage/v1/object/public/invoices/ord-1/INV-202612-000001.pdf"
+	dlRes, err := q.DownloadInvoice(ownerCtx, "ord-1")
+	if err != nil {
+		t.Fatalf("DownloadInvoice failed for owner: %v", err)
+	}
+	if dlRes.PDFURL != inv.PdfUrl || dlRes.InvoiceNumber != inv.InvoiceNumber {
+		t.Errorf("unexpected DownloadInvoice result: %+v", dlRes)
+	}
+	if _, err := q.DownloadInvoice(otherCtx, "ord-1"); err == nil {
+		t.Error("expected Forbidden when another customer calls DownloadInvoice")
 	}
 }

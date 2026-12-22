@@ -28,6 +28,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/pkg/metrics"
 	"github.com/marees-godev/GoCart-Server/pkg/middleware"
 	"github.com/marees-godev/GoCart-Server/pkg/outbox"
+	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/pkg/tracing"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/client"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/config"
@@ -222,11 +223,21 @@ func main() {
 		log.Warn("Failed to dial Store Service", "error", storeErr)
 	}
 
+	var storageClient storage.Uploader
+	if cfg.Storage.Endpoint != "" && cfg.Storage.AccessKeyID != "" && cfg.Storage.SecretAccessKey != "" {
+		s3Cli, s3Err := storage.NewS3Client(ctx, cfg.Storage)
+		if s3Err != nil {
+			log.Warn("Failed to initialize S3/Supabase storage client for invoice PDFs", "error", s3Err)
+		} else {
+			storageClient = s3Cli
+		}
+	}
+
 	// 8. Initialize business layers
 	orderRepo := repository.NewOrderRepo(db, outboxStore)
 	invoiceRepo := repository.NewInvoiceRepo(db)
 	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log, paymentClient)
-	invoiceService := service.NewInvoiceService(invoiceRepo, orderRepo, userClient, storeClient, paymentClient, cfg.GRPC.TimeoutSeconds, log)
+	invoiceService := service.NewInvoiceService(invoiceRepo, orderRepo, userClient, storeClient, paymentClient, cfg.GRPC.TimeoutSeconds, log, storageClient)
 	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log, invoiceService)
 
 	go orderService.StartUnpaidOrderExpirationWorker(ctx, 1*time.Minute, 15*time.Minute)
