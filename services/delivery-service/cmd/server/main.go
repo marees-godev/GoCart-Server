@@ -132,7 +132,7 @@ func main() {
 	}
 	gstinClient := gstinClientPkg.NewGSTINClient(cfg.GSTIN)
 	wsHub := ws.NewHub()
-	deliveryService := service.NewDeliveryService(deliveryRepo, orderClient, inventoryClient, gstinClient, wsHub, log)
+	deliveryService := service.NewDeliveryService(deliveryRepo, orderClient, inventoryClient, gstinClient, wsHub, cfg.ETA, log)
 
 	// 8. Start delivery partner retention worker (30-day deactivation auto-soft-delete)
 	retentionWorker := worker.NewRetentionWorker(deliveryService, cfg.Retention.Interval, cfg.Retention.Period)

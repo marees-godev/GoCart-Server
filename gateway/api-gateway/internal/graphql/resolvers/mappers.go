@@ -224,16 +224,21 @@ func toModelDelivery(d *deliverypb.Delivery) *model.Delivery {
 		return nil
 	}
 	res := &model.Delivery{
-		ID:              d.Id,
-		OrderID:         d.OrderId,
-		Status:          model.DeliveryStatus(d.Status),
-		DeliveryPartner: d.DeliveryPartner,
+		ID:                            d.Id,
+		OrderID:                       d.OrderId,
+		Status:                        model.DeliveryStatus(d.Status),
+		DeliveryPartner:               d.DeliveryPartner,
+		IsEstimatedDeliveryGuaranteed: false,
 	}
 	if d.TrackingNumber != "" {
 		res.TrackingNumber = &d.TrackingNumber
 	}
 	if d.EstimatedDeliveryAt != "" {
 		res.EstimatedDeliveryAt = &d.EstimatedDeliveryAt
+	}
+	if d.EstimatedDeliveryNote != "" {
+		note := d.EstimatedDeliveryNote
+		res.EstimatedDeliveryNote = &note
 	}
 	if d.DeliveredAt != "" {
 		res.DeliveredAt = &d.DeliveredAt

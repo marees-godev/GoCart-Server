@@ -704,12 +704,19 @@ func TestDeliveryQueriesAndStatusUpdate(t *testing.T) {
 	// Update status
 	loc := "Depot A"
 	note := "Arrived at regional hub"
-	upd, err := mResolver.UpdateDeliveryStatus(ctx, "del-1", model.DeliveryStatusInTransit, &loc, &note)
+	estAt := "2026-12-25T12:00:00Z"
+	upd, err := mResolver.UpdateDeliveryStatus(ctx, "del-1", model.DeliveryStatusInTransit, &loc, &note, &estAt)
 	if err != nil || upd.Status != model.DeliveryStatusInTransit {
 		t.Errorf("UpdateDeliveryStatus failed: %v", err)
 	}
 	if deliveryMock.lastUpdateReq == nil || deliveryMock.lastUpdateReq.Notes != note {
 		t.Errorf("expected notes %q to be forwarded, got %+v", note, deliveryMock.lastUpdateReq)
+	}
+	if deliveryMock.lastUpdateReq.EstimatedDeliveryAt != estAt {
+		t.Errorf("expected estimatedDeliveryAt %q to be forwarded, got %+v", estAt, deliveryMock.lastUpdateReq)
+	}
+	if upd.IsEstimatedDeliveryGuaranteed {
+		t.Errorf("expected IsEstimatedDeliveryGuaranteed to be false")
 	}
 
 	// Get by ID

@@ -231,19 +231,21 @@ type ComplexityRoot struct {
 	}
 
 	Delivery struct {
-		ContactNumber       func(childComplexity int) int
-		CreatedAt           func(childComplexity int) int
-		DeliveredAt         func(childComplexity int) int
-		DeliveryPartner     func(childComplexity int) int
-		EstimatedDeliveryAt func(childComplexity int) int
-		ID                  func(childComplexity int) int
-		OrderID             func(childComplexity int) int
-		ShippingAddress     func(childComplexity int) int
-		ShippingAddressID   func(childComplexity int) int
-		Status              func(childComplexity int) int
-		TrackingNumber      func(childComplexity int) int
-		TrackingUpdates     func(childComplexity int) int
-		UpdatedAt           func(childComplexity int) int
+		ContactNumber                 func(childComplexity int) int
+		CreatedAt                     func(childComplexity int) int
+		DeliveredAt                   func(childComplexity int) int
+		DeliveryPartner               func(childComplexity int) int
+		EstimatedDeliveryAt           func(childComplexity int) int
+		EstimatedDeliveryNote         func(childComplexity int) int
+		ID                            func(childComplexity int) int
+		IsEstimatedDeliveryGuaranteed func(childComplexity int) int
+		OrderID                       func(childComplexity int) int
+		ShippingAddress               func(childComplexity int) int
+		ShippingAddressID             func(childComplexity int) int
+		Status                        func(childComplexity int) int
+		TrackingNumber                func(childComplexity int) int
+		TrackingUpdates               func(childComplexity int) int
+		UpdatedAt                     func(childComplexity int) int
 	}
 
 	DeliveryList struct {
@@ -655,7 +657,7 @@ type ComplexityRoot struct {
 		UpdateCategory                 func(childComplexity int, id string, input model.UpdateCategoryInput) int
 		UpdateCoupon                   func(childComplexity int, input model.UpdateCouponInput) int
 		UpdateDeliveryPartnerProfile   func(childComplexity int, input model.UpdateDeliveryPartnerProfileInput) int
-		UpdateDeliveryStatus           func(childComplexity int, id string, status model.DeliveryStatus, location *string, notes *string) int
+		UpdateDeliveryStatus           func(childComplexity int, id string, status model.DeliveryStatus, location *string, notes *string, estimatedDeliveryAt *string) int
 		UpdateMerchant                 func(childComplexity int, id string, input model.UpdateMerchantInput) int
 		UpdateMerchantStatus           func(childComplexity int, id string, status model.MerchantStatus, rejectionReason *string) int
 		UpdateNotificationPreference   func(childComplexity int, input model.UpdateNotificationPreferenceInput) int
@@ -1298,7 +1300,7 @@ type MutationResolver interface {
 	UpdateCategory(ctx context.Context, id string, input model.UpdateCategoryInput) (*model.Category, error)
 	DeleteCategory(ctx context.Context, id string) (*model.DeleteCategoryResponse, error)
 	CreateDelivery(ctx context.Context, input model.CreateDeliveryInput) (*model.Delivery, error)
-	UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string) (*model.Delivery, error)
+	UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string, estimatedDeliveryAt *string) (*model.Delivery, error)
 	CancelDelivery(ctx context.Context, id string, reason *string) (*model.Delivery, error)
 	UpdateDeliveryPartnerProfile(ctx context.Context, input model.UpdateDeliveryPartnerProfileInput) (*model.DeliveryPartnerProfile, error)
 	VerifyDeliveryPartnerGstin(ctx context.Context, partnerID string) (*model.DeliveryPartnerProfile, error)
@@ -2256,12 +2258,26 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Delivery.EstimatedDeliveryAt(childComplexity), true
 
+	case "Delivery.estimatedDeliveryNote":
+		if e.complexity.Delivery.EstimatedDeliveryNote == nil {
+			break
+		}
+
+		return e.complexity.Delivery.EstimatedDeliveryNote(childComplexity), true
+
 	case "Delivery.id":
 		if e.complexity.Delivery.ID == nil {
 			break
 		}
 
 		return e.complexity.Delivery.ID(childComplexity), true
+
+	case "Delivery.isEstimatedDeliveryGuaranteed":
+		if e.complexity.Delivery.IsEstimatedDeliveryGuaranteed == nil {
+			break
+		}
+
+		return e.complexity.Delivery.IsEstimatedDeliveryGuaranteed(childComplexity), true
 
 	case "Delivery.orderId":
 		if e.complexity.Delivery.OrderID == nil {
@@ -4983,7 +4999,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Mutation.UpdateDeliveryStatus(childComplexity, args["id"].(string), args["status"].(model.DeliveryStatus), args["location"].(*string), args["notes"].(*string)), true
+		return e.complexity.Mutation.UpdateDeliveryStatus(childComplexity, args["id"].(string), args["status"].(model.DeliveryStatus), args["location"].(*string), args["notes"].(*string), args["estimatedDeliveryAt"].(*string)), true
 
 	case "Mutation.updateMerchant":
 		if e.complexity.Mutation.UpdateMerchant == nil {
@@ -8963,6 +8979,8 @@ type Delivery {
   trackingNumber: String
   status: DeliveryStatus!
   estimatedDeliveryAt: String
+  isEstimatedDeliveryGuaranteed: Boolean!
+  estimatedDeliveryNote: String
   deliveredAt: String
   deliveryPartner: String!
   shippingAddress: String
@@ -9071,7 +9089,7 @@ extend type Query {
 
 extend type Mutation {
   createDelivery(input: CreateDeliveryInput!): Delivery @auth(requires: [DELIVERY_PARTNER])
-  updateDeliveryStatus(id: ID!, status: DeliveryStatus!, location: String, notes: String): Delivery @auth(requires: [DELIVERY_PARTNER])
+  updateDeliveryStatus(id: ID!, status: DeliveryStatus!, location: String, notes: String, estimatedDeliveryAt: String): Delivery @auth(requires: [DELIVERY_PARTNER])
   cancelDelivery(id: ID!, reason: String): Delivery! @auth
   updateDeliveryPartnerProfile(input: UpdateDeliveryPartnerProfileInput!): DeliveryPartnerProfile @auth(requires: [DELIVERY_PARTNER, ADMIN])
   verifyDeliveryPartnerGSTIN(partnerId: ID!): DeliveryPartnerProfile! @auth(requires: [ADMIN])
@@ -12420,6 +12438,15 @@ func (ec *executionContext) field_Mutation_updateDeliveryStatus_args(ctx context
 		}
 	}
 	args["notes"] = arg3
+	var arg4 *string
+	if tmp, ok := rawArgs["estimatedDeliveryAt"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("estimatedDeliveryAt"))
+		arg4, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["estimatedDeliveryAt"] = arg4
 	return args, nil
 }
 
@@ -19269,6 +19296,91 @@ func (ec *executionContext) fieldContext_Delivery_estimatedDeliveryAt(_ context.
 	return fc, nil
 }
 
+func (ec *executionContext) _Delivery_isEstimatedDeliveryGuaranteed(ctx context.Context, field graphql.CollectedField, obj *model.Delivery) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.IsEstimatedDeliveryGuaranteed, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Delivery_isEstimatedDeliveryGuaranteed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Delivery_estimatedDeliveryNote(ctx context.Context, field graphql.CollectedField, obj *model.Delivery) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.EstimatedDeliveryNote, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Delivery_estimatedDeliveryNote(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Delivery_deliveredAt(ctx context.Context, field graphql.CollectedField, obj *model.Delivery) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Delivery_deliveredAt(ctx, field)
 	if err != nil {
@@ -19664,6 +19776,10 @@ func (ec *executionContext) fieldContext_DeliveryList_deliveries(_ context.Conte
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -31049,6 +31165,10 @@ func (ec *executionContext) fieldContext_Mutation_createDelivery(ctx context.Con
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -31098,7 +31218,7 @@ func (ec *executionContext) _Mutation_updateDeliveryStatus(ctx context.Context, 
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		directive0 := func(rctx context.Context) (interface{}, error) {
 			ctx = rctx // use context from middleware stack in children
-			return ec.resolvers.Mutation().UpdateDeliveryStatus(rctx, fc.Args["id"].(string), fc.Args["status"].(model.DeliveryStatus), fc.Args["location"].(*string), fc.Args["notes"].(*string))
+			return ec.resolvers.Mutation().UpdateDeliveryStatus(rctx, fc.Args["id"].(string), fc.Args["status"].(model.DeliveryStatus), fc.Args["location"].(*string), fc.Args["notes"].(*string), fc.Args["estimatedDeliveryAt"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
 			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"DELIVERY_PARTNER"})
@@ -31153,6 +31273,10 @@ func (ec *executionContext) fieldContext_Mutation_updateDeliveryStatus(ctx conte
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -31256,6 +31380,10 @@ func (ec *executionContext) fieldContext_Mutation_cancelDelivery(ctx context.Con
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -48989,6 +49117,10 @@ func (ec *executionContext) fieldContext_Query_delivery(ctx context.Context, fie
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -49089,6 +49221,10 @@ func (ec *executionContext) fieldContext_Query_deliveryByTracking(ctx context.Co
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -49189,6 +49325,10 @@ func (ec *executionContext) fieldContext_Query_deliveryByOrder(ctx context.Conte
 				return ec.fieldContext_Delivery_status(ctx, field)
 			case "estimatedDeliveryAt":
 				return ec.fieldContext_Delivery_estimatedDeliveryAt(ctx, field)
+			case "isEstimatedDeliveryGuaranteed":
+				return ec.fieldContext_Delivery_isEstimatedDeliveryGuaranteed(ctx, field)
+			case "estimatedDeliveryNote":
+				return ec.fieldContext_Delivery_estimatedDeliveryNote(ctx, field)
 			case "deliveredAt":
 				return ec.fieldContext_Delivery_deliveredAt(ctx, field)
 			case "deliveryPartner":
@@ -69816,6 +69956,13 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "estimatedDeliveryAt":
 			out.Values[i] = ec._Delivery_estimatedDeliveryAt(ctx, field, obj)
+		case "isEstimatedDeliveryGuaranteed":
+			out.Values[i] = ec._Delivery_isEstimatedDeliveryGuaranteed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "estimatedDeliveryNote":
+			out.Values[i] = ec._Delivery_estimatedDeliveryNote(ctx, field, obj)
 		case "deliveredAt":
 			out.Values[i] = ec._Delivery_deliveredAt(ctx, field, obj)
 		case "deliveryPartner":

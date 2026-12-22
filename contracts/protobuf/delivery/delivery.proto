@@ -53,6 +53,8 @@ message Delivery {
   string contact_number = 11;
   string shipping_address_id = 12;
   repeated DeliveryTrackingUpdate tracking_updates = 13;
+  bool is_estimated_delivery_guaranteed = 14;
+  string estimated_delivery_note = 15;
 }
 
 message CreateDeliveryRequest {
@@ -88,6 +90,7 @@ message UpdateDeliveryStatusRequest {
   string status = 2;
   string location = 3;
   string notes = 4;
+  string estimated_delivery_at = 5;
 }
 
 message UpdateDeliveryStatusResponse {
@@ -106,6 +109,9 @@ message GetDeliveryTrackingHistoryResponse {
   string tracking_number = 3;
   string current_status = 4;
   repeated DeliveryTrackingUpdate tracking_updates = 5;
+  string estimated_delivery_at = 6;
+  bool is_estimated_delivery_guaranteed = 7;
+  string estimated_delivery_note = 8;
 }
 
 message CancelDeliveryRequest {

@@ -23,8 +23,10 @@ type TrackingResponse struct {
 	Status            model.DeliveryStatus     `json:"status"`
 	ShippingAddress   model.ShippingAddress    `json:"shipping_address"`
 	ShippingAddressID string                   `json:"shipping_address_id,omitempty"`
-	EstimatedDelivery *string                  `json:"estimated_delivery,omitempty"`
-	ActualDelivery    *string                  `json:"actual_delivery,omitempty"`
+	EstimatedDelivery           *string                  `json:"estimated_delivery,omitempty"`
+	IsEstimatedDeliveryGuaranteed bool                   `json:"is_estimated_delivery_guaranteed"`
+	EstimatedDeliveryNote       string                   `json:"estimated_delivery_note,omitempty"`
+	ActualDelivery              *string                  `json:"actual_delivery,omitempty"`
 	TrackingUpdates   []TrackingUpdateResponse `json:"tracking_updates,omitempty"`
 	CreatedAt         string                   `json:"created_at,omitempty"`
 	UpdatedAt         string                   `json:"updated_at"`
@@ -50,6 +52,7 @@ func FromDelivery(d *model.Delivery) *TrackingResponse {
 	if d.EstimatedDelivery != nil {
 		est := d.EstimatedDelivery.Format(time.RFC3339)
 		res.EstimatedDelivery = &est
+		res.EstimatedDeliveryNote = "Estimated delivery times are not guaranteed and may vary due to carrier, weather, or transit conditions."
 	}
 	if d.ActualDelivery != nil {
 		act := d.ActualDelivery.Format(time.RFC3339)
@@ -212,17 +215,19 @@ type UpdatePartnerProfileRequest struct {
 }
 
 type EstimatedDeliveryResponse struct {
-	OrderID           string                  `json:"order_id"`
-	DeliveryPartner   string                  `json:"delivery_partner"`
-	DeliveryType      string                  `json:"delivery_type"`
-	TransitEstimate   string                  `json:"transit_estimate"`
-	MinDays           int                     `json:"min_days"`
-	MaxDays           int                     `json:"max_days"`
-	EstimatedDelivery time.Time               `json:"estimated_delivery"`
-	OriginWarehouse   *model.Warehouse        `json:"origin_warehouse,omitempty"`
-	DestinationCity   string                  `json:"destination_city"`
-	DestinationState  string                  `json:"destination_state"`
-	ShippingAddress   *model.ShippingAddress  `json:"shipping_address,omitempty"`
+	OrderID               string                 `json:"order_id"`
+	DeliveryPartner       string                 `json:"delivery_partner"`
+	DeliveryType          string                 `json:"delivery_type"`
+	TransitEstimate       string                 `json:"transit_estimate"`
+	MinDays               int                    `json:"min_days"`
+	MaxDays               int                    `json:"max_days"`
+	EstimatedDelivery     time.Time              `json:"estimated_delivery"`
+	IsGuaranteed          bool                   `json:"is_guaranteed"`
+	EstimatedDeliveryNote string                 `json:"estimated_delivery_note,omitempty"`
+	OriginWarehouse       *model.Warehouse       `json:"origin_warehouse,omitempty"`
+	DestinationCity       string                 `json:"destination_city"`
+	DestinationState      string                 `json:"destination_state"`
+	ShippingAddress       *model.ShippingAddress `json:"shipping_address,omitempty"`
 }
 
 

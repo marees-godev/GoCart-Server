@@ -28,6 +28,11 @@ type mockDeliveryService struct {
 	byOrder         map[string]string
 	byTracking      map[string]string
 	partnerProfiles map[string]*model.DeliveryPartnerProfile
+	etaDisclaimer   string
+}
+
+func (m *mockDeliveryService) ETADisclaimer() string {
+	return m.etaDisclaimer
 }
 
 func newMockDeliveryService() *mockDeliveryService {
@@ -957,5 +962,90 @@ func TestGRPC_GetDeliveryTrackingHistory_AndAuthorization(t *testing.T) {
 		OrderId: "ord-hist-1",
 	}); err != nil {
 		t.Errorf("expected admin to succeed, got %v", err)
+	}
+}
+
+func TestGRPC_UpdateDeliveryStatus_WithEstimatedDeliveryAndGracefulMissingETA(t *testing.T) {
+	svc := newMockDeliveryService()
+	svc.deliveries["del-eta-1"] = &model.Delivery{
+		ID:              "del-eta-1",
+		OrderID:         "ord-eta-1",
+		DeliveryPartner: "partner-1",
+		TrackingNumber:  "TRK-ETA-1",
+		Status:          model.StatusCreated,
+		ShippingAddress: model.ShippingAddress{UserID: "cust-eta-1", City: "Bengaluru"},
+		CreatedAt:       time.Now().UTC(),
+		UpdatedAt:       time.Now().UTC(),
+	}
+	svc.byOrder["ord-eta-1"] = "del-eta-1"
+	svc.byTracking["TRK-ETA-1"] = "del-eta-1"
+
+	client, cleanup := setupTestGRPCServer(t, svc)
+	defer cleanup()
+
+	// Invalid RFC3339 timestamp returns InvalidArgument
+	_, err := client.UpdateDeliveryStatus(context.Background(), &deliverypb.UpdateDeliveryStatusRequest{
+		Id:                  "del-eta-1",
+		Status:              "PICKED_UP",
+		EstimatedDeliveryAt: "not-a-timestamp",
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument for malformed estimated_delivery_at, got %v", err)
+	}
+
+	// Missing ETA is handled gracefully on read
+	custCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		"x-user-id", "cust-eta-1",
+		"x-user-role", "CUSTOMER",
+	))
+	histMissing, err := client.GetDeliveryTrackingHistory(custCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		DeliveryId: "del-eta-1",
+	})
+	if err != nil {
+		t.Fatalf("expected GetDeliveryTrackingHistory with missing ETA to succeed, got %v", err)
+	}
+	if histMissing.EstimatedDeliveryAt != "" {
+		t.Errorf("expected empty EstimatedDeliveryAt when missing, got %q", histMissing.EstimatedDeliveryAt)
+	}
+	if histMissing.IsEstimatedDeliveryGuaranteed {
+		t.Error("expected IsEstimatedDeliveryGuaranteed to be false")
+	}
+
+	// Explicit ETA update succeeds and is returned as non-guaranteed
+	etaStr := "2026-12-24T15:00:00Z"
+	updResp, err := client.UpdateDeliveryStatus(context.Background(), &deliverypb.UpdateDeliveryStatusRequest{
+		Id:                  "del-eta-1",
+		Status:              "PICKED_UP",
+		Location:            "Bengaluru Hub",
+		EstimatedDeliveryAt: etaStr,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDeliveryStatus with ETA failed: %v", err)
+	}
+	if updResp.Delivery.EstimatedDeliveryAt != etaStr {
+		t.Errorf("expected EstimatedDeliveryAt %q, got %q", etaStr, updResp.Delivery.EstimatedDeliveryAt)
+	}
+	if updResp.Delivery.IsEstimatedDeliveryGuaranteed {
+		t.Error("expected IsEstimatedDeliveryGuaranteed to be false")
+	}
+
+	// Custom configured ETA disclaimer is propagated to both tracking history and delivery responses
+	customNote := "Custom ETA disclaimer from ETAConfig"
+	svc.etaDisclaimer = customNote
+	histCustom, err := client.GetDeliveryTrackingHistory(custCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		DeliveryId: "del-eta-1",
+	})
+	if err != nil {
+		t.Fatalf("GetDeliveryTrackingHistory with custom disclaimer failed: %v", err)
+	}
+	if histCustom.EstimatedDeliveryNote != customNote {
+		t.Errorf("expected custom disclaimer %q, got %q", customNote, histCustom.EstimatedDeliveryNote)
+	}
+	getCustom, err := client.GetDelivery(custCtx, &deliverypb.GetDeliveryRequest{Id: "del-eta-1"})
+	if err != nil {
+		t.Fatalf("GetDelivery with custom disclaimer failed: %v", err)
+	}
+	if getCustom.Delivery.EstimatedDeliveryNote != customNote {
+		t.Errorf("expected custom disclaimer %q on GetDelivery, got %q", customNote, getCustom.Delivery.EstimatedDeliveryNote)
 	}
 }
