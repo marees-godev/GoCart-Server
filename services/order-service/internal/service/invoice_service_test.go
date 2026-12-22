@@ -17,6 +17,7 @@ import (
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	storepb "github.com/marees-godev/GoCart-Server/contracts/protobuf/store"
 	userpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/user"
+	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/dto"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/repository"
@@ -376,14 +377,16 @@ func TestGenerateInvoice_PreventsDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first GenerateInvoice failed: %v", err)
 	}
-
-	second, err := svc.GenerateInvoice(context.Background(), orderID)
-	if err != nil {
-		t.Fatalf("second GenerateInvoice failed: %v", err)
+	if first == nil || first.InvoiceNumber == "" {
+		t.Fatal("expected valid first invoice")
 	}
 
-	if first.ID != second.ID || first.InvoiceNumber != second.InvoiceNumber {
-		t.Errorf("expected same invoice on duplicate call, got %s vs %s", first.InvoiceNumber, second.InvoiceNumber)
+	second, err := svc.GenerateInvoice(context.Background(), orderID)
+	if err == nil {
+		t.Fatalf("expected conflict error on duplicate GenerateInvoice, got invoice %+v", second)
+	}
+	if appErr := appErrors.AsAppError(err); appErr == nil || appErr.Code != appErrors.CodeConflict {
+		t.Errorf("expected Conflict error, got %v", err)
 	}
 	if invRepo.seq.Load() != 1 {
 		t.Errorf("expected sequence to be 1, got %d", invRepo.seq.Load())

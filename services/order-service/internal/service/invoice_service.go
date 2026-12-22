@@ -77,13 +77,8 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 		return nil, appErrors.BadRequest("invalid order_id format: must be valid UUID")
 	}
 
-	if existing, err := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID); err == nil {
-		if strings.TrimSpace(existing.PDFURL) == "" && s.storage != nil {
-			if _, pdfErr := s.renderAndUploadPDF(ctx, existing); pdfErr != nil {
-				s.log.WarnContext(ctx, "Failed to auto-upload invoice PDF for existing invoice", "invoice_id", existing.ID, "order_id", existing.OrderID, "error", pdfErr)
-			}
-		}
-		return existing, nil
+	if _, err := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID); err == nil {
+		return nil, appErrors.Conflict("invoice is already generated for this order")
 	} else if !errors.Is(err, repository.ErrInvoiceNotFound) {
 		return nil, appErrors.Internal(err, "failed to check existing invoice")
 	}
@@ -171,10 +166,7 @@ func (s *invoiceService) GenerateInvoice(ctx context.Context, orderID string) (*
 
 	if err := s.invoiceRepo.CreateInvoice(ctx, inv); err != nil {
 		if errors.Is(err, repository.ErrInvoiceAlreadyExists) {
-			existing, getErr := s.invoiceRepo.GetInvoiceByOrderID(ctx, orderID)
-			if getErr == nil {
-				return existing, nil
-			}
+			return nil, appErrors.Conflict("invoice is already generated for this order")
 		}
 		return nil, appErrors.Internal(err, "failed to persist invoice")
 	}
