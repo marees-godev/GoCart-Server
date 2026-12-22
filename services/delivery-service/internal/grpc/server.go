@@ -197,12 +197,23 @@ func (s *DeliveryGRPCServer) UpdateDeliveryStatus(ctx context.Context, req *deli
 		return nil, appErrors.BadRequest("id is required").ToGRPC()
 	}
 
+	var estDelivery *time.Time
+	if rawETA := strings.TrimSpace(req.EstimatedDeliveryAt); rawETA != "" {
+		parsedETA, parseErr := time.Parse(time.RFC3339, rawETA)
+		if parseErr != nil {
+			return nil, appErrors.BadRequest("invalid estimated_delivery_at format, expected RFC3339").ToGRPC()
+		}
+		utcETA := parsedETA.UTC()
+		estDelivery = &utcETA
+	}
+
 	s.logger.Info("UpdateDeliveryStatus: updating status", slog.String("id", req.Id), slog.String("target_status", req.Status))
 	delivery, err := s.deliveryService.ProcessStatusUpdate(ctx, &dto.DeliveryStatusUpdateRequest{
-		DeliveryID: strings.TrimSpace(req.Id),
-		Status:     model.DeliveryStatus(req.Status),
-		Location:   strings.TrimSpace(req.Location),
-		Notes:      strings.TrimSpace(req.Notes),
+		DeliveryID:        strings.TrimSpace(req.Id),
+		Status:            model.DeliveryStatus(req.Status),
+		EstimatedDelivery: estDelivery,
+		Location:          strings.TrimSpace(req.Location),
+		Notes:             strings.TrimSpace(req.Notes),
 	})
 	if err != nil {
 		appErr := appErrors.AsAppError(err)
@@ -244,13 +255,19 @@ func (s *DeliveryGRPCServer) GetDeliveryTrackingHistory(ctx context.Context, req
 		})
 	}
 
-	return &deliverypb.GetDeliveryTrackingHistoryResponse{
-		DeliveryId:      delivery.ID,
-		OrderId:         delivery.OrderID,
-		TrackingNumber:  delivery.TrackingNumber,
-		CurrentStatus:   string(delivery.Status),
-		TrackingUpdates: pbUpdates,
-	}, nil
+	resp := &deliverypb.GetDeliveryTrackingHistoryResponse{
+		DeliveryId:                    delivery.ID,
+		OrderId:                       delivery.OrderID,
+		TrackingNumber:                delivery.TrackingNumber,
+		CurrentStatus:                 string(delivery.Status),
+		TrackingUpdates:               pbUpdates,
+		IsEstimatedDeliveryGuaranteed: false,
+	}
+	if delivery.EstimatedDelivery != nil {
+		resp.EstimatedDeliveryAt = delivery.EstimatedDelivery.Format(time.RFC3339)
+		resp.EstimatedDeliveryNote = service.DefaultETADisclaimer
+	}
+	return resp, nil
 }
 
 func (s *DeliveryGRPCServer) authorizeDeliveryRead(ctx context.Context, delivery *model.Delivery) error {
@@ -684,19 +701,21 @@ func toProtoDelivery(d *model.Delivery) *deliverypb.Delivery {
 		}
 	}
 	res := &deliverypb.Delivery{
-		Id:                d.ID,
-		OrderId:           d.OrderID,
-		TrackingNumber:    d.TrackingNumber,
-		DeliveryPartner:   d.DeliveryPartner,
-		Status:            string(d.Status),
-		ShippingAddress:   shippingAddr,
-		ContactNumber:     d.ShippingAddress.ContactNumber,
-		ShippingAddressId: d.ShippingAddressID,
-		CreatedAt:         d.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:         d.UpdatedAt.Format(time.RFC3339),
+		Id:                            d.ID,
+		OrderId:                       d.OrderID,
+		TrackingNumber:                d.TrackingNumber,
+		DeliveryPartner:               d.DeliveryPartner,
+		Status:                        string(d.Status),
+		ShippingAddress:               shippingAddr,
+		ContactNumber:                 d.ShippingAddress.ContactNumber,
+		ShippingAddressId:             d.ShippingAddressID,
+		IsEstimatedDeliveryGuaranteed: false,
+		CreatedAt:                     d.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:                     d.UpdatedAt.Format(time.RFC3339),
 	}
 	if d.EstimatedDelivery != nil {
 		res.EstimatedDeliveryAt = d.EstimatedDelivery.Format(time.RFC3339)
+		res.EstimatedDeliveryNote = service.DefaultETADisclaimer
 	}
 	if d.ActualDelivery != nil {
 		res.DeliveredAt = d.ActualDelivery.Format(time.RFC3339)

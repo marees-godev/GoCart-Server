@@ -62,14 +62,16 @@ type deliveryService struct {
 	inventoryClient client.InventoryClient
 	gstinClient     gstinClientPkg.GSTINClient
 	shippingEngine  *shipping_fee.Engine
+	etaRules        ETARules
 	wsHub           *ws.Hub
 	logger          *slog.Logger
 }
 
 func NewDeliveryService(repo repository.DeliveryRepository, args ...any) DeliveryService {
 	s := &deliveryService{
-		repo:   repo,
-		logger: slog.Default(),
+		repo:     repo,
+		etaRules: DefaultETARules(),
+		logger:   slog.Default(),
 		shippingEngine: shipping_fee.NewEngine(shipping_fee.EngineConfig{
 			DefaultModel: shipping_fee.ModelWeightBased,
 			BaseFlatRate: 50.0,
@@ -88,6 +90,10 @@ func NewDeliveryService(repo repository.DeliveryRepository, args ...any) Deliver
 			if v != nil {
 				s.shippingEngine = v
 			}
+		case ETARules:
+			s.etaRules = v
+		case config.ETAConfig:
+			s.etaRules = ETARulesFromConfig(v)
 		case *ws.Hub:
 			s.wsHub = v
 		case *slog.Logger:
@@ -254,7 +260,7 @@ func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto
 		}
 	}
 
-	transitResult := CalculateTransitDeliveryDate(originCity, originState, addr.City, addr.State, now)
+	transitResult := CalculateTransitDeliveryDateWithRules(originCity, originState, addr.City, addr.State, now, s.etaRules)
 	targetDate := transitResult.TargetDate
 
 	trackingNumber, err := s.generateTrackingNumber(partnerName)
@@ -350,20 +356,22 @@ func (s *deliveryService) EstimateDelivery(ctx context.Context, orderID string, 
 	// - Same-city delivery: 1–2 days (target: 2 days)
 	// - Within the same state: 2–4 days (target: 4 days)
 	// - Inter-state delivery: 4–7 days (target: 7 days)
-	transitResult := CalculateTransitDeliveryDate(originCity, originState, destCity, destState, now)
+	transitResult := CalculateTransitDeliveryDateWithRules(originCity, originState, destCity, destState, now, s.etaRules)
 
 	return &dto.EstimatedDeliveryResponse{
-		OrderID:           cleanOrderID,
-		DeliveryPartner:   partner,
-		DeliveryType:      transitResult.DeliveryType,
-		TransitEstimate:   transitResult.EstimatedTransit,
-		MinDays:           transitResult.MinDays,
-		MaxDays:           transitResult.MaxDays,
-		EstimatedDelivery: transitResult.TargetDate,
-		OriginWarehouse:   originWarehouse,
-		DestinationCity:   destCity,
-		DestinationState:  destState,
-		ShippingAddress:   destAddr,
+		OrderID:               cleanOrderID,
+		DeliveryPartner:       partner,
+		DeliveryType:          transitResult.DeliveryType,
+		TransitEstimate:       transitResult.EstimatedTransit,
+		MinDays:               transitResult.MinDays,
+		MaxDays:               transitResult.MaxDays,
+		EstimatedDelivery:     transitResult.TargetDate,
+		IsGuaranteed:          false,
+		EstimatedDeliveryNote: transitResult.Disclaimer,
+		OriginWarehouse:       originWarehouse,
+		DestinationCity:       destCity,
+		DestinationState:      destState,
+		ShippingAddress:       destAddr,
 	}, nil
 }
 
@@ -471,6 +479,10 @@ func (s *deliveryService) ProcessStatusUpdate(ctx context.Context, req *dto.Deli
 		s.logger.Warn("ProcessStatusUpdate failed: request is nil")
 		return nil, appErrors.BadRequest("status update request is required")
 	}
+	if req.EstimatedDelivery != nil && req.EstimatedDelivery.IsZero() {
+		s.logger.Warn("ProcessStatusUpdate rejected: zero estimated_delivery timestamp")
+		return nil, appErrors.BadRequest("estimated_delivery cannot be zero")
+	}
 
 	cleanStatus := model.DeliveryStatus(strings.ToUpper(strings.TrimSpace(string(req.Status))))
 	if !model.IsValidStatus(cleanStatus) {
@@ -531,9 +543,14 @@ func (s *deliveryService) ProcessStatusUpdate(ctx context.Context, req *dto.Deli
 		actDelivery = &now
 	}
 
+	estDelivery := req.EstimatedDelivery
+	if estDelivery == nil {
+		estDelivery = RecalculateETAForStatus(delivery, cleanStatus, req.Location, time.Now().UTC(), s.etaRules)
+	}
+
 	prevStatus := delivery.Status
 	s.logger.Info("Processing delivery status update", slog.String("delivery_id", delivery.ID), slog.String("current", string(delivery.Status)), slog.String("target", string(cleanStatus)))
-	updated, uErr := s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, req.EstimatedDelivery, actDelivery, req.Location, req.Notes)
+	updated, uErr := s.repo.UpdateStatusWithDetails(ctx, delivery.ID, cleanStatus, estDelivery, actDelivery, req.Location, req.Notes)
 	if uErr == nil && updated != nil {
 		s.broadcastTrackingEvent(ws.EventStatusChanged, prevStatus, updated, req.Location, req.Notes)
 	}

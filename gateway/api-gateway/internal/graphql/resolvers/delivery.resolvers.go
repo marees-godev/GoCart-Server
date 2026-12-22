@@ -200,7 +200,7 @@ func (r *mutationResolver) CreateDelivery(ctx context.Context, input model.Creat
 }
 
 // UpdateDeliveryStatus is the resolver for the updateDeliveryStatus field.
-func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string) (*model.Delivery, error) {
+func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string, estimatedDeliveryAt *string) (*model.Delivery, error) {
 	if r.Clients == nil || r.Clients.DeliveryClient == nil {
 		return nil, appErrors.Internal(nil, "delivery service client unavailable")
 	}
@@ -213,12 +213,17 @@ func (r *mutationResolver) UpdateDeliveryStatus(ctx context.Context, id string, 
 	if notes != nil {
 		noteStr = *notes
 	}
+	estAt := ""
+	if estimatedDeliveryAt != nil {
+		estAt = strings.TrimSpace(*estimatedDeliveryAt)
+	}
 
 	res, err := r.Clients.DeliveryClient.UpdateDeliveryStatus(ctx, &deliverypb.UpdateDeliveryStatusRequest{
-		Id:       id,
-		Status:   string(status),
-		Location: loc,
-		Notes:    noteStr,
+		Id:                  id,
+		Status:              string(status),
+		Location:            loc,
+		Notes:               noteStr,
+		EstimatedDeliveryAt: estAt,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)

@@ -29,6 +29,8 @@ type Delivery {
   trackingNumber: String
   status: DeliveryStatus!
   estimatedDeliveryAt: String
+  isEstimatedDeliveryGuaranteed: Boolean!
+  estimatedDeliveryNote: String
   deliveredAt: String
   deliveryPartner: String!
   shippingAddress: String
@@ -137,7 +139,7 @@ extend type Query {
 
 extend type Mutation {
   createDelivery(input: CreateDeliveryInput!): Delivery @auth(requires: [DELIVERY_PARTNER])
-  updateDeliveryStatus(id: ID!, status: DeliveryStatus!, location: String, notes: String): Delivery @auth(requires: [DELIVERY_PARTNER])
+  updateDeliveryStatus(id: ID!, status: DeliveryStatus!, location: String, notes: String, estimatedDeliveryAt: String): Delivery @auth(requires: [DELIVERY_PARTNER])
   cancelDelivery(id: ID!, reason: String): Delivery! @auth
   updateDeliveryPartnerProfile(input: UpdateDeliveryPartnerProfileInput!): DeliveryPartnerProfile @auth(requires: [DELIVERY_PARTNER, ADMIN])
   verifyDeliveryPartnerGSTIN(partnerId: ID!): DeliveryPartnerProfile! @auth(requires: [ADMIN])

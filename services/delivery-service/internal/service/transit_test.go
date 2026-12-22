@@ -106,3 +106,84 @@ func TestResolveProvisionalOrigin(t *testing.T) {
 		}
 	})
 }
+
+func TestCalculateTransitDeliveryDateWithRules_ConfigurableAndNonGuaranteed(t *testing.T) {
+	baseTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	customRules := ETARules{
+		SameCityMinDays:      1,
+		SameCityMaxDays:      1,
+		SameCityTargetDays:   1,
+		SameStateMinDays:     2,
+		SameStateMaxDays:     3,
+		SameStateTargetDays:  3,
+		InterStateMinDays:    5,
+		InterStateMaxDays:    9,
+		InterStateTargetDays: 8,
+		OutForDeliveryHours:  4,
+		Disclaimer:           "Custom non-guaranteed ETA",
+	}
+
+	res := CalculateTransitDeliveryDateWithRules("Austin", "TX", "Dallas", "TX", baseTime, customRules)
+	if res.IsGuaranteed {
+		t.Fatal("expected IsGuaranteed to be false")
+	}
+	if res.Disclaimer != "Custom non-guaranteed ETA" {
+		t.Errorf("expected custom disclaimer, got %q", res.Disclaimer)
+	}
+	if res.EstimatedTransit != "2–3 days" {
+		t.Errorf("expected 2–3 days, got %q", res.EstimatedTransit)
+	}
+	if !res.TargetDate.Equal(baseTime.Add(3 * 24 * time.Hour)) {
+		t.Errorf("expected target date +3 days, got %v", res.TargetDate)
+	}
+}
+
+func TestRecalculateETAForStatus(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	rules := DefaultETARules()
+	rules.OutForDeliveryHours = 5
+
+	t.Run("OUT_FOR_DELIVERY sets short-window ETA", func(t *testing.T) {
+		del := &model.Delivery{Status: model.StatusInTransit}
+		eta := RecalculateETAForStatus(del, model.StatusOutForDelivery, "Bengaluru", now, rules)
+		if eta == nil || !eta.Equal(now.Add(5*time.Hour)) {
+			t.Fatalf("expected ETA +5h, got %v", eta)
+		}
+	})
+
+	t.Run("missing ETA on IN_TRANSIT is populated gracefully", func(t *testing.T) {
+		del := &model.Delivery{
+			Status:            model.StatusPickedUp,
+			EstimatedDelivery: nil,
+			ShippingAddress:   model.ShippingAddress{City: "Chennai", State: "TN"},
+		}
+		eta := RecalculateETAForStatus(del, model.StatusInTransit, "", now, rules)
+		if eta == nil {
+			t.Fatal("expected missing ETA to be populated on IN_TRANSIT")
+		}
+	})
+
+	t.Run("terminal status DELIVERED does not overwrite ETA", func(t *testing.T) {
+		existing := now.Add(24 * time.Hour)
+		del := &model.Delivery{
+			Status:            model.StatusOutForDelivery,
+			EstimatedDelivery: &existing,
+		}
+		eta := RecalculateETAForStatus(del, model.StatusDelivered, "", now, rules)
+		if eta != nil {
+			t.Fatalf("expected nil ETA override for terminal status, got %v", eta)
+		}
+	})
+
+	t.Run("min > max in custom rules clamps max to min", func(t *testing.T) {
+		badRules := ETARules{
+			SameCityMinDays:    5,
+			SameCityMaxDays:    2,
+			SameCityTargetDays: 5,
+		}
+		res := CalculateTransitDeliveryDateWithRules("Pune", "MH", "Pune", "MH", now, badRules)
+		if res.MaxDays < res.MinDays {
+			t.Fatalf("expected MaxDays >= MinDays, got min=%d max=%d", res.MinDays, res.MaxDays)
+		}
+	})
+}

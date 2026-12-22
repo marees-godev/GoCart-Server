@@ -396,19 +396,21 @@ type DeleteWarehouseResponse struct {
 }
 
 type Delivery struct {
-	ID                  string                    `json:"id"`
-	OrderID             string                    `json:"orderId"`
-	TrackingNumber      *string                   `json:"trackingNumber,omitempty"`
-	Status              DeliveryStatus            `json:"status"`
-	EstimatedDeliveryAt *string                   `json:"estimatedDeliveryAt,omitempty"`
-	DeliveredAt         *string                   `json:"deliveredAt,omitempty"`
-	DeliveryPartner     string                    `json:"deliveryPartner"`
-	ShippingAddress     *string                   `json:"shippingAddress,omitempty"`
-	ShippingAddressID   *string                   `json:"shippingAddressId,omitempty"`
-	ContactNumber       *string                   `json:"contactNumber,omitempty"`
-	TrackingUpdates     []*DeliveryTrackingUpdate `json:"trackingUpdates"`
-	CreatedAt           *string                   `json:"createdAt,omitempty"`
-	UpdatedAt           *string                   `json:"updatedAt,omitempty"`
+	ID                            string                    `json:"id"`
+	OrderID                       string                    `json:"orderId"`
+	TrackingNumber                *string                   `json:"trackingNumber,omitempty"`
+	Status                        DeliveryStatus            `json:"status"`
+	EstimatedDeliveryAt           *string                   `json:"estimatedDeliveryAt,omitempty"`
+	IsEstimatedDeliveryGuaranteed bool                      `json:"isEstimatedDeliveryGuaranteed"`
+	EstimatedDeliveryNote         *string                   `json:"estimatedDeliveryNote,omitempty"`
+	DeliveredAt                   *string                   `json:"deliveredAt,omitempty"`
+	DeliveryPartner               string                    `json:"deliveryPartner"`
+	ShippingAddress               *string                   `json:"shippingAddress,omitempty"`
+	ShippingAddressID             *string                   `json:"shippingAddressId,omitempty"`
+	ContactNumber                 *string                   `json:"contactNumber,omitempty"`
+	TrackingUpdates               []*DeliveryTrackingUpdate `json:"trackingUpdates"`
+	CreatedAt                     *string                   `json:"createdAt,omitempty"`
+	UpdatedAt                     *string                   `json:"updatedAt,omitempty"`
 }
 
 type DeliveryList struct {

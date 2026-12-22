@@ -98,22 +98,24 @@ func (x *DeliveryTrackingUpdate) GetCreatedAt() string {
 }
 
 type Delivery struct {
-	state               protoimpl.MessageState    `protogen:"open.v1"`
-	Id                  string                    `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	OrderId             string                    `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
-	TrackingNumber      string                    `protobuf:"bytes,3,opt,name=tracking_number,json=trackingNumber,proto3" json:"tracking_number,omitempty"`
-	Status              string                    `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
-	EstimatedDeliveryAt string                    `protobuf:"bytes,5,opt,name=estimated_delivery_at,json=estimatedDeliveryAt,proto3" json:"estimated_delivery_at,omitempty"`
-	DeliveredAt         string                    `protobuf:"bytes,6,opt,name=delivered_at,json=deliveredAt,proto3" json:"delivered_at,omitempty"`
-	DeliveryPartner     string                    `protobuf:"bytes,7,opt,name=delivery_partner,json=deliveryPartner,proto3" json:"delivery_partner,omitempty"`
-	ShippingAddress     string                    `protobuf:"bytes,8,opt,name=shipping_address,json=shippingAddress,proto3" json:"shipping_address,omitempty"`
-	UpdatedAt           string                    `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	CreatedAt           string                    `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	ContactNumber       string                    `protobuf:"bytes,11,opt,name=contact_number,json=contactNumber,proto3" json:"contact_number,omitempty"`
-	ShippingAddressId   string                    `protobuf:"bytes,12,opt,name=shipping_address_id,json=shippingAddressId,proto3" json:"shipping_address_id,omitempty"`
-	TrackingUpdates     []*DeliveryTrackingUpdate `protobuf:"bytes,13,rep,name=tracking_updates,json=trackingUpdates,proto3" json:"tracking_updates,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                         protoimpl.MessageState    `protogen:"open.v1"`
+	Id                            string                    `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	OrderId                       string                    `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	TrackingNumber                string                    `protobuf:"bytes,3,opt,name=tracking_number,json=trackingNumber,proto3" json:"tracking_number,omitempty"`
+	Status                        string                    `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	EstimatedDeliveryAt           string                    `protobuf:"bytes,5,opt,name=estimated_delivery_at,json=estimatedDeliveryAt,proto3" json:"estimated_delivery_at,omitempty"`
+	DeliveredAt                   string                    `protobuf:"bytes,6,opt,name=delivered_at,json=deliveredAt,proto3" json:"delivered_at,omitempty"`
+	DeliveryPartner               string                    `protobuf:"bytes,7,opt,name=delivery_partner,json=deliveryPartner,proto3" json:"delivery_partner,omitempty"`
+	ShippingAddress               string                    `protobuf:"bytes,8,opt,name=shipping_address,json=shippingAddress,proto3" json:"shipping_address,omitempty"`
+	UpdatedAt                     string                    `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	CreatedAt                     string                    `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ContactNumber                 string                    `protobuf:"bytes,11,opt,name=contact_number,json=contactNumber,proto3" json:"contact_number,omitempty"`
+	ShippingAddressId             string                    `protobuf:"bytes,12,opt,name=shipping_address_id,json=shippingAddressId,proto3" json:"shipping_address_id,omitempty"`
+	TrackingUpdates               []*DeliveryTrackingUpdate `protobuf:"bytes,13,rep,name=tracking_updates,json=trackingUpdates,proto3" json:"tracking_updates,omitempty"`
+	IsEstimatedDeliveryGuaranteed bool                      `protobuf:"varint,14,opt,name=is_estimated_delivery_guaranteed,json=isEstimatedDeliveryGuaranteed,proto3" json:"is_estimated_delivery_guaranteed,omitempty"`
+	EstimatedDeliveryNote         string                    `protobuf:"bytes,15,opt,name=estimated_delivery_note,json=estimatedDeliveryNote,proto3" json:"estimated_delivery_note,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *Delivery) Reset() {
@@ -235,6 +237,20 @@ func (x *Delivery) GetTrackingUpdates() []*DeliveryTrackingUpdate {
 		return x.TrackingUpdates
 	}
 	return nil
+}
+
+func (x *Delivery) GetIsEstimatedDeliveryGuaranteed() bool {
+	if x != nil {
+		return x.IsEstimatedDeliveryGuaranteed
+	}
+	return false
+}
+
+func (x *Delivery) GetEstimatedDeliveryNote() string {
+	if x != nil {
+		return x.EstimatedDeliveryNote
+	}
+	return ""
 }
 
 type CreateDeliveryRequest struct {
@@ -534,13 +550,14 @@ func (x *GetDeliveryResponse) GetDelivery() *Delivery {
 }
 
 type UpdateDeliveryStatusRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
-	Location      string                 `protobuf:"bytes,3,opt,name=location,proto3" json:"location,omitempty"`
-	Notes         string                 `protobuf:"bytes,4,opt,name=notes,proto3" json:"notes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Status              string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Location            string                 `protobuf:"bytes,3,opt,name=location,proto3" json:"location,omitempty"`
+	Notes               string                 `protobuf:"bytes,4,opt,name=notes,proto3" json:"notes,omitempty"`
+	EstimatedDeliveryAt string                 `protobuf:"bytes,5,opt,name=estimated_delivery_at,json=estimatedDeliveryAt,proto3" json:"estimated_delivery_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateDeliveryStatusRequest) Reset() {
@@ -597,6 +614,13 @@ func (x *UpdateDeliveryStatusRequest) GetLocation() string {
 func (x *UpdateDeliveryStatusRequest) GetNotes() string {
 	if x != nil {
 		return x.Notes
+	}
+	return ""
+}
+
+func (x *UpdateDeliveryStatusRequest) GetEstimatedDeliveryAt() string {
+	if x != nil {
+		return x.EstimatedDeliveryAt
 	}
 	return ""
 }
@@ -706,14 +730,17 @@ func (x *GetDeliveryTrackingHistoryRequest) GetTrackingNumber() string {
 }
 
 type GetDeliveryTrackingHistoryResponse struct {
-	state           protoimpl.MessageState    `protogen:"open.v1"`
-	DeliveryId      string                    `protobuf:"bytes,1,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
-	OrderId         string                    `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
-	TrackingNumber  string                    `protobuf:"bytes,3,opt,name=tracking_number,json=trackingNumber,proto3" json:"tracking_number,omitempty"`
-	CurrentStatus   string                    `protobuf:"bytes,4,opt,name=current_status,json=currentStatus,proto3" json:"current_status,omitempty"`
-	TrackingUpdates []*DeliveryTrackingUpdate `protobuf:"bytes,5,rep,name=tracking_updates,json=trackingUpdates,proto3" json:"tracking_updates,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                         protoimpl.MessageState    `protogen:"open.v1"`
+	DeliveryId                    string                    `protobuf:"bytes,1,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	OrderId                       string                    `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	TrackingNumber                string                    `protobuf:"bytes,3,opt,name=tracking_number,json=trackingNumber,proto3" json:"tracking_number,omitempty"`
+	CurrentStatus                 string                    `protobuf:"bytes,4,opt,name=current_status,json=currentStatus,proto3" json:"current_status,omitempty"`
+	TrackingUpdates               []*DeliveryTrackingUpdate `protobuf:"bytes,5,rep,name=tracking_updates,json=trackingUpdates,proto3" json:"tracking_updates,omitempty"`
+	EstimatedDeliveryAt           string                    `protobuf:"bytes,6,opt,name=estimated_delivery_at,json=estimatedDeliveryAt,proto3" json:"estimated_delivery_at,omitempty"`
+	IsEstimatedDeliveryGuaranteed bool                      `protobuf:"varint,7,opt,name=is_estimated_delivery_guaranteed,json=isEstimatedDeliveryGuaranteed,proto3" json:"is_estimated_delivery_guaranteed,omitempty"`
+	EstimatedDeliveryNote         string                    `protobuf:"bytes,8,opt,name=estimated_delivery_note,json=estimatedDeliveryNote,proto3" json:"estimated_delivery_note,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *GetDeliveryTrackingHistoryResponse) Reset() {
@@ -779,6 +806,27 @@ func (x *GetDeliveryTrackingHistoryResponse) GetTrackingUpdates() []*DeliveryTra
 		return x.TrackingUpdates
 	}
 	return nil
+}
+
+func (x *GetDeliveryTrackingHistoryResponse) GetEstimatedDeliveryAt() string {
+	if x != nil {
+		return x.EstimatedDeliveryAt
+	}
+	return ""
+}
+
+func (x *GetDeliveryTrackingHistoryResponse) GetIsEstimatedDeliveryGuaranteed() bool {
+	if x != nil {
+		return x.IsEstimatedDeliveryGuaranteed
+	}
+	return false
+}
+
+func (x *GetDeliveryTrackingHistoryResponse) GetEstimatedDeliveryNote() string {
+	if x != nil {
+		return x.EstimatedDeliveryNote
+	}
+	return ""
 }
 
 type CancelDeliveryRequest struct {
@@ -2480,7 +2528,7 @@ const file_contracts_protobuf_delivery_delivery_proto_rawDesc = "" +
 	"\blocation\x18\x03 \x01(\tR\blocation\x12\x14\n" +
 	"\x05notes\x18\x04 \x01(\tR\x05notes\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\tR\tcreatedAt\"\x8f\x04\n" +
+	"created_at\x18\x05 \x01(\tR\tcreatedAt\"\x90\x05\n" +
 	"\bDelivery\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\border_id\x18\x02 \x01(\tR\aorderId\x12'\n" +
@@ -2497,7 +2545,9 @@ const file_contracts_protobuf_delivery_delivery_proto_rawDesc = "" +
 	" \x01(\tR\tcreatedAt\x12%\n" +
 	"\x0econtact_number\x18\v \x01(\tR\rcontactNumber\x12.\n" +
 	"\x13shipping_address_id\x18\f \x01(\tR\x11shippingAddressId\x12U\n" +
-	"\x10tracking_updates\x18\r \x03(\v2*.gocart.delivery.v1.DeliveryTrackingUpdateR\x0ftrackingUpdates\"\xdf\x01\n" +
+	"\x10tracking_updates\x18\r \x03(\v2*.gocart.delivery.v1.DeliveryTrackingUpdateR\x0ftrackingUpdates\x12G\n" +
+	" is_estimated_delivery_guaranteed\x18\x0e \x01(\bR\x1disEstimatedDeliveryGuaranteed\x126\n" +
+	"\x17estimated_delivery_note\x18\x0f \x01(\tR\x15estimatedDeliveryNote\"\xdf\x01\n" +
 	"\x15CreateDeliveryRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12)\n" +
 	"\x10delivery_partner\x18\x02 \x01(\tR\x0fdeliveryPartner\x12)\n" +
@@ -2513,26 +2563,30 @@ const file_contracts_protobuf_delivery_delivery_proto_rawDesc = "" +
 	"\x19GetDeliveryByOrderRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\"O\n" +
 	"\x13GetDeliveryResponse\x128\n" +
-	"\bdelivery\x18\x01 \x01(\v2\x1c.gocart.delivery.v1.DeliveryR\bdelivery\"w\n" +
+	"\bdelivery\x18\x01 \x01(\v2\x1c.gocart.delivery.v1.DeliveryR\bdelivery\"\xab\x01\n" +
 	"\x1bUpdateDeliveryStatusRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1a\n" +
 	"\blocation\x18\x03 \x01(\tR\blocation\x12\x14\n" +
-	"\x05notes\x18\x04 \x01(\tR\x05notes\"X\n" +
+	"\x05notes\x18\x04 \x01(\tR\x05notes\x122\n" +
+	"\x15estimated_delivery_at\x18\x05 \x01(\tR\x13estimatedDeliveryAt\"X\n" +
 	"\x1cUpdateDeliveryStatusResponse\x128\n" +
 	"\bdelivery\x18\x01 \x01(\v2\x1c.gocart.delivery.v1.DeliveryR\bdelivery\"\x88\x01\n" +
 	"!GetDeliveryTrackingHistoryRequest\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12\x19\n" +
 	"\border_id\x18\x02 \x01(\tR\aorderId\x12'\n" +
-	"\x0ftracking_number\x18\x03 \x01(\tR\x0etrackingNumber\"\x87\x02\n" +
+	"\x0ftracking_number\x18\x03 \x01(\tR\x0etrackingNumber\"\xbc\x03\n" +
 	"\"GetDeliveryTrackingHistoryResponse\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12\x19\n" +
 	"\border_id\x18\x02 \x01(\tR\aorderId\x12'\n" +
 	"\x0ftracking_number\x18\x03 \x01(\tR\x0etrackingNumber\x12%\n" +
 	"\x0ecurrent_status\x18\x04 \x01(\tR\rcurrentStatus\x12U\n" +
-	"\x10tracking_updates\x18\x05 \x03(\v2*.gocart.delivery.v1.DeliveryTrackingUpdateR\x0ftrackingUpdates\"k\n" +
+	"\x10tracking_updates\x18\x05 \x03(\v2*.gocart.delivery.v1.DeliveryTrackingUpdateR\x0ftrackingUpdates\x122\n" +
+	"\x15estimated_delivery_at\x18\x06 \x01(\tR\x13estimatedDeliveryAt\x12G\n" +
+	" is_estimated_delivery_guaranteed\x18\a \x01(\bR\x1disEstimatedDeliveryGuaranteed\x126\n" +
+	"\x17estimated_delivery_note\x18\b \x01(\tR\x15estimatedDeliveryNote\"k\n" +
 	"\x15CancelDeliveryRequest\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12\x19\n" +

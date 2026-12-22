@@ -25,6 +25,21 @@ type Config struct {
 	GSTIN     GSTINConfig
 	Retention RetentionConfig
 	Shipping  ShippingConfig
+	ETA       ETAConfig
+}
+
+type ETAConfig struct {
+	SameCityMinDays      int
+	SameCityMaxDays      int
+	SameCityTargetDays   int
+	SameStateMinDays     int
+	SameStateMaxDays     int
+	SameStateTargetDays  int
+	InterStateMinDays    int
+	InterStateMaxDays    int
+	InterStateTargetDays int
+	OutForDeliveryHours  int
+	Disclaimer           string
 }
 
 type ShippingConfig struct {
@@ -196,6 +211,19 @@ func LoadEnv() *Config {
 			DefaultModel: GetEnv("SHIPPING_FEE_MODEL", "WEIGHT_BASED"),
 			BaseFlatRate: GetEnvAsFloat("SHIPPING_FLAT_RATE", 50.0),
 			Currency:     GetEnv("SHIPPING_BASE_CURRENCY", "INR"),
+		},
+		ETA: ETAConfig{
+			SameCityMinDays:      GetEnvAsInt("ETA_SAME_CITY_MIN_DAYS", 1),
+			SameCityMaxDays:      GetEnvAsInt("ETA_SAME_CITY_MAX_DAYS", 2),
+			SameCityTargetDays:   GetEnvAsInt("ETA_SAME_CITY_TARGET_DAYS", 2),
+			SameStateMinDays:     GetEnvAsInt("ETA_SAME_STATE_MIN_DAYS", 2),
+			SameStateMaxDays:     GetEnvAsInt("ETA_SAME_STATE_MAX_DAYS", 4),
+			SameStateTargetDays:  GetEnvAsInt("ETA_SAME_STATE_TARGET_DAYS", 4),
+			InterStateMinDays:    GetEnvAsInt("ETA_INTER_STATE_MIN_DAYS", 4),
+			InterStateMaxDays:    GetEnvAsInt("ETA_INTER_STATE_MAX_DAYS", 7),
+			InterStateTargetDays: GetEnvAsInt("ETA_INTER_STATE_TARGET_DAYS", 7),
+			OutForDeliveryHours:  GetEnvAsInt("ETA_OUT_FOR_DELIVERY_HOURS", 6),
+			Disclaimer:           GetEnv("ETA_DEFAULT_DISCLAIMER", "Estimated delivery times are not guaranteed and may vary due to carrier, weather, or transit conditions."),
 		},
 	}
 }
