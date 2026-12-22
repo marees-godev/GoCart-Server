@@ -105,6 +105,13 @@ func NewDeliveryService(repo repository.DeliveryRepository, args ...any) Deliver
 	return s
 }
 
+func (s *deliveryService) ETADisclaimer() string {
+	if strings.TrimSpace(s.etaRules.Disclaimer) != "" {
+		return strings.TrimSpace(s.etaRules.Disclaimer)
+	}
+	return DefaultETADisclaimer
+}
+
 func (s *deliveryService) HandleOrderConfirmed(ctx context.Context, payload *dto.OrderConfirmedPayload) (*model.Delivery, error) {
 	if payload == nil || strings.TrimSpace(payload.OrderID) == "" {
 		s.logger.Warn("HandleOrderConfirmed failed: order_id is required")

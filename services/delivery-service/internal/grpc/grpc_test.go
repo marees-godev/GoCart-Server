@@ -28,6 +28,11 @@ type mockDeliveryService struct {
 	byOrder         map[string]string
 	byTracking      map[string]string
 	partnerProfiles map[string]*model.DeliveryPartnerProfile
+	etaDisclaimer   string
+}
+
+func (m *mockDeliveryService) ETADisclaimer() string {
+	return m.etaDisclaimer
 }
 
 func newMockDeliveryService() *mockDeliveryService {
@@ -1022,5 +1027,25 @@ func TestGRPC_UpdateDeliveryStatus_WithEstimatedDeliveryAndGracefulMissingETA(t 
 	}
 	if updResp.Delivery.IsEstimatedDeliveryGuaranteed {
 		t.Error("expected IsEstimatedDeliveryGuaranteed to be false")
+	}
+
+	// Custom configured ETA disclaimer is propagated to both tracking history and delivery responses
+	customNote := "Custom ETA disclaimer from ETAConfig"
+	svc.etaDisclaimer = customNote
+	histCustom, err := client.GetDeliveryTrackingHistory(custCtx, &deliverypb.GetDeliveryTrackingHistoryRequest{
+		DeliveryId: "del-eta-1",
+	})
+	if err != nil {
+		t.Fatalf("GetDeliveryTrackingHistory with custom disclaimer failed: %v", err)
+	}
+	if histCustom.EstimatedDeliveryNote != customNote {
+		t.Errorf("expected custom disclaimer %q, got %q", customNote, histCustom.EstimatedDeliveryNote)
+	}
+	getCustom, err := client.GetDelivery(custCtx, &deliverypb.GetDeliveryRequest{Id: "del-eta-1"})
+	if err != nil {
+		t.Fatalf("GetDelivery with custom disclaimer failed: %v", err)
+	}
+	if getCustom.Delivery.EstimatedDeliveryNote != customNote {
+		t.Errorf("expected custom disclaimer %q on GetDelivery, got %q", customNote, getCustom.Delivery.EstimatedDeliveryNote)
 	}
 }

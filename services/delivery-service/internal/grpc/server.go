@@ -25,6 +25,19 @@ type DeliveryGRPCServer struct {
 	logger          *slog.Logger
 }
 
+type etaDisclaimerProvider interface {
+	ETADisclaimer() string
+}
+
+func (s *DeliveryGRPCServer) etaDisclaimer() string {
+	if p, ok := s.deliveryService.(etaDisclaimerProvider); ok {
+		if d := strings.TrimSpace(p.ETADisclaimer()); d != "" {
+			return d
+		}
+	}
+	return service.DefaultETADisclaimer
+}
+
 func NewDeliveryGRPCServer(svc service.DeliveryService, log ...*slog.Logger) *DeliveryGRPCServer {
 	var l *slog.Logger
 	if len(log) > 0 && log[0] != nil {
@@ -74,7 +87,7 @@ func (s *DeliveryGRPCServer) CreateDelivery(ctx context.Context, req *deliverypb
 	}
 
 	return &deliverypb.CreateDeliveryResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 	}, nil
 }
 
@@ -99,7 +112,7 @@ func (s *DeliveryGRPCServer) GetDelivery(ctx context.Context, req *deliverypb.Ge
 	}
 
 	return &deliverypb.GetDeliveryResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 	}, nil
 }
 
@@ -124,7 +137,7 @@ func (s *DeliveryGRPCServer) GetDeliveryByTracking(ctx context.Context, req *del
 	}
 
 	return &deliverypb.GetDeliveryResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 	}, nil
 }
 
@@ -149,7 +162,7 @@ func (s *DeliveryGRPCServer) GetDeliveryByOrder(ctx context.Context, req *delive
 	}
 
 	return &deliverypb.GetDeliveryResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 	}, nil
 }
 
@@ -182,7 +195,7 @@ func (s *DeliveryGRPCServer) ListDeliveries(ctx context.Context, req *deliverypb
 
 	pbDeliveries := make([]*deliverypb.Delivery, 0 ,len(deliveries))
 	for _, d := range deliveries {
-		pbDeliveries = append(pbDeliveries, toProtoDelivery(d))
+		pbDeliveries = append(pbDeliveries, s.toProtoDelivery(d))
 	}
 
 	return &deliverypb.ListDeliveriesResponse{
@@ -226,7 +239,7 @@ func (s *DeliveryGRPCServer) UpdateDeliveryStatus(ctx context.Context, req *deli
 	}
 
 	return &deliverypb.UpdateDeliveryStatusResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 	}, nil
 }
 
@@ -265,7 +278,7 @@ func (s *DeliveryGRPCServer) GetDeliveryTrackingHistory(ctx context.Context, req
 	}
 	if delivery.EstimatedDelivery != nil {
 		resp.EstimatedDeliveryAt = delivery.EstimatedDelivery.Format(time.RFC3339)
-		resp.EstimatedDeliveryNote = service.DefaultETADisclaimer
+		resp.EstimatedDeliveryNote = s.etaDisclaimer()
 	}
 	return resp, nil
 }
@@ -336,7 +349,7 @@ func (s *DeliveryGRPCServer) CancelDelivery(ctx context.Context, req *deliverypb
 	}
 
 	return &deliverypb.CancelDeliveryResponse{
-		Delivery: toProtoDelivery(delivery),
+		Delivery: s.toProtoDelivery(delivery),
 		Success:  true,
 		Message:  "delivery cancelled successfully",
 	}, nil
@@ -688,7 +701,7 @@ func (s *DeliveryGRPCServer) ProcessExpiredDeactivations(ctx context.Context, re
 	}, nil
 }
 
-func toProtoDelivery(d *model.Delivery) *deliverypb.Delivery {
+func (s *DeliveryGRPCServer) toProtoDelivery(d *model.Delivery) *deliverypb.Delivery {
 	if d == nil {
 		return nil
 	}
@@ -715,7 +728,7 @@ func toProtoDelivery(d *model.Delivery) *deliverypb.Delivery {
 	}
 	if d.EstimatedDelivery != nil {
 		res.EstimatedDeliveryAt = d.EstimatedDelivery.Format(time.RFC3339)
-		res.EstimatedDeliveryNote = service.DefaultETADisclaimer
+		res.EstimatedDeliveryNote = s.etaDisclaimer()
 	}
 	if d.ActualDelivery != nil {
 		res.DeliveredAt = d.ActualDelivery.Format(time.RFC3339)
