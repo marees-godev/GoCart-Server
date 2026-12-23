@@ -228,6 +228,11 @@ type CreateCouponInput struct {
 	IsActive          *bool              `json:"isActive,omitempty"`
 }
 
+type CreateDefaultPolicyInput struct {
+	PolicyType StorePolicyType `json:"policyType"`
+	Content    string          `json:"content"`
+}
+
 type CreateDeliveryInput struct {
 	OrderID           string  `json:"orderId"`
 	DeliveryPartnerID string  `json:"deliveryPartnerId"`
@@ -324,6 +329,12 @@ type CreateStoreInput struct {
 	BankAccount   *BankAccountInput `json:"bankAccount,omitempty"`
 }
 
+type CreateStorePolicyInput struct {
+	StoreID    string          `json:"storeId"`
+	PolicyType StorePolicyType `json:"policyType"`
+	Content    string          `json:"content"`
+}
+
 type CreateWarehouseInput struct {
 	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
 	StoreID           *string `json:"storeId,omitempty"`
@@ -386,6 +397,11 @@ type DeleteRatingImageResponse struct {
 }
 
 type DeleteRatingResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+}
+
+type DeleteStorePolicyResponse struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
 }
@@ -1321,25 +1337,26 @@ type StockItem struct {
 }
 
 type Store struct {
-	ID              string       `json:"id"`
-	MerchantID      string       `json:"merchantId"`
-	Name            string       `json:"name"`
-	Slug            string       `json:"slug"`
-	BusinessEmail   *string      `json:"businessEmail,omitempty"`
-	BusinessPhone   *string      `json:"businessPhone,omitempty"`
-	Description     *string      `json:"description,omitempty"`
-	LogoURL         *string      `json:"logoUrl,omitempty"`
-	Address         *string      `json:"address,omitempty"`
-	IsVacationMode  bool         `json:"isVacationMode"`
-	ApprovalStatus  string       `json:"approvalStatus"`
-	RejectionReason *string      `json:"rejectionReason,omitempty"`
-	IsPublished     bool         `json:"isPublished"`
-	KycStatus       *string      `json:"kycStatus,omitempty"`
-	Gstin           *string      `json:"gstin,omitempty"`
-	BankAccount     *BankAccount `json:"bankAccount,omitempty"`
-	AvgStoreRating  float64      `json:"avgStoreRating"`
-	CreatedAt       string       `json:"createdAt"`
-	UpdatedAt       string       `json:"updatedAt"`
+	ID              string         `json:"id"`
+	MerchantID      string         `json:"merchantId"`
+	Name            string         `json:"name"`
+	Slug            string         `json:"slug"`
+	BusinessEmail   *string        `json:"businessEmail,omitempty"`
+	BusinessPhone   *string        `json:"businessPhone,omitempty"`
+	Description     *string        `json:"description,omitempty"`
+	LogoURL         *string        `json:"logoUrl,omitempty"`
+	Address         *string        `json:"address,omitempty"`
+	IsVacationMode  bool           `json:"isVacationMode"`
+	ApprovalStatus  string         `json:"approvalStatus"`
+	RejectionReason *string        `json:"rejectionReason,omitempty"`
+	IsPublished     bool           `json:"isPublished"`
+	KycStatus       *string        `json:"kycStatus,omitempty"`
+	Gstin           *string        `json:"gstin,omitempty"`
+	BankAccount     *BankAccount   `json:"bankAccount,omitempty"`
+	AvgStoreRating  float64        `json:"avgStoreRating"`
+	Policies        []*StorePolicy `json:"policies"`
+	CreatedAt       string         `json:"createdAt"`
+	UpdatedAt       string         `json:"updatedAt"`
 }
 
 type StoreAnalytics struct {
@@ -1374,6 +1391,21 @@ type StoreAppeal struct {
 type StoreList struct {
 	Stores []*Store `json:"stores"`
 	Total  int      `json:"total"`
+}
+
+type StorePolicy struct {
+	ID         string          `json:"id"`
+	StoreID    string          `json:"storeId"`
+	PolicyType StorePolicyType `json:"policyType"`
+	Content    string          `json:"content"`
+	IsDefault  bool            `json:"isDefault"`
+	CreatedAt  string          `json:"createdAt"`
+	UpdatedAt  string          `json:"updatedAt"`
+}
+
+type StorePolicyList struct {
+	Policies []*StorePolicy `json:"policies"`
+	Total    int            `json:"total"`
 }
 
 type StoreUploadURLPayload struct {
@@ -1441,6 +1473,12 @@ type UpdateCouponInput struct {
 	StartsAt          *string             `json:"startsAt,omitempty"`
 	ExpiresAt         *string             `json:"expiresAt,omitempty"`
 	IsActive          *bool               `json:"isActive,omitempty"`
+}
+
+type UpdateDefaultPolicyInput struct {
+	ID         string           `json:"id"`
+	PolicyType *StorePolicyType `json:"policyType,omitempty"`
+	Content    *string          `json:"content,omitempty"`
 }
 
 type UpdateDeliveryPartnerProfileInput struct {
@@ -1523,6 +1561,13 @@ type UpdateStoreInput struct {
 	Address        *string           `json:"address,omitempty"`
 	IsVacationMode *bool             `json:"isVacationMode,omitempty"`
 	BankAccount    *BankAccountInput `json:"bankAccount,omitempty"`
+}
+
+type UpdateStorePolicyInput struct {
+	ID         string           `json:"id"`
+	StoreID    *string          `json:"storeId,omitempty"`
+	PolicyType *StorePolicyType `json:"policyType,omitempty"`
+	Content    *string          `json:"content,omitempty"`
 }
 
 type UpdateUserInput struct {
@@ -2587,6 +2632,55 @@ func (e *SortOrder) UnmarshalGQL(v interface{}) error {
 }
 
 func (e SortOrder) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type StorePolicyType string
+
+const (
+	StorePolicyTypeReturnPolicy       StorePolicyType = "RETURN_POLICY"
+	StorePolicyTypeRefundPolicy       StorePolicyType = "REFUND_POLICY"
+	StorePolicyTypeCancellationPolicy StorePolicyType = "CANCELLATION_POLICY"
+	StorePolicyTypeShippingPolicy     StorePolicyType = "SHIPPING_POLICY"
+	StorePolicyTypePrivacyPolicy      StorePolicyType = "PRIVACY_POLICY"
+	StorePolicyTypeTermsAndConditions StorePolicyType = "TERMS_AND_CONDITIONS"
+)
+
+var AllStorePolicyType = []StorePolicyType{
+	StorePolicyTypeReturnPolicy,
+	StorePolicyTypeRefundPolicy,
+	StorePolicyTypeCancellationPolicy,
+	StorePolicyTypeShippingPolicy,
+	StorePolicyTypePrivacyPolicy,
+	StorePolicyTypeTermsAndConditions,
+}
+
+func (e StorePolicyType) IsValid() bool {
+	switch e {
+	case StorePolicyTypeReturnPolicy, StorePolicyTypeRefundPolicy, StorePolicyTypeCancellationPolicy, StorePolicyTypeShippingPolicy, StorePolicyTypePrivacyPolicy, StorePolicyTypeTermsAndConditions:
+		return true
+	}
+	return false
+}
+
+func (e StorePolicyType) String() string {
+	return string(e)
+}
+
+func (e *StorePolicyType) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = StorePolicyType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid StorePolicyType", str)
+	}
+	return nil
+}
+
+func (e StorePolicyType) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

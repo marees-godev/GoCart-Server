@@ -120,4 +120,31 @@ func TestStoreMigrationsSQLStructure(t *testing.T) {
 			t.Errorf("000006_coupon_soft_delete.sql missing required statement: %s", decl)
 		}
 	}
+
+	// 6. Check 000008_store_policies.sql
+	policiesSQL, err := os.ReadFile(filepath.Join(migrationsDir, "000008_store_policies.sql"))
+	if err != nil {
+		t.Fatalf("failed to read 000008_store_policies.sql: %v", err)
+	}
+	policiesContent := string(policiesSQL)
+
+	requiredPolicyDeclarations := []string{
+		"CREATE TYPE store_policy_type AS ENUM",
+		"RETURN_POLICY",
+		"REFUND_POLICY",
+		"CANCELLATION_POLICY",
+		"SHIPPING_POLICY",
+		"PRIVACY_POLICY",
+		"TERMS_AND_CONDITIONS",
+		"CREATE TABLE IF NOT EXISTS store_policies",
+		"store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE",
+		"idx_store_policies_store_id",
+		"uq_store_policies_store_type",
+	}
+
+	for _, decl := range requiredPolicyDeclarations {
+		if !strings.Contains(policiesContent, decl) {
+			t.Errorf("000008_store_policies.sql missing required statement: %s", decl)
+		}
+	}
 }

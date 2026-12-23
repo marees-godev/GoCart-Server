@@ -28,6 +28,15 @@ service StoreService {
   rpc ListStoreCoupons (ListStoreCouponsRequest) returns (ListStoreCouponsResponse);
   rpc ValidateCoupon (ValidateCouponRequest) returns (ValidateCouponResponse);
   rpc RedeemCoupon (RedeemCouponRequest) returns (ValidateCouponResponse);
+  rpc CreateStorePolicy (CreateStorePolicyRequest) returns (StorePolicyResponse);
+  rpc UpdateStorePolicy (UpdateStorePolicyRequest) returns (StorePolicyResponse);
+  rpc DeleteStorePolicy (DeleteStorePolicyRequest) returns (DeleteStorePolicyResponse);
+  rpc GetStorePolicy (GetStorePolicyRequest) returns (StorePolicyResponse);
+  rpc ListStorePolicies (ListStorePoliciesRequest) returns (ListStorePoliciesResponse);
+  rpc CreateDefaultPolicy (CreateDefaultPolicyRequest) returns (StorePolicyResponse);
+  rpc UpdateDefaultPolicy (UpdateDefaultPolicyRequest) returns (StorePolicyResponse);
+  rpc DeleteDefaultPolicy (DeleteDefaultPolicyRequest) returns (DeleteStorePolicyResponse);
+  rpc ListDefaultPolicies (ListDefaultPoliciesRequest) returns (ListStorePoliciesResponse);
 }
 
 message Store {
@@ -343,6 +352,82 @@ message RedeemCouponRequest {
   string code = 2;
   double order_amount = 3;
 }
+
+message StorePolicy {
+  string id = 1;
+  string store_id = 2;
+  string policy_type = 3;
+  string content = 4;
+  string created_at = 5;
+  string updated_at = 6;
+  bool is_default = 7;
+}
+
+message CreateStorePolicyRequest {
+  string store_id = 1;
+  string merchant_id = 2;
+  string policy_type = 3;
+  string content = 4;
+}
+
+message UpdateStorePolicyRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+  optional string policy_type = 4;
+  optional string content = 5;
+}
+
+message DeleteStorePolicyRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+}
+
+message DeleteStorePolicyResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message GetStorePolicyRequest {
+  string id = 1;
+  string store_id = 2;
+  string merchant_id = 3;
+}
+
+message ListStorePoliciesRequest {
+  string store_id = 1;
+  string merchant_id = 2;
+}
+
+message ListStorePoliciesResponse {
+  repeated StorePolicy policies = 1;
+  int32 total = 2;
+}
+
+message StorePolicyResponse {
+  StorePolicy policy = 1;
+}
+
+message CreateDefaultPolicyRequest {
+  string admin_id = 1;
+  string policy_type = 2;
+  string content = 3;
+}
+
+message UpdateDefaultPolicyRequest {
+  string id = 1;
+  string admin_id = 2;
+  optional string policy_type = 3;
+  optional string content = 4;
+}
+
+message DeleteDefaultPolicyRequest {
+  string id = 1;
+  string admin_id = 2;
+}
+
+message ListDefaultPoliciesRequest {}
 
 
 

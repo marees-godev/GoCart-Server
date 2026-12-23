@@ -6,6 +6,7 @@ package resolvers
 
 import (
 	"context"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -583,6 +584,210 @@ func (r *mutationResolver) DeleteCoupon(ctx context.Context, id string, storeID 
 	}, nil
 }
 
+// CreateStorePolicy is the resolver for the createStorePolicy field.
+func (r *mutationResolver) CreateStorePolicy(ctx context.Context, input model.CreateStorePolicyInput) (*model.StorePolicy, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := verifyStoreOwnership(ctx, storeClient, input.StoreID); err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	res, err := storeClient.CreateStorePolicy(ctx, &storepb.CreateStorePolicyRequest{
+		StoreId:    input.StoreID,
+		MerchantId: merchantID,
+		PolicyType: string(input.PolicyType),
+		Content:    input.Content,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
+}
+
+// UpdateStorePolicy is the resolver for the updateStorePolicy field.
+func (r *mutationResolver) UpdateStorePolicy(ctx context.Context, input model.UpdateStorePolicyInput) (*model.StorePolicy, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+	storeID, err := verifyOptionalStoreOwnership(ctx, storeClient, input.StoreID)
+	if err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	req := &storepb.UpdateStorePolicyRequest{
+		Id:         input.ID,
+		StoreId:    storeID,
+		MerchantId: merchantID,
+		Content:    input.Content,
+	}
+	if input.PolicyType != nil {
+		pt := string(*input.PolicyType)
+		req.PolicyType = &pt
+	}
+
+	res, err := storeClient.UpdateStorePolicy(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
+}
+
+// DeleteStorePolicy is the resolver for the deleteStorePolicy field.
+func (r *mutationResolver) DeleteStorePolicy(ctx context.Context, id string, storeID *string) (*model.DeleteStorePolicyResponse, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+	sID, err := verifyOptionalStoreOwnership(ctx, storeClient, storeID)
+	if err != nil {
+		return nil, err
+	}
+
+	merchantID := ""
+	if userCtx := getAuthUser(ctx); userCtx != nil {
+		merchantID = userCtx.UserID
+	}
+
+	res, err := storeClient.DeleteStorePolicy(ctx, &storepb.DeleteStorePolicyRequest{
+		Id:         id,
+		StoreId:    sID,
+		MerchantId: merchantID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return &model.DeleteStorePolicyResponse{
+		Success: res.GetSuccess(),
+		Message: res.GetMessage(),
+	}, nil
+}
+
+// CreateDefaultPolicy is the resolver for the createDefaultPolicy field.
+func (r *mutationResolver) CreateDefaultPolicy(ctx context.Context, input model.CreateDefaultPolicyInput) (*model.StorePolicy, error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(userCtx.Role, auth.RoleAdmin) {
+		return nil, appErrors.Forbidden("admin access required")
+	}
+
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.CreateDefaultPolicy(ctx, &storepb.CreateDefaultPolicyRequest{
+		AdminId:    userCtx.UserID,
+		PolicyType: string(input.PolicyType),
+		Content:    input.Content,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
+}
+
+// UpdateDefaultPolicy is the resolver for the updateDefaultPolicy field.
+func (r *mutationResolver) UpdateDefaultPolicy(ctx context.Context, input model.UpdateDefaultPolicyInput) (*model.StorePolicy, error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(userCtx.Role, auth.RoleAdmin) {
+		return nil, appErrors.Forbidden("admin access required")
+	}
+
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	req := &storepb.UpdateDefaultPolicyRequest{
+		Id:      input.ID,
+		AdminId: userCtx.UserID,
+		Content: input.Content,
+	}
+	if input.PolicyType != nil {
+		pt := string(*input.PolicyType)
+		req.PolicyType = &pt
+	}
+
+	res, err := storeClient.UpdateDefaultPolicy(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
+}
+
+// DeleteDefaultPolicy is the resolver for the deleteDefaultPolicy field.
+func (r *mutationResolver) DeleteDefaultPolicy(ctx context.Context, id string) (*model.DeleteStorePolicyResponse, error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(userCtx.Role, auth.RoleAdmin) {
+		return nil, appErrors.Forbidden("admin access required")
+	}
+
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.DeleteDefaultPolicy(ctx, &storepb.DeleteDefaultPolicyRequest{
+		Id:      id,
+		AdminId: userCtx.UserID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return &model.DeleteStorePolicyResponse{
+		Success: res.GetSuccess(),
+		Message: res.GetMessage(),
+	}, nil
+}
+
+func populateStorePolicies(ctx context.Context, storeClient storepb.StoreServiceClient, store *model.Store) {
+	if store == nil {
+		return
+	}
+	if store.Policies == nil {
+		store.Policies = []*model.StorePolicy{}
+	}
+	if storeClient == nil || store.ID == "" {
+		return
+	}
+	res, err := storeClient.ListStorePolicies(ctx, &storepb.ListStorePoliciesRequest{
+		StoreId: store.ID,
+	})
+	if err != nil {
+		slog.Warn("Failed to populate store policies", "store_id", store.ID, "error", err)
+		return
+	}
+	if res == nil {
+		return
+	}
+	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
+	for _, p := range res.GetPolicies() {
+		policies = append(policies, maps.MapStorePolicy(p))
+	}
+	store.Policies = policies
+}
+
 // Store is the resolver for the store field.
 func (r *queryResolver) Store(ctx context.Context, id string) (*model.Store, error) {
 	if r.Clients == nil || r.Clients.StoreClient == nil {
@@ -599,7 +804,9 @@ func (r *queryResolver) Store(ctx context.Context, id string) (*model.Store, err
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	return maps.MapStore(res.Store), nil
+	store := maps.MapStore(res.Store)
+	populateStorePolicies(ctx, r.Clients.StoreClient, store)
+	return store, nil
 }
 
 // MyStore is the resolver for the myStore field.
@@ -621,7 +828,9 @@ func (r *queryResolver) MyStore(ctx context.Context) (*model.Store, error) {
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
-	return maps.MapStore(res.Store), nil
+	store := maps.MapStore(res.Store)
+	populateStorePolicies(ctx, r.Clients.StoreClient, store)
+	return store, nil
 }
 
 // Stores is the resolver for the stores field.
@@ -654,7 +863,9 @@ func (r *queryResolver) Stores(ctx context.Context, merchantID *string, limit *i
 
 	stores := make([]*model.Store, 0, len(res.Stores))
 	for _, s := range res.Stores {
-		stores = append(stores, maps.MapStore(s))
+		mapped := maps.MapStore(s)
+		populateStorePolicies(ctx, r.Clients.StoreClient, mapped)
+		stores = append(stores, mapped)
 	}
 
 	return &model.StoreList{
@@ -889,6 +1100,82 @@ func (r *queryResolver) StoreAnalytics(ctx context.Context, storeID string, star
 		TopProducts:       topProducts,
 		SalesTrends:       salesTrends,
 		TopCategories:     topCategories,
+	}, nil
+}
+
+// StorePolicy is the resolver for the storePolicy field.
+func (r *queryResolver) StorePolicy(ctx context.Context, id string, storeID *string) (*model.StorePolicy, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	sID := ""
+	if storeID != nil {
+		sID = strings.TrimSpace(*storeID)
+	}
+
+	res, err := storeClient.GetStorePolicy(ctx, &storepb.GetStorePolicyRequest{
+		Id:      id,
+		StoreId: sID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
+}
+
+// StorePolicies is the resolver for the storePolicies field.
+func (r *queryResolver) StorePolicies(ctx context.Context, storeID string) (*model.StorePolicyList, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.ListStorePolicies(ctx, &storepb.ListStorePoliciesRequest{
+		StoreId: storeID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
+	for _, p := range res.GetPolicies() {
+		policies = append(policies, maps.MapStorePolicy(p))
+	}
+	return &model.StorePolicyList{
+		Policies: policies,
+		Total:    int(res.GetTotal()),
+	}, nil
+}
+
+// DefaultPolicies is the resolver for the defaultPolicies field.
+func (r *queryResolver) DefaultPolicies(ctx context.Context) (*model.StorePolicyList, error) {
+	userCtx, err := requireAuthUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(userCtx.Role, auth.RoleAdmin) {
+		return nil, appErrors.Forbidden("admin access required")
+	}
+
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.ListDefaultPolicies(ctx, &storepb.ListDefaultPoliciesRequest{})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
+	for _, p := range res.GetPolicies() {
+		policies = append(policies, maps.MapStorePolicy(p))
+	}
+	return &model.StorePolicyList{
+		Policies: policies,
+		Total:    int(res.GetTotal()),
 	}, nil
 }
 
