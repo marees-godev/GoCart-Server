@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marees-godev/GoCart-Server/contracts/events"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	"github.com/marees-godev/GoCart-Server/pkg/storage"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/client"
@@ -221,8 +222,35 @@ func (s *invoiceService) renderAndUploadPDF(ctx context.Context, inv *model.Invo
 	if err != nil {
 		return "", appErrors.ServiceUnavailable("failed to upload invoice PDF to storage")
 	}
+	if !strings.Contains(pdfURL, "?") {
+		pdfURL = fmt.Sprintf("%s?download=%s.pdf", pdfURL, inv.InvoiceNumber)
+	}
 
-	if err := s.invoiceRepo.UpdateInvoicePDFURL(ctx, inv.ID, pdfURL); err != nil {
+	var envelope *events.EventEnvelope
+	if strings.TrimSpace(inv.CustomerEmail) != "" {
+		evtPayload := events.InvoiceGeneratedEvent{
+			InvoiceID:     inv.ID,
+			InvoiceNumber: inv.InvoiceNumber,
+			OrderID:       inv.OrderID,
+			OrderNumber:   inv.OrderNumber,
+			UserID:        inv.UserID,
+			StoreID:       inv.StoreID,
+			CustomerName:  inv.CustomerName,
+			CustomerEmail: inv.CustomerEmail,
+			TotalAmount:   inv.TotalAmount,
+			Currency:      inv.Currency,
+			PaymentMethod: inv.PaymentMethod,
+			PDFURL:        pdfURL,
+			IssuedAt:      inv.IssuedAt,
+		}
+		if env, envErr := events.NewEventEnvelopeWithAggregate(events.EventTypeInvoiceGenerated, "order-service", inv.OrderID, evtPayload); envErr == nil {
+			envelope = env
+		} else {
+			s.log.WarnContext(ctx, "Failed to build InvoiceGenerated event envelope", "invoice_id", inv.ID, "error", envErr)
+		}
+	}
+
+	if err := s.invoiceRepo.UpdateInvoicePDFURLWithOutbox(ctx, inv.ID, pdfURL, envelope, events.TopicInvoiceGenerated); err != nil {
 		return "", appErrors.Internal(err, "failed to save invoice PDF URL")
 	}
 	inv.PDFURL = pdfURL
