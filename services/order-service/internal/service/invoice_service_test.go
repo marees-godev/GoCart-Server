@@ -27,10 +27,12 @@ import (
 )
 
 type mockInvoiceRepo struct {
-	seq       atomic.Int64
-	byID      map[string]*model.Invoice
-	byOrderID map[string]*model.Invoice
-	forceDup  bool
+	seq             atomic.Int64
+	byID            map[string]*model.Invoice
+	byOrderID       map[string]*model.Invoice
+	forceDup        bool
+	lastOutboxEvent *events.EventEnvelope
+	lastOutboxTopic string
 }
 
 func newMockInvoiceRepo() *mockInvoiceRepo {
@@ -90,11 +92,17 @@ func (m *mockInvoiceRepo) GetInvoiceByNumber(ctx context.Context, invoiceNumber 
 }
 
 func (m *mockInvoiceRepo) UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error {
+	return m.UpdateInvoicePDFURLWithOutbox(ctx, invoiceID, pdfURL, nil, "")
+}
+
+func (m *mockInvoiceRepo) UpdateInvoicePDFURLWithOutbox(ctx context.Context, invoiceID, pdfURL string, envelope *events.EventEnvelope, topic string) error {
 	inv, ok := m.byID[invoiceID]
 	if !ok {
 		return repository.ErrInvoiceNotFound
 	}
 	inv.PDFURL = pdfURL
+	m.lastOutboxEvent = envelope
+	m.lastOutboxTopic = topic
 	return nil
 }
 
@@ -590,8 +598,12 @@ func TestGenerateInvoicePDF_UploadAndCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateInvoice failed: %v", err)
 	}
-	if inv.PDFURL != uploader.url {
-		t.Errorf("expected PDFURL %q, got %q", uploader.url, inv.PDFURL)
+	expectedURL := uploader.url + "?download=INV-202612-000001.pdf"
+	if inv.PDFURL != expectedURL {
+		t.Errorf("expected PDFURL %q, got %q", expectedURL, inv.PDFURL)
+	}
+	if invRepo.lastOutboxEvent == nil || invRepo.lastOutboxEvent.EventType != events.EventTypeInvoiceGenerated || invRepo.lastOutboxTopic != events.TopicInvoiceGenerated {
+		t.Errorf("expected InvoiceGenerated outbox event on %s, got %+v / %s", events.TopicInvoiceGenerated, invRepo.lastOutboxEvent, invRepo.lastOutboxTopic)
 	}
 	if uploader.uploadCalls != 1 || uploader.lastType != "application/pdf" || !strings.HasPrefix(string(uploader.lastData), "%PDF-") {
 		t.Errorf("expected 1 valid PDF upload, got calls=%d type=%s", uploader.uploadCalls, uploader.lastType)
@@ -602,7 +614,7 @@ func TestGenerateInvoicePDF_UploadAndCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateInvoicePDF failed: %v", err)
 	}
-	if cachedInv.PDFURL != uploader.url || uploader.uploadCalls != 1 {
+	if cachedInv.PDFURL != expectedURL || uploader.uploadCalls != 1 {
 		t.Errorf("expected cached PDFURL without extra upload, got calls=%d url=%s", uploader.uploadCalls, cachedInv.PDFURL)
 	}
 }

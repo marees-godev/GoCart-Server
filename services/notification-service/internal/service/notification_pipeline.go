@@ -191,6 +191,8 @@ func CanonicalEventType(eventType string) string {
 		return events.EventTypeOrderCreated
 	case normalizeEventType(events.EventTypeOrderPaymentConfirmed):
 		return events.EventTypeOrderPaymentConfirmed
+	case normalizeEventType(events.EventTypeInvoiceGenerated):
+		return events.EventTypeInvoiceGenerated
 	case normalizeEventType(events.EventTypeOrderConfirmed):
 		return events.EventTypeOrderConfirmed
 	case normalizeEventType(events.EventTypeOrderCancelled), "ordercanceled":
@@ -660,6 +662,29 @@ func (s *notificationPipelineService) extractEventData(ctx context.Context, enve
 		if payload.StoreID != "" {
 			res.pushMeta["store_id"] = payload.StoreID
 		}
+
+	case normalizeEventType(events.EventTypeInvoiceGenerated):
+		var payload events.InvoiceGeneratedEvent
+		if err := envelope.UnmarshalData(&payload); err != nil {
+			s.logger.WarnContext(ctx, "malformed InvoiceGeneratedEvent payload, routing to dlq", "event_id", envelope.EventID, "error", err)
+			return nil, false, appErrors.BadRequest("malformed InvoiceGeneratedEvent payload")
+		}
+		res.userID = payload.UserID
+		res.recipient = firstNonEmpty(payload.CustomerEmail, payload.UserID)
+		res.orderID = payload.OrderID
+		res.templateData["InvoiceID"] = payload.InvoiceID
+		res.templateData["InvoiceNumber"] = payload.InvoiceNumber
+		res.templateData["OrderID"] = payload.OrderID
+		res.templateData["OrderNumber"] = payload.OrderNumber
+		res.templateData["UserID"] = payload.UserID
+		res.templateData["StoreID"] = payload.StoreID
+		res.templateData["CustomerName"] = payload.CustomerName
+		res.templateData["Email"] = payload.CustomerEmail
+		res.templateData["TotalAmount"] = fmt.Sprintf("%.2f", payload.TotalAmount)
+		res.templateData["Currency"] = payload.Currency
+		res.templateData["PaymentMethod"] = payload.PaymentMethod
+		res.templateData["PDFURL"] = payload.PDFURL
+		res.templateData["IssuedAt"] = payload.IssuedAt
 
 	case normalizeEventType(events.EventTypeOrderConfirmed):
 		var payload events.OrderConfirmedEvent

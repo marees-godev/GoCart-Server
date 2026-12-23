@@ -308,6 +308,23 @@ type OrderPaymentConfirmedEvent struct {
 	PaidAt        time.Time `json:"paid_at"`
 }
 
+// InvoiceGeneratedEvent represents the payload for InvoiceGenerated domain event.
+type InvoiceGeneratedEvent struct {
+	InvoiceID     string    `json:"invoice_id"`
+	InvoiceNumber string    `json:"invoice_number"`
+	OrderID       string    `json:"order_id"`
+	OrderNumber   string    `json:"order_number,omitempty"`
+	UserID        string    `json:"user_id"`
+	StoreID       string    `json:"store_id,omitempty"`
+	CustomerName  string    `json:"customer_name,omitempty"`
+	CustomerEmail string    `json:"customer_email"`
+	TotalAmount   float64   `json:"total_amount"`
+	Currency      string    `json:"currency"`
+	PaymentMethod string    `json:"payment_method,omitempty"`
+	PDFURL        string    `json:"pdf_url"`
+	IssuedAt      time.Time `json:"issued_at"`
+}
+
 // OrderConfirmedEvent represents the payload for OrderConfirmed domain event.
 type OrderConfirmedEvent struct {
 	OrderID           string                  `json:"order_id"`

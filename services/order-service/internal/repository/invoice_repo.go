@@ -8,7 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/marees-godev/GoCart-Server/contracts/events"
 	"github.com/marees-godev/GoCart-Server/pkg/database"
+	"github.com/marees-godev/GoCart-Server/pkg/outbox"
 	"github.com/marees-godev/GoCart-Server/services/order-service/internal/model"
 )
 
@@ -24,14 +26,20 @@ type InvoiceRepository interface {
 	GetInvoiceByID(ctx context.Context, id string) (*model.Invoice, error)
 	GetInvoiceByNumber(ctx context.Context, invoiceNumber string) (*model.Invoice, error)
 	UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error
+	UpdateInvoicePDFURLWithOutbox(ctx context.Context, invoiceID, pdfURL string, envelope *events.EventEnvelope, topic string) error
 }
 
 type InvoiceRepo struct {
-	db *database.DB
+	db          *database.DB
+	outboxStore *outbox.Store
 }
 
-func NewInvoiceRepo(db *database.DB) *InvoiceRepo {
-	return &InvoiceRepo{db: db}
+func NewInvoiceRepo(db *database.DB, outboxStore ...*outbox.Store) *InvoiceRepo {
+	var os *outbox.Store
+	if len(outboxStore) > 0 {
+		os = outboxStore[0]
+	}
+	return &InvoiceRepo{db: db, outboxStore: os}
 }
 
 func (r *InvoiceRepo) NextInvoiceNumber(ctx context.Context) (string, error) {
@@ -148,18 +156,41 @@ func (r *InvoiceRepo) getInvoiceByColumn(ctx context.Context, column, value stri
 }
 
 func (r *InvoiceRepo) UpdateInvoicePDFURL(ctx context.Context, invoiceID, pdfURL string) error {
-	query := `
-		UPDATE invoices
-		SET pdf_url = $2, updated_at = $3
-		WHERE id = $1`
-	tag, err := r.db.Pool.Exec(ctx, query, invoiceID, pdfURL, time.Now().UTC())
-	if err != nil {
-		return fmt.Errorf("update invoice pdf_url: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrInvoiceNotFound
-	}
-	return nil
+	return r.UpdateInvoicePDFURLWithOutbox(ctx, invoiceID, pdfURL, nil, "")
+}
+
+func (r *InvoiceRepo) UpdateInvoicePDFURLWithOutbox(ctx context.Context, invoiceID, pdfURL string, envelope *events.EventEnvelope, topic string) error {
+	return r.db.WithTransaction(ctx, func(tx pgx.Tx) error {
+		query := `
+			UPDATE invoices
+			SET pdf_url = $2, updated_at = $3
+			WHERE id = $1`
+		tag, err := tx.Exec(ctx, query, invoiceID, pdfURL, time.Now().UTC())
+		if err != nil {
+			return fmt.Errorf("update invoice pdf_url: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrInvoiceNotFound
+		}
+
+		if envelope != nil && r.outboxStore != nil {
+			payload, err := envelope.Marshal()
+			if err != nil {
+				return fmt.Errorf("marshal invoice outbox event: %w", err)
+			}
+			evt := &outbox.Event{
+				AggregateType: "invoice",
+				AggregateID:   envelope.AggregateID,
+				EventType:     envelope.EventType,
+				Payload:       payload,
+				Topic:         topic,
+			}
+			if err := r.outboxStore.Insert(ctx, tx, evt); err != nil {
+				return fmt.Errorf("insert invoice outbox event: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 func (r *InvoiceRepo) getInvoiceItems(ctx context.Context, invoiceID string) ([]model.InvoiceItem, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -537,5 +538,93 @@ func TestNotificationPipeline_OrderPaymentConfirmedEvent(t *testing.T) {
 				t.Errorf("expected recipient 'merchant@example.com', got: %s", job.Recipient)
 			}
 		})
+	}
+}
+
+func TestNotificationPipeline_InvoiceGeneratedEvent(t *testing.T) {
+	channelID := uuid.New().String()
+	templateID := uuid.New().String()
+
+	tmplRepo := &mockTemplateRepo{
+		templates: map[string]*model.Template{
+			events.EventTypeInvoiceGenerated: {
+				ID:              templateID,
+				EventType:       events.EventTypeInvoiceGenerated,
+				ChannelID:       channelID,
+				SubjectTemplate: "Your Invoice {{.InvoiceNumber}} for Order #{{if .OrderNumber}}{{.OrderNumber}}{{else}}{{.OrderID}}{{end}}",
+				BodyTemplate:    "Hi {{.CustomerName}}, invoice {{.InvoiceNumber}} for order #{{.OrderNumber}} ({{.TotalAmount}} {{.Currency}}, {{.PaymentMethod}}). Download PDF: {{.PDFURL}}",
+				IsActive:        true,
+			},
+		},
+	}
+	channelRepo := &mockChannelRepo{
+		channels: map[string]*model.Channel{
+			"EMAIL": {ID: channelID, Code: "EMAIL", Name: "Email", IsActive: true},
+		},
+	}
+	prefRepo := &mockPreferenceRepo{preferences: make(map[string]*model.Preference)}
+	jobRepo := &mockJobRepo{
+		jobs:          make(map[string]*model.NotificationJob),
+		jobsByEventID: make(map[string]*model.NotificationJob),
+	}
+	idempotencyRepo := &mockIdempotencyRepo{processed: make(map[string]*model.ProcessedEvent)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	tmplSvc := service.NewTemplateService(tmplRepo)
+	prefSvc := service.NewPreferenceService(channelRepo, prefRepo)
+	pipeline := service.NewNotificationPipelineService(tmplSvc, prefSvc, jobRepo, idempotencyRepo, logger)
+
+	pdfURL := "https://example.supabase.co/storage/v1/object/public/order-bucket/invoices/ord-1/INV-202612-000100.pdf?download=INV-202612-000100.pdf"
+	payload := events.InvoiceGeneratedEvent{
+		InvoiceID:     uuid.New().String(),
+		InvoiceNumber: "INV-202612-000100",
+		OrderID:       "ord-1",
+		OrderNumber:   "ORD-20261223-100",
+		UserID:        uuid.New().String(),
+		StoreID:       uuid.New().String(),
+		CustomerName:  "Alice Buyer",
+		CustomerEmail: "alice@example.com",
+		TotalAmount:   1500.00,
+		Currency:      "INR",
+		PaymentMethod: "UPI",
+		PDFURL:        pdfURL,
+		IssuedAt:      time.Now().UTC(),
+	}
+	env, err := events.NewEventEnvelope(events.EventTypeInvoiceGenerated, "order-service", payload)
+	if err != nil {
+		t.Fatalf("failed to create envelope: %v", err)
+	}
+	env.EventID = uuid.New().String()
+
+	ctx := context.Background()
+	job, err := pipeline.ProcessEvent(ctx, env)
+	if err != nil {
+		t.Fatalf("ProcessEvent(InvoiceGenerated) failed: %v", err)
+	}
+	if job == nil {
+		t.Fatal("expected notification job, got nil")
+	}
+	if job.TemplateID != templateID {
+		t.Errorf("expected template %s, got %s", templateID, job.TemplateID)
+	}
+	if job.Recipient != "alice@example.com" {
+		t.Errorf("expected recipient alice@example.com, got %s", job.Recipient)
+	}
+	for _, expected := range []string{"INV-202612-000100", "ORD-20261223-100", "1500.00", "INR", "UPI", pdfURL} {
+		if !strings.Contains(job.Content, expected) {
+			t.Errorf("expected rendered job content to contain %q, got: %s", expected, job.Content)
+		}
+	}
+
+	// Duplicate event must be skipped idempotently
+	dupJob, err := pipeline.ProcessEvent(ctx, env)
+	if err != nil {
+		t.Fatalf("duplicate ProcessEvent failed: %v", err)
+	}
+	if dupJob == nil || dupJob.ID != job.ID {
+		t.Errorf("expected duplicate event to return existing job %s, got %+v", job.ID, dupJob)
+	}
+	if len(jobRepo.jobs) != 1 {
+		t.Errorf("expected exactly 1 job in repo, got %d", len(jobRepo.jobs))
 	}
 }

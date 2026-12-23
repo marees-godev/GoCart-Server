@@ -235,7 +235,7 @@ func main() {
 
 	// 8. Initialize business layers
 	orderRepo := repository.NewOrderRepo(db, outboxStore)
-	invoiceRepo := repository.NewInvoiceRepo(db)
+	invoiceRepo := repository.NewInvoiceRepo(db, outboxStore)
 	orderService := service.NewOrderService(orderRepo, cartClient, prodClient, invClient, deliveryClient, cfg.GRPC.TimeoutSeconds, log, paymentClient)
 	invoiceService := service.NewInvoiceService(invoiceRepo, orderRepo, userClient, storeClient, paymentClient, cfg.GRPC.TimeoutSeconds, log, storageClient)
 	orderGRPCHandler := handler.NewOrderGRPCHandler(orderService, log, invoiceService)

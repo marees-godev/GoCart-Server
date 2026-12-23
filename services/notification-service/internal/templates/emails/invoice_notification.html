@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GoCart Tax Invoice</title>
+</head>
+<body style="margin: 0; padding: 32px 16px; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F1F5F9;">
+    <tr>
+      <td align="center">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 580px; background-color: #FFFFFF; border-radius: 16px; overflow: hidden; border: 1px solid #E2E8F0;">
+          <tr>
+            <td style="height: 4px; background-color: #00A651; line-height: 4px; font-size: 1px;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding: 24px 32px; border-bottom: 1px solid #F1F5F9;">
+              <div style="font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">
+                <span style="color: #00A651;">go</span><span style="color: #1E293B;">cart</span><span style="color: #00A651;">.</span>
+              </div>
+              <div style="font-size: 12px; color: #64748B; margin-top: 2px;">Tax Invoice</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px;">
+              <h2 style="font-size: 20px; font-weight: 700; color: #1E293B; margin: 0 0 8px 0;">
+                Your Invoice is Ready!
+              </h2>
+              <p style="font-size: 14px; color: #475569; margin: 0 0 24px 0; line-height: 1.6;">
+                Hi {{if .CustomerName}}{{.CustomerName}}{{else}}Customer{{end}}, thank you for your payment. Your invoice for Order #{{if .OrderNumber}}{{.OrderNumber}}{{else}}{{.OrderID}}{{end}} is ready to download.
+              </p>
+
+              <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #00A651; border-radius: 12px; padding: 20px;">
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="font-size: 13px;">
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Invoice Number</td>
+                    <td align="right" style="padding: 8px 0; font-weight: 600; color: #0F172A; border-bottom: 1px solid #E2E8F0;">{{.InvoiceNumber}}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Order Number</td>
+                    <td align="right" style="padding: 8px 0; font-weight: 600; color: #0F172A; border-bottom: 1px solid #E2E8F0;">{{if .OrderNumber}}{{.OrderNumber}}{{else}}{{.OrderID}}{{end}}</td>
+                  </tr>
+                  {{if .PaymentMethod}}
+                  <tr>
+                    <td style="padding: 8px 0; color: #64748B; border-bottom: 1px solid #E2E8F0;">Payment Method</td>
+                    <td align="right" style="padding: 8px 0; font-weight: 600; color: #0F172A; border-bottom: 1px solid #E2E8F0;">{{.PaymentMethod}}</td>
+                  </tr>
+                  {{end}}
+                  <tr>
+                    <td style="padding: 10px 0 0 0; color: #64748B;">Total Amount</td>
+                    <td align="right" style="padding: 10px 0 0 0; font-weight: 700; color: #00A651;">{{.TotalAmount}} {{.Currency}}</td>
+                  </tr>
+                </table>
+              </div>
+
+              {{if .PDFURL}}
+              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 28px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{.PDFURL}}" style="display: inline-block; padding: 12px 28px; background-color: #00A651; color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 600; border-radius: 8px;">
+                      Download Invoice (PDF)
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              {{end}}
+
+              <p style="font-size: 12px; color: #94A3B8; margin: 28px 0 0 0; text-align: center;">
+                This is a computer-generated email. Thank you for shopping with GoCart!
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
