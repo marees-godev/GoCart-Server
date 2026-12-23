@@ -7,6 +7,9 @@ extend type Query {
   storeCoupons(storeId: ID!, activeOnly: Boolean = false, limit: Int = 20, offset: Int = 0): CouponList! @auth(requires: [MERCHANT, ADMIN])
   validateCoupon(storeId: ID!, code: String!, orderAmount: Float!): ValidateCouponPayload! @auth
   storeAnalytics(storeId: ID!, startDate: String, endDate: String): StoreAnalytics! @auth(requires: [MERCHANT, ADMIN])
+  storePolicy(id: ID!, storeId: ID): StorePolicy
+  storePolicies(storeId: ID!): StorePolicyList!
+  defaultPolicies: StorePolicyList! @auth(requires: [ADMIN])
 }
 
 extend type Mutation {
@@ -26,6 +29,12 @@ extend type Mutation {
   createCoupon(input: CreateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
   updateCoupon(input: UpdateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
   deleteCoupon(id: ID!, storeId: ID): DeleteCouponResponse! @auth(requires: [MERCHANT, ADMIN])
+  createStorePolicy(input: CreateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT])
+  updateStorePolicy(input: UpdateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT])
+  deleteStorePolicy(id: ID!, storeId: ID): DeleteStorePolicyResponse! @auth(requires: [MERCHANT])
+  createDefaultPolicy(input: CreateDefaultPolicyInput!): StorePolicy! @auth(requires: [ADMIN])
+  updateDefaultPolicy(input: UpdateDefaultPolicyInput!): StorePolicy! @auth(requires: [ADMIN])
+  deleteDefaultPolicy(id: ID!): DeleteStorePolicyResponse! @auth(requires: [ADMIN])
 }
 
 type StoreAppeal {
@@ -66,6 +75,7 @@ type Store {
   gstin: String
   bankAccount: BankAccount
   avgStoreRating: Float!
+  policies: [StorePolicy!]!
   createdAt: String!
   updatedAt: String!
 }
@@ -241,4 +251,57 @@ type StoreAnalytics {
   topProducts: [TopSellingProduct!]!
   salesTrends: [SalesTrendPoint!]!
   topCategories: [TopSellingCategory!]!
+}
+
+enum StorePolicyType {
+  RETURN_POLICY
+  REFUND_POLICY
+  CANCELLATION_POLICY
+  SHIPPING_POLICY
+  PRIVACY_POLICY
+  TERMS_AND_CONDITIONS
+}
+
+type StorePolicy {
+  id: ID!
+  storeId: ID!
+  policyType: StorePolicyType!
+  content: String!
+  isDefault: Boolean!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type StorePolicyList {
+  policies: [StorePolicy!]!
+  total: Int!
+}
+
+type DeleteStorePolicyResponse {
+  success: Boolean!
+  message: String!
+}
+
+input CreateStorePolicyInput {
+  storeId: ID!
+  policyType: StorePolicyType!
+  content: String!
+}
+
+input UpdateStorePolicyInput {
+  id: ID!
+  storeId: ID
+  policyType: StorePolicyType
+  content: String
+}
+
+input CreateDefaultPolicyInput {
+  policyType: StorePolicyType!
+  content: String!
+}
+
+input UpdateDefaultPolicyInput {
+  id: ID!
+  policyType: StorePolicyType
+  content: String
 }

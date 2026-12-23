@@ -78,6 +78,7 @@ func MapStore(s *storepb.Store) *model.Store {
 		Gstin:           gstin,
 		BankAccount:     bankAccount,
 		AvgStoreRating:  s.AvgStoreRating,
+		Policies:        []*model.StorePolicy{},
 		CreatedAt:       s.CreatedAt,
 		UpdatedAt:       s.UpdatedAt,
 	}

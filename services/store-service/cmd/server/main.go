@@ -138,8 +138,10 @@ func main() {
 	gstinClient := gstin.NewGSTINClient(cfg.GSTIN)
 	storeRepo := repository.NewStoreRepository(db.Pool, outboxStore)
 	couponRepo := repository.NewCouponRepository(db.Pool)
+	policyRepo := repository.NewPolicyRepository(db.Pool)
 	storeService := service.NewStoreService(storeRepo, s3Client, gstinClient)
 	couponService := service.NewCouponService(couponRepo, storeRepo, log)
+	policyService := service.NewPolicyService(policyRepo, storeRepo, log)
 	if _, err := couponService.ProcessExpiredCoupons(ctx); err != nil {
 		log.Warn("Initial expired coupon sweep failed", "error", err)
 	}
@@ -161,6 +163,7 @@ func main() {
 	}()
 	storeGRPCHandler := handler.NewStoreGRPCHandler(storeService, log)
 	storeGRPCHandler.SetCouponService(couponService)
+	storeGRPCHandler.SetPolicyService(policyService)
 
 	// 6. Setup gRPC Server with role-based auth interceptor
 	storeMethodRoles := map[string][]string{
@@ -181,8 +184,15 @@ func main() {
 		"/gocart.store.v1.StoreService/CreateCoupon":     {auth.RoleMerchant, auth.RoleAdmin},
 		"/gocart.store.v1.StoreService/UpdateCoupon":     {auth.RoleMerchant, auth.RoleAdmin},
 		"/gocart.store.v1.StoreService/DeleteCoupon":     {auth.RoleMerchant, auth.RoleAdmin},
-		"/gocart.store.v1.StoreService/GetCoupon":        {auth.RoleMerchant, auth.RoleAdmin},
-		"/gocart.store.v1.StoreService/ListStoreCoupons": {auth.RoleMerchant, auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/GetCoupon":         {auth.RoleMerchant, auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/ListStoreCoupons":  {auth.RoleMerchant, auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/CreateStorePolicy":   {auth.RoleMerchant},
+		"/gocart.store.v1.StoreService/UpdateStorePolicy":   {auth.RoleMerchant},
+		"/gocart.store.v1.StoreService/DeleteStorePolicy":   {auth.RoleMerchant},
+		"/gocart.store.v1.StoreService/CreateDefaultPolicy": {auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/UpdateDefaultPolicy": {auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/DeleteDefaultPolicy": {auth.RoleAdmin},
+		"/gocart.store.v1.StoreService/ListDefaultPolicies": {auth.RoleAdmin},
 	}
 
 	grpcServer := grpc.NewServer(

@@ -19,29 +19,38 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	StoreService_GetStore_FullMethodName         = "/gocart.store.v1.StoreService/GetStore"
-	StoreService_ListStores_FullMethodName       = "/gocart.store.v1.StoreService/ListStores"
-	StoreService_CreateStore_FullMethodName      = "/gocart.store.v1.StoreService/CreateStore"
-	StoreService_UpdateStore_FullMethodName      = "/gocart.store.v1.StoreService/UpdateStore"
-	StoreService_GetUploadUrl_FullMethodName     = "/gocart.store.v1.StoreService/GetUploadUrl"
-	StoreService_SubmitStore_FullMethodName      = "/gocart.store.v1.StoreService/SubmitStore"
-	StoreService_ApproveStore_FullMethodName     = "/gocart.store.v1.StoreService/ApproveStore"
-	StoreService_RejectStore_FullMethodName      = "/gocart.store.v1.StoreService/RejectStore"
-	StoreService_SubmitKYC_FullMethodName        = "/gocart.store.v1.StoreService/SubmitKYC"
-	StoreService_PublishStore_FullMethodName     = "/gocart.store.v1.StoreService/PublishStore"
-	StoreService_UnpublishStore_FullMethodName   = "/gocart.store.v1.StoreService/UnpublishStore"
-	StoreService_SuspendStore_FullMethodName     = "/gocart.store.v1.StoreService/SuspendStore"
-	StoreService_UnsuspendStore_FullMethodName   = "/gocart.store.v1.StoreService/UnsuspendStore"
-	StoreService_AppealStore_FullMethodName      = "/gocart.store.v1.StoreService/AppealStore"
-	StoreService_GetStoreAppeals_FullMethodName  = "/gocart.store.v1.StoreService/GetStoreAppeals"
-	StoreService_CloseStore_FullMethodName       = "/gocart.store.v1.StoreService/CloseStore"
-	StoreService_CreateCoupon_FullMethodName     = "/gocart.store.v1.StoreService/CreateCoupon"
-	StoreService_UpdateCoupon_FullMethodName     = "/gocart.store.v1.StoreService/UpdateCoupon"
-	StoreService_DeleteCoupon_FullMethodName     = "/gocart.store.v1.StoreService/DeleteCoupon"
-	StoreService_GetCoupon_FullMethodName        = "/gocart.store.v1.StoreService/GetCoupon"
-	StoreService_ListStoreCoupons_FullMethodName = "/gocart.store.v1.StoreService/ListStoreCoupons"
-	StoreService_ValidateCoupon_FullMethodName   = "/gocart.store.v1.StoreService/ValidateCoupon"
-	StoreService_RedeemCoupon_FullMethodName     = "/gocart.store.v1.StoreService/RedeemCoupon"
+	StoreService_GetStore_FullMethodName            = "/gocart.store.v1.StoreService/GetStore"
+	StoreService_ListStores_FullMethodName          = "/gocart.store.v1.StoreService/ListStores"
+	StoreService_CreateStore_FullMethodName         = "/gocart.store.v1.StoreService/CreateStore"
+	StoreService_UpdateStore_FullMethodName         = "/gocart.store.v1.StoreService/UpdateStore"
+	StoreService_GetUploadUrl_FullMethodName        = "/gocart.store.v1.StoreService/GetUploadUrl"
+	StoreService_SubmitStore_FullMethodName         = "/gocart.store.v1.StoreService/SubmitStore"
+	StoreService_ApproveStore_FullMethodName        = "/gocart.store.v1.StoreService/ApproveStore"
+	StoreService_RejectStore_FullMethodName         = "/gocart.store.v1.StoreService/RejectStore"
+	StoreService_SubmitKYC_FullMethodName           = "/gocart.store.v1.StoreService/SubmitKYC"
+	StoreService_PublishStore_FullMethodName        = "/gocart.store.v1.StoreService/PublishStore"
+	StoreService_UnpublishStore_FullMethodName      = "/gocart.store.v1.StoreService/UnpublishStore"
+	StoreService_SuspendStore_FullMethodName        = "/gocart.store.v1.StoreService/SuspendStore"
+	StoreService_UnsuspendStore_FullMethodName      = "/gocart.store.v1.StoreService/UnsuspendStore"
+	StoreService_AppealStore_FullMethodName         = "/gocart.store.v1.StoreService/AppealStore"
+	StoreService_GetStoreAppeals_FullMethodName     = "/gocart.store.v1.StoreService/GetStoreAppeals"
+	StoreService_CloseStore_FullMethodName          = "/gocart.store.v1.StoreService/CloseStore"
+	StoreService_CreateCoupon_FullMethodName        = "/gocart.store.v1.StoreService/CreateCoupon"
+	StoreService_UpdateCoupon_FullMethodName        = "/gocart.store.v1.StoreService/UpdateCoupon"
+	StoreService_DeleteCoupon_FullMethodName        = "/gocart.store.v1.StoreService/DeleteCoupon"
+	StoreService_GetCoupon_FullMethodName           = "/gocart.store.v1.StoreService/GetCoupon"
+	StoreService_ListStoreCoupons_FullMethodName    = "/gocart.store.v1.StoreService/ListStoreCoupons"
+	StoreService_ValidateCoupon_FullMethodName      = "/gocart.store.v1.StoreService/ValidateCoupon"
+	StoreService_RedeemCoupon_FullMethodName        = "/gocart.store.v1.StoreService/RedeemCoupon"
+	StoreService_CreateStorePolicy_FullMethodName   = "/gocart.store.v1.StoreService/CreateStorePolicy"
+	StoreService_UpdateStorePolicy_FullMethodName   = "/gocart.store.v1.StoreService/UpdateStorePolicy"
+	StoreService_DeleteStorePolicy_FullMethodName   = "/gocart.store.v1.StoreService/DeleteStorePolicy"
+	StoreService_GetStorePolicy_FullMethodName      = "/gocart.store.v1.StoreService/GetStorePolicy"
+	StoreService_ListStorePolicies_FullMethodName   = "/gocart.store.v1.StoreService/ListStorePolicies"
+	StoreService_CreateDefaultPolicy_FullMethodName = "/gocart.store.v1.StoreService/CreateDefaultPolicy"
+	StoreService_UpdateDefaultPolicy_FullMethodName = "/gocart.store.v1.StoreService/UpdateDefaultPolicy"
+	StoreService_DeleteDefaultPolicy_FullMethodName = "/gocart.store.v1.StoreService/DeleteDefaultPolicy"
+	StoreService_ListDefaultPolicies_FullMethodName = "/gocart.store.v1.StoreService/ListDefaultPolicies"
 )
 
 // StoreServiceClient is the client API for StoreService service.
@@ -71,6 +80,15 @@ type StoreServiceClient interface {
 	ListStoreCoupons(ctx context.Context, in *ListStoreCouponsRequest, opts ...grpc.CallOption) (*ListStoreCouponsResponse, error)
 	ValidateCoupon(ctx context.Context, in *ValidateCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error)
 	RedeemCoupon(ctx context.Context, in *RedeemCouponRequest, opts ...grpc.CallOption) (*ValidateCouponResponse, error)
+	CreateStorePolicy(ctx context.Context, in *CreateStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error)
+	UpdateStorePolicy(ctx context.Context, in *UpdateStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error)
+	DeleteStorePolicy(ctx context.Context, in *DeleteStorePolicyRequest, opts ...grpc.CallOption) (*DeleteStorePolicyResponse, error)
+	GetStorePolicy(ctx context.Context, in *GetStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error)
+	ListStorePolicies(ctx context.Context, in *ListStorePoliciesRequest, opts ...grpc.CallOption) (*ListStorePoliciesResponse, error)
+	CreateDefaultPolicy(ctx context.Context, in *CreateDefaultPolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error)
+	UpdateDefaultPolicy(ctx context.Context, in *UpdateDefaultPolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error)
+	DeleteDefaultPolicy(ctx context.Context, in *DeleteDefaultPolicyRequest, opts ...grpc.CallOption) (*DeleteStorePolicyResponse, error)
+	ListDefaultPolicies(ctx context.Context, in *ListDefaultPoliciesRequest, opts ...grpc.CallOption) (*ListStorePoliciesResponse, error)
 }
 
 type storeServiceClient struct {
@@ -311,6 +329,96 @@ func (c *storeServiceClient) RedeemCoupon(ctx context.Context, in *RedeemCouponR
 	return out, nil
 }
 
+func (c *storeServiceClient) CreateStorePolicy(ctx context.Context, in *CreateStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_CreateStorePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) UpdateStorePolicy(ctx context.Context, in *UpdateStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_UpdateStorePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) DeleteStorePolicy(ctx context.Context, in *DeleteStorePolicyRequest, opts ...grpc.CallOption) (*DeleteStorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteStorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_DeleteStorePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) GetStorePolicy(ctx context.Context, in *GetStorePolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_GetStorePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) ListStorePolicies(ctx context.Context, in *ListStorePoliciesRequest, opts ...grpc.CallOption) (*ListStorePoliciesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStorePoliciesResponse)
+	err := c.cc.Invoke(ctx, StoreService_ListStorePolicies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) CreateDefaultPolicy(ctx context.Context, in *CreateDefaultPolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_CreateDefaultPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) UpdateDefaultPolicy(ctx context.Context, in *UpdateDefaultPolicyRequest, opts ...grpc.CallOption) (*StorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_UpdateDefaultPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) DeleteDefaultPolicy(ctx context.Context, in *DeleteDefaultPolicyRequest, opts ...grpc.CallOption) (*DeleteStorePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteStorePolicyResponse)
+	err := c.cc.Invoke(ctx, StoreService_DeleteDefaultPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *storeServiceClient) ListDefaultPolicies(ctx context.Context, in *ListDefaultPoliciesRequest, opts ...grpc.CallOption) (*ListStorePoliciesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStorePoliciesResponse)
+	err := c.cc.Invoke(ctx, StoreService_ListDefaultPolicies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StoreServiceServer is the server API for StoreService service.
 // All implementations must embed UnimplementedStoreServiceServer
 // for forward compatibility.
@@ -338,6 +446,15 @@ type StoreServiceServer interface {
 	ListStoreCoupons(context.Context, *ListStoreCouponsRequest) (*ListStoreCouponsResponse, error)
 	ValidateCoupon(context.Context, *ValidateCouponRequest) (*ValidateCouponResponse, error)
 	RedeemCoupon(context.Context, *RedeemCouponRequest) (*ValidateCouponResponse, error)
+	CreateStorePolicy(context.Context, *CreateStorePolicyRequest) (*StorePolicyResponse, error)
+	UpdateStorePolicy(context.Context, *UpdateStorePolicyRequest) (*StorePolicyResponse, error)
+	DeleteStorePolicy(context.Context, *DeleteStorePolicyRequest) (*DeleteStorePolicyResponse, error)
+	GetStorePolicy(context.Context, *GetStorePolicyRequest) (*StorePolicyResponse, error)
+	ListStorePolicies(context.Context, *ListStorePoliciesRequest) (*ListStorePoliciesResponse, error)
+	CreateDefaultPolicy(context.Context, *CreateDefaultPolicyRequest) (*StorePolicyResponse, error)
+	UpdateDefaultPolicy(context.Context, *UpdateDefaultPolicyRequest) (*StorePolicyResponse, error)
+	DeleteDefaultPolicy(context.Context, *DeleteDefaultPolicyRequest) (*DeleteStorePolicyResponse, error)
+	ListDefaultPolicies(context.Context, *ListDefaultPoliciesRequest) (*ListStorePoliciesResponse, error)
 	mustEmbedUnimplementedStoreServiceServer()
 }
 
@@ -416,6 +533,33 @@ func (UnimplementedStoreServiceServer) ValidateCoupon(context.Context, *Validate
 }
 func (UnimplementedStoreServiceServer) RedeemCoupon(context.Context, *RedeemCouponRequest) (*ValidateCouponResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RedeemCoupon not implemented")
+}
+func (UnimplementedStoreServiceServer) CreateStorePolicy(context.Context, *CreateStorePolicyRequest) (*StorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateStorePolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) UpdateStorePolicy(context.Context, *UpdateStorePolicyRequest) (*StorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateStorePolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) DeleteStorePolicy(context.Context, *DeleteStorePolicyRequest) (*DeleteStorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteStorePolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) GetStorePolicy(context.Context, *GetStorePolicyRequest) (*StorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetStorePolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) ListStorePolicies(context.Context, *ListStorePoliciesRequest) (*ListStorePoliciesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListStorePolicies not implemented")
+}
+func (UnimplementedStoreServiceServer) CreateDefaultPolicy(context.Context, *CreateDefaultPolicyRequest) (*StorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateDefaultPolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) UpdateDefaultPolicy(context.Context, *UpdateDefaultPolicyRequest) (*StorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateDefaultPolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) DeleteDefaultPolicy(context.Context, *DeleteDefaultPolicyRequest) (*DeleteStorePolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteDefaultPolicy not implemented")
+}
+func (UnimplementedStoreServiceServer) ListDefaultPolicies(context.Context, *ListDefaultPoliciesRequest) (*ListStorePoliciesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListDefaultPolicies not implemented")
 }
 func (UnimplementedStoreServiceServer) mustEmbedUnimplementedStoreServiceServer() {}
 func (UnimplementedStoreServiceServer) testEmbeddedByValue()                      {}
@@ -852,6 +996,168 @@ func _StoreService_RedeemCoupon_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StoreService_CreateStorePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateStorePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).CreateStorePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_CreateStorePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).CreateStorePolicy(ctx, req.(*CreateStorePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_UpdateStorePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateStorePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).UpdateStorePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_UpdateStorePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).UpdateStorePolicy(ctx, req.(*UpdateStorePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_DeleteStorePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteStorePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).DeleteStorePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_DeleteStorePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).DeleteStorePolicy(ctx, req.(*DeleteStorePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_GetStorePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStorePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).GetStorePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_GetStorePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).GetStorePolicy(ctx, req.(*GetStorePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_ListStorePolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStorePoliciesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).ListStorePolicies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_ListStorePolicies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).ListStorePolicies(ctx, req.(*ListStorePoliciesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_CreateDefaultPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateDefaultPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).CreateDefaultPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_CreateDefaultPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).CreateDefaultPolicy(ctx, req.(*CreateDefaultPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_UpdateDefaultPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateDefaultPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).UpdateDefaultPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_UpdateDefaultPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).UpdateDefaultPolicy(ctx, req.(*UpdateDefaultPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_DeleteDefaultPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteDefaultPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).DeleteDefaultPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_DeleteDefaultPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).DeleteDefaultPolicy(ctx, req.(*DeleteDefaultPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StoreService_ListDefaultPolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDefaultPoliciesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StoreServiceServer).ListDefaultPolicies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StoreService_ListDefaultPolicies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StoreServiceServer).ListDefaultPolicies(ctx, req.(*ListDefaultPoliciesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StoreService_ServiceDesc is the grpc.ServiceDesc for StoreService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -950,6 +1256,42 @@ var StoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RedeemCoupon",
 			Handler:    _StoreService_RedeemCoupon_Handler,
+		},
+		{
+			MethodName: "CreateStorePolicy",
+			Handler:    _StoreService_CreateStorePolicy_Handler,
+		},
+		{
+			MethodName: "UpdateStorePolicy",
+			Handler:    _StoreService_UpdateStorePolicy_Handler,
+		},
+		{
+			MethodName: "DeleteStorePolicy",
+			Handler:    _StoreService_DeleteStorePolicy_Handler,
+		},
+		{
+			MethodName: "GetStorePolicy",
+			Handler:    _StoreService_GetStorePolicy_Handler,
+		},
+		{
+			MethodName: "ListStorePolicies",
+			Handler:    _StoreService_ListStorePolicies_Handler,
+		},
+		{
+			MethodName: "CreateDefaultPolicy",
+			Handler:    _StoreService_CreateDefaultPolicy_Handler,
+		},
+		{
+			MethodName: "UpdateDefaultPolicy",
+			Handler:    _StoreService_UpdateDefaultPolicy_Handler,
+		},
+		{
+			MethodName: "DeleteDefaultPolicy",
+			Handler:    _StoreService_DeleteDefaultPolicy_Handler,
+		},
+		{
+			MethodName: "ListDefaultPolicies",
+			Handler:    _StoreService_ListDefaultPolicies_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -23,6 +23,7 @@ import (
 )
 
 type mockStoreClient struct {
+	storepb.StoreServiceClient
 	stores map[string]*storepb.Store
 }
 
@@ -290,6 +291,10 @@ func (m *mockStoreClient) ValidateCoupon(ctx context.Context, in *storepb.Valida
 
 func (m *mockStoreClient) RedeemCoupon(ctx context.Context, in *storepb.RedeemCouponRequest, opts ...grpc.CallOption) (*storepb.ValidateCouponResponse, error) {
 	return &storepb.ValidateCouponResponse{Valid: true}, nil
+}
+
+func (m *mockStoreClient) ListStorePolicies(ctx context.Context, in *storepb.ListStorePoliciesRequest, opts ...grpc.CallOption) (*storepb.ListStorePoliciesResponse, error) {
+	return &storepb.ListStorePoliciesResponse{}, nil
 }
 
 func setupStoreTestApp(t *testing.T) (*fiber.App, string) {

@@ -18,6 +18,7 @@ type StoreGRPCHandler struct {
 	storepb.UnimplementedStoreServiceServer
 	storeService  service.StoreService
 	couponService service.CouponService
+	policyService service.PolicyService
 	logger        *slog.Logger
 }
 
@@ -34,6 +35,10 @@ func NewStoreGRPCHandler(storeService service.StoreService, log ...*slog.Logger)
 
 func (h *StoreGRPCHandler) SetCouponService(couponService service.CouponService) {
 	h.couponService = couponService
+}
+
+func (h *StoreGRPCHandler) SetPolicyService(policyService service.PolicyService) {
+	h.policyService = policyService
 }
 
 func extractMerchantID(ctx context.Context, fallbackID string) string {
