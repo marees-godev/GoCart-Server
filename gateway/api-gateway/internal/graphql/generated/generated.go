@@ -10767,9 +10767,9 @@ extend type Mutation {
   createCoupon(input: CreateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
   updateCoupon(input: UpdateCouponInput!): Coupon! @auth(requires: [MERCHANT, ADMIN])
   deleteCoupon(id: ID!, storeId: ID): DeleteCouponResponse! @auth(requires: [MERCHANT, ADMIN])
-  createStorePolicy(input: CreateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT, ADMIN])
-  updateStorePolicy(input: UpdateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT, ADMIN])
-  deleteStorePolicy(id: ID!, storeId: ID): DeleteStorePolicyResponse! @auth(requires: [MERCHANT, ADMIN])
+  createStorePolicy(input: CreateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT])
+  updateStorePolicy(input: UpdateStorePolicyInput!): StorePolicy! @auth(requires: [MERCHANT])
+  deleteStorePolicy(id: ID!, storeId: ID): DeleteStorePolicyResponse! @auth(requires: [MERCHANT])
   createDefaultPolicy(input: CreateDefaultPolicyInput!): StorePolicy! @auth(requires: [ADMIN])
   updateDefaultPolicy(input: UpdateDefaultPolicyInput!): StorePolicy! @auth(requires: [ADMIN])
   deleteDefaultPolicy(id: ID!): DeleteStorePolicyResponse! @auth(requires: [ADMIN])
@@ -40553,7 +40553,7 @@ func (ec *executionContext) _Mutation_createStorePolicy(ctx context.Context, fie
 			return ec.resolvers.Mutation().CreateStorePolicy(rctx, fc.Args["input"].(model.CreateStorePolicyInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT"})
 			if err != nil {
 				return nil, err
 			}
@@ -40648,7 +40648,7 @@ func (ec *executionContext) _Mutation_updateStorePolicy(ctx context.Context, fie
 			return ec.resolvers.Mutation().UpdateStorePolicy(rctx, fc.Args["input"].(model.UpdateStorePolicyInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT"})
 			if err != nil {
 				return nil, err
 			}
@@ -40743,7 +40743,7 @@ func (ec *executionContext) _Mutation_deleteStorePolicy(ctx context.Context, fie
 			return ec.resolvers.Mutation().DeleteStorePolicy(rctx, fc.Args["id"].(string), fc.Args["storeId"].(*string))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT", "ADMIN"})
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"MERCHANT"})
 			if err != nil {
 				return nil, err
 			}

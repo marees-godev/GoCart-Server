@@ -761,33 +761,6 @@ func (r *mutationResolver) DeleteDefaultPolicy(ctx context.Context, id string) (
 	}, nil
 }
 
-func populateStorePolicies(ctx context.Context, storeClient storepb.StoreServiceClient, store *model.Store) {
-	if store == nil {
-		return
-	}
-	if store.Policies == nil {
-		store.Policies = []*model.StorePolicy{}
-	}
-	if storeClient == nil || store.ID == "" {
-		return
-	}
-	res, err := storeClient.ListStorePolicies(ctx, &storepb.ListStorePoliciesRequest{
-		StoreId: store.ID,
-	})
-	if err != nil {
-		slog.Warn("Failed to populate store policies", "store_id", store.ID, "error", err)
-		return
-	}
-	if res == nil {
-		return
-	}
-	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
-	for _, p := range res.GetPolicies() {
-		policies = append(policies, maps.MapStorePolicy(p))
-	}
-	store.Policies = policies
-}
-
 // Store is the resolver for the store field.
 func (r *queryResolver) Store(ctx context.Context, id string) (*model.Store, error) {
 	if r.Clients == nil || r.Clients.StoreClient == nil {
@@ -1185,6 +1158,32 @@ func (r *queryResolver) DefaultPolicies(ctx context.Context) (*model.StorePolicy
 //   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
 //     it when you're done.
 //   - You have helper methods in this file. Move them out to keep these resolver files clean.
+func populateStorePolicies(ctx context.Context, storeClient storepb.StoreServiceClient, store *model.Store) {
+	if store == nil {
+		return
+	}
+	if store.Policies == nil {
+		store.Policies = []*model.StorePolicy{}
+	}
+	if storeClient == nil || store.ID == "" {
+		return
+	}
+	res, err := storeClient.ListStorePolicies(ctx, &storepb.ListStorePoliciesRequest{
+		StoreId: store.ID,
+	})
+	if err != nil {
+		slog.Warn("Failed to populate store policies", "store_id", store.ID, "error", err)
+		return
+	}
+	if res == nil {
+		return
+	}
+	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
+	for _, p := range res.GetPolicies() {
+		policies = append(policies, maps.MapStorePolicy(p))
+	}
+	store.Policies = policies
+}
 func (r *Resolver) aggregateTopSellingCategories(
 	ctx context.Context,
 	sales []*orderpb.TopSellingProduct,

@@ -413,7 +413,7 @@ func TestPolicyService_DefaultPolicyFallback(t *testing.T) {
 		t.Fatalf("expected FORBIDDEN for non-admin CreateDefaultPolicy, got %v", err)
 	}
 
-	// Admin creates default policies
+	// Admin creates default policies for RETURN_POLICY and SHIPPING_POLICY
 	defReturn, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
 		PolicyType: string(model.PolicyTypeReturn),
 		Content:    "Platform default 7-day return policy.",
@@ -424,17 +424,26 @@ func TestPolicyService_DefaultPolicyFallback(t *testing.T) {
 	if !defReturn.IsDefault {
 		t.Errorf("expected IsDefault=true on created default policy")
 	}
+	defShipping, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
+		PolicyType: string(model.PolicyTypeShipping),
+		Content:    "Platform default shipping policy.",
+	})
+	if err != nil {
+		t.Fatalf("CreateDefaultPolicy failed: %v", err)
+	}
 
-	// StoreA has no store-specific policies -> user sees admin default policies
+	// StoreA has no store-specific policies -> user sees all admin default policies
 	listA, totalA, err := svc.ListStorePolicies(customerCtx, storeA, "")
 	if err != nil {
 		t.Fatalf("ListStorePolicies fallback failed: %v", err)
 	}
-	if totalA != 1 || len(listA) != 1 {
-		t.Fatalf("expected 1 default fallback policy, got %d", totalA)
+	if totalA != 2 || len(listA) != 2 {
+		t.Fatalf("expected 2 default fallback policies, got %d", totalA)
 	}
-	if !listA[0].IsDefault || listA[0].StoreID != storeA || listA[0].Content != defReturn.Content {
-		t.Errorf("unexpected fallback policy: %+v", listA[0])
+	for _, p := range listA {
+		if !p.IsDefault || p.StoreID != storeA {
+			t.Errorf("unexpected fallback policy: %+v", p)
+		}
 	}
 
 	// GetPolicy by default policy ID also resolves for user
@@ -443,7 +452,7 @@ func TestPolicyService_DefaultPolicyFallback(t *testing.T) {
 		t.Fatalf("expected default policy from GetPolicy, got=%+v err=%v", gotDef, err)
 	}
 
-	// Merchant A creates a store-specific policy on StoreA -> StoreA now shows ONLY store-specific policy
+	// Merchant A creates a store-specific SHIPPING_POLICY on StoreA -> StoreA merges custom SHIPPING_POLICY + default RETURN_POLICY
 	storePolicy, err := svc.CreatePolicy(ctxA, dto.CreateStorePolicyRequest{
 		StoreID:    storeA,
 		PolicyType: string(model.PolicyTypeShipping),
@@ -457,18 +466,26 @@ func TestPolicyService_DefaultPolicyFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListStorePolicies failed: %v", err)
 	}
-	if totalAfter != 1 || len(listAfter) != 1 {
-		t.Fatalf("expected 1 store-specific policy, got %d", totalAfter)
+	if totalAfter != 2 || len(listAfter) != 2 {
+		t.Fatalf("expected 2 merged policies (1 custom + 1 default), got %d", totalAfter)
 	}
-	if listAfter[0].IsDefault || listAfter[0].ID != storePolicy.ID {
-		t.Errorf("expected store-specific policy without default fallback, got %+v", listAfter[0])
+	byType := make(map[model.PolicyType]*model.StorePolicy, len(listAfter))
+	for _, p := range listAfter {
+		byType[p.PolicyType] = p
+	}
+	if ship := byType[model.PolicyTypeShipping]; ship == nil || ship.IsDefault || ship.ID != storePolicy.ID {
+		t.Errorf("expected custom SHIPPING_POLICY override, got %+v", ship)
+	}
+	if ret := byType[model.PolicyTypeReturn]; ret == nil || !ret.IsDefault || ret.ID != defReturn.ID || ret.StoreID != storeA {
+		t.Errorf("expected default RETURN_POLICY fallback, got %+v", ret)
 	}
 
-	// StoreB still has no store-specific policies -> StoreB falls back to default policy
+	// StoreB still has no store-specific policies -> StoreB falls back to both default policies
 	listB, totalB, err := svc.ListStorePolicies(customerCtx, storeB, "")
-	if err != nil || totalB != 1 || !listB[0].IsDefault || listB[0].StoreID != storeB {
-		t.Fatalf("expected StoreB fallback to default policy, got=%+v err=%v", listB, err)
+	if err != nil || totalB != 2 || len(listB) != 2 {
+		t.Fatalf("expected StoreB fallback to 2 default policies, got total=%d len=%d err=%v", totalB, len(listB), err)
 	}
+	_ = defShipping
 
 	// Admin updates and deletes default policy
 	updatedContent := "Updated platform default return policy."

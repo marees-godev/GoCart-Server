@@ -256,26 +256,31 @@ func (s *policyService) ListStorePolicies(ctx context.Context, storeID, merchant
 		return nil, 0, appErrors.NotFound("store not found")
 	}
 
-	policies, total, err := s.repo.ListPoliciesByStoreID(ctx, store.ID)
+	policies, _, err := s.repo.ListPoliciesByStoreID(ctx, store.ID)
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(policies) > 0 {
-		for _, p := range policies {
-			p.IsDefault = false
-		}
-		return policies, total, nil
+	defaults, _, err := s.repo.ListDefaultPolicies(ctx)
+	if err != nil {
+		return nil, 0, err
 	}
 
-	defaults, defTotal, err := s.repo.ListDefaultPolicies(ctx)
-	if err != nil {
-		return nil, 0, err
+	customByType := make(map[model.PolicyType]*model.StorePolicy, len(policies))
+	merged := make([]*model.StorePolicy, 0, len(policies)+len(defaults))
+	for _, p := range policies {
+		p.IsDefault = false
+		customByType[p.PolicyType] = p
+		merged = append(merged, p)
 	}
-	for _, p := range defaults {
-		p.StoreID = store.ID
-		p.IsDefault = true
+	for _, def := range defaults {
+		if _, hasCustom := customByType[def.PolicyType]; hasCustom {
+			continue
+		}
+		def.StoreID = store.ID
+		def.IsDefault = true
+		merged = append(merged, def)
 	}
-	return defaults, defTotal, nil
+	return merged, len(merged), nil
 }
 
 func verifyAdminAccess(ctx context.Context, adminID string) (string, error) {
