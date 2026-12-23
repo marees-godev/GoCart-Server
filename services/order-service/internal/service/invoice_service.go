@@ -243,11 +243,11 @@ func (s *invoiceService) renderAndUploadPDF(ctx context.Context, inv *model.Invo
 			PDFURL:        pdfURL,
 			IssuedAt:      inv.IssuedAt,
 		}
-		if env, envErr := events.NewEventEnvelopeWithAggregate(events.EventTypeInvoiceGenerated, "order-service", inv.OrderID, evtPayload); envErr == nil {
-			envelope = env
-		} else {
-			s.log.WarnContext(ctx, "Failed to build InvoiceGenerated event envelope", "invoice_id", inv.ID, "error", envErr)
+		env, envErr := events.NewEventEnvelopeWithAggregate(events.EventTypeInvoiceGenerated, "order-service", inv.OrderID, evtPayload)
+		if envErr != nil {
+			return "", appErrors.Internal(envErr, "failed to build invoice generated event envelope")
 		}
+		envelope = env
 	}
 
 	if err := s.invoiceRepo.UpdateInvoicePDFURLWithOutbox(ctx, inv.ID, pdfURL, envelope, events.TopicInvoiceGenerated); err != nil {
