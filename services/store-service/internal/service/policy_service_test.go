@@ -133,6 +133,18 @@ func (m *mockPolicyRepo) DeleteDefaultPolicy(_ context.Context, id string) error
 	return nil
 }
 
+func (m *mockPolicyRepo) GetPolicyByStoreAndType(_ context.Context, storeID string, policyType model.PolicyType) (*model.StorePolicy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.policies {
+		if p.StoreID == storeID && p.PolicyType == policyType {
+			cp := *p
+			return &cp, nil
+		}
+	}
+	return nil, nil
+}
+
 func (m *mockPolicyRepo) GetDefaultPolicyByID(_ context.Context, id string) (*model.StorePolicy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -143,6 +155,19 @@ func (m *mockPolicyRepo) GetDefaultPolicyByID(_ context.Context, id string) (*mo
 	cp := *p
 	cp.IsDefault = true
 	return &cp, nil
+}
+
+func (m *mockPolicyRepo) GetDefaultPolicyByType(_ context.Context, policyType model.PolicyType) (*model.StorePolicy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.defaultPolicies {
+		if p.PolicyType == policyType {
+			cp := *p
+			cp.IsDefault = true
+			return &cp, nil
+		}
+	}
+	return nil, nil
 }
 
 func (m *mockPolicyRepo) ListDefaultPolicies(_ context.Context) ([]*model.StorePolicy, int, error) {
@@ -167,8 +192,8 @@ func setupPolicyTest(t *testing.T) (service.PolicyService, string, string, conte
 	merchantA := "merchant-a"
 	merchantB := "merchant-b"
 
-	storeRepo.stores[storeA] = &model.Store{ID: storeA, MerchantID: merchantA, Name: "Store A"}
-	storeRepo.stores[storeB] = &model.Store{ID: storeB, MerchantID: merchantB, Name: "Store B"}
+	storeRepo.stores[storeA] = &model.Store{ID: storeA, MerchantID: merchantA, Name: "Store A", IsPublished: true, ApprovalStatus: model.StoreStatusApproved}
+	storeRepo.stores[storeB] = &model.Store{ID: storeB, MerchantID: merchantB, Name: "Store B", IsPublished: true, ApprovalStatus: model.StoreStatusApproved}
 
 	svc := service.NewPolicyService(policyRepo, storeRepo, nil)
 	ctxA := auth.WithUser(context.Background(), &auth.UserContext{UserID: merchantA, Role: auth.RoleMerchant})
@@ -498,5 +523,142 @@ func TestPolicyService_DefaultPolicyFallback(t *testing.T) {
 	}
 	if err := svc.DeleteDefaultPolicy(adminCtx, defReturn.ID, ""); err != nil {
 		t.Fatalf("DeleteDefaultPolicy failed: %v", err)
+	}
+}
+
+func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
+	storeRepo := &stubStoreRepoForCoupon{stores: make(map[string]*model.Store)}
+	policyRepo := newMockPolicyRepo()
+
+	publishedStoreA := uuid.NewString()
+	publishedStoreB := uuid.NewString()
+	unpublishedStore := uuid.NewString()
+
+	storeRepo.stores[publishedStoreA] = &model.Store{
+		ID: publishedStoreA, MerchantID: "merchant-a", Name: "Published Store A",
+		IsPublished: true, ApprovalStatus: model.StoreStatusApproved,
+	}
+	storeRepo.stores[publishedStoreB] = &model.Store{
+		ID: publishedStoreB, MerchantID: "merchant-b", Name: "Published Store B",
+		IsPublished: true, ApprovalStatus: model.StoreStatusApproved,
+	}
+	storeRepo.stores[unpublishedStore] = &model.Store{
+		ID: unpublishedStore, MerchantID: "merchant-c", Name: "Draft Store C",
+		IsPublished: false, ApprovalStatus: model.StoreStatusDraft,
+	}
+
+	svc := service.NewPolicyService(policyRepo, storeRepo, nil)
+	ctxA := auth.WithUser(context.Background(), &auth.UserContext{UserID: "merchant-a", Role: auth.RoleMerchant})
+	ctxB := auth.WithUser(context.Background(), &auth.UserContext{UserID: "merchant-b", Role: auth.RoleMerchant})
+	ctxC := auth.WithUser(context.Background(), &auth.UserContext{UserID: "merchant-c", Role: auth.RoleMerchant})
+	adminCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: uuid.NewString(), Role: auth.RoleAdmin})
+	customerCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "customer-1", Role: auth.RoleCustomer})
+	guestCtx := context.Background()
+
+	// Admin creates an active default PRIVACY_POLICY
+	_, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
+		PolicyType: string(model.PolicyTypePrivacy),
+		Content:    "Platform default privacy policy.",
+	})
+	if err != nil {
+		t.Fatalf("CreateDefaultPolicy failed: %v", err)
+	}
+
+	// Merchant A creates an active RETURN_POLICY and an inactive REFUND_POLICY
+	activeA, err := svc.CreatePolicy(ctxA, dto.CreateStorePolicyRequest{
+		StoreID:    publishedStoreA,
+		PolicyType: string(model.PolicyTypeReturn),
+		Content:    "Store A 30-day return.",
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy activeA failed: %v", err)
+	}
+	inactiveFlag := false
+	inactiveA, err := svc.CreatePolicy(ctxA, dto.CreateStorePolicyRequest{
+		StoreID:    publishedStoreA,
+		PolicyType: string(model.PolicyTypeRefund),
+		Content:    "Store A internal draft refund policy.",
+		IsActive:   &inactiveFlag,
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy inactiveA failed: %v", err)
+	}
+
+	// Merchant C creates an active policy on an unpublished store
+	if _, err := svc.CreatePolicy(ctxC, dto.CreateStorePolicyRequest{
+		StoreID:    unpublishedStore,
+		PolicyType: string(model.PolicyTypeReturn),
+		Content:    "Draft store return policy.",
+	}); err != nil {
+		t.Fatalf("CreatePolicy unpublishedStore failed: %v", err)
+	}
+
+	// 1. Guest and Customer can retrieve active public policies for publishedStoreA (active custom + active default; inactive excluded)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"guest", guestCtx},
+		{"customer", customerCtx},
+	} {
+		list, total, err := svc.GetPublicStorePolicies(tc.ctx, publishedStoreA)
+		if err != nil {
+			t.Fatalf("%s GetPublicStorePolicies failed: %v", tc.name, err)
+		}
+		if total != 2 || len(list) != 2 {
+			t.Fatalf("%s expected 2 public policies (1 active custom + 1 default), got %d", tc.name, total)
+		}
+		for _, p := range list {
+			if !p.IsActive || p.ID == inactiveA.ID {
+				t.Errorf("%s leaked inactive policy: %+v", tc.name, p)
+			}
+			if p.StoreID != publishedStoreA {
+				t.Errorf("%s store isolation mismatch: got %s", tc.name, p.StoreID)
+			}
+		}
+
+		// Retrieve by type: active custom RETURN_POLICY
+		byTypeRet, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypeReturn))
+		if err != nil || byTypeRet.ID != activeA.ID || byTypeRet.IsDefault {
+			t.Fatalf("%s GetPublicStorePolicyByType(RETURN_POLICY) failed: got=%+v err=%v", tc.name, byTypeRet, err)
+		}
+
+		// Retrieve by type: active default PRIVACY_POLICY
+		byTypePriv, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypePrivacy))
+		if err != nil || !byTypePriv.IsDefault || byTypePriv.StoreID != publishedStoreA {
+			t.Fatalf("%s GetPublicStorePolicyByType(PRIVACY_POLICY) failed: got=%+v err=%v", tc.name, byTypePriv, err)
+		}
+
+		// Retrieve by type: inactive REFUND_POLICY -> NotFound
+		if _, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypeRefund)); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+			t.Fatalf("%s expected NOT_FOUND for inactive policy type, got %v", tc.name, err)
+		}
+
+		// Retrieve by type: unconfigured SHIPPING_POLICY -> NotFound
+		if _, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypeShipping)); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+			t.Fatalf("%s expected NOT_FOUND for unavailable policy type, got %v", tc.name, err)
+		}
+	}
+
+	// 2. Unpublished store policies are NOT publicly accessible
+	if _, _, err := svc.GetPublicStorePolicies(guestCtx, unpublishedStore); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+		t.Fatalf("expected NOT_FOUND for unpublished store policies, got %v", err)
+	}
+	if _, err := svc.GetPublicStorePolicyByType(customerCtx, unpublishedStore, string(model.PolicyTypeReturn)); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+		t.Fatalf("expected NOT_FOUND for unpublished store policy by type, got %v", err)
+	}
+
+	// 3. Store-level isolation: Store B does not see Store A's RETURN_POLICY; Merchant B cannot read Merchant A's inactive policy via GetPolicy
+	if _, err := svc.GetPublicStorePolicyByType(guestCtx, publishedStoreB, string(model.PolicyTypeReturn)); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+		t.Fatalf("expected NOT_FOUND for Store B when only Store A has RETURN_POLICY, got %v", err)
+	}
+	if _, err := svc.GetPolicy(ctxB, inactiveA.ID, publishedStoreA, ""); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+		t.Fatalf("expected NOT_FOUND when Merchant B reads Merchant A's inactive policy, got %v", err)
+	}
+
+	// 4. Owning merchant (Merchant A) CAN still view their own inactive policy
+	ownInactive, err := svc.GetPolicy(ctxA, inactiveA.ID, publishedStoreA, "")
+	if err != nil || ownInactive.ID != inactiveA.ID || ownInactive.IsActive {
+		t.Fatalf("expected owner Merchant A to retrieve own inactive policy, got=%+v err=%v", ownInactive, err)
 	}
 }

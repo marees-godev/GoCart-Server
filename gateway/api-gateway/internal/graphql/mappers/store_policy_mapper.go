@@ -15,6 +15,7 @@ func MapStorePolicy(p *storepb.StorePolicy) *model.StorePolicy {
 		PolicyType: model.StorePolicyType(p.PolicyType),
 		Content:    p.Content,
 		IsDefault:  p.IsDefault,
+		IsActive:   p.IsActive,
 		CreatedAt:  p.CreatedAt,
 		UpdatedAt:  p.UpdatedAt,
 	}
