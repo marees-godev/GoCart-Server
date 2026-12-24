@@ -16,11 +16,13 @@ type PolicyRepository interface {
 	UpdatePolicy(ctx context.Context, policy *model.StorePolicy) error
 	DeletePolicy(ctx context.Context, id, storeID string) error
 	GetPolicyByID(ctx context.Context, id string) (*model.StorePolicy, error)
+	GetPolicyByStoreAndType(ctx context.Context, storeID string, policyType model.PolicyType) (*model.StorePolicy, error)
 	ListPoliciesByStoreID(ctx context.Context, storeID string) ([]*model.StorePolicy, int, error)
 	CreateDefaultPolicy(ctx context.Context, policy *model.StorePolicy) error
 	UpdateDefaultPolicy(ctx context.Context, policy *model.StorePolicy) error
 	DeleteDefaultPolicy(ctx context.Context, id string) error
 	GetDefaultPolicyByID(ctx context.Context, id string) (*model.StorePolicy, error)
+	GetDefaultPolicyByType(ctx context.Context, policyType model.PolicyType) (*model.StorePolicy, error)
 	ListDefaultPolicies(ctx context.Context) ([]*model.StorePolicy, int, error)
 }
 
@@ -32,7 +34,7 @@ func NewPolicyRepository(pool *pgxpool.Pool) PolicyRepository {
 	return &pgPolicyRepository{pool: pool}
 }
 
-const policyColumns = `id, store_id, policy_type::text, content, created_at, updated_at`
+const policyColumns = `id, store_id, policy_type::text, content, is_active, created_at, updated_at`
 
 func scanPolicy(scanner interface{ Scan(...any) error }) (*model.StorePolicy, error) {
 	var p model.StorePolicy
@@ -42,6 +44,7 @@ func scanPolicy(scanner interface{ Scan(...any) error }) (*model.StorePolicy, er
 		&p.StoreID,
 		&policyType,
 		&p.Content,
+		&p.IsActive,
 		&p.CreatedAt,
 		&p.UpdatedAt,
 	); err != nil {
@@ -53,14 +56,15 @@ func scanPolicy(scanner interface{ Scan(...any) error }) (*model.StorePolicy, er
 
 func (r *pgPolicyRepository) CreatePolicy(ctx context.Context, policy *model.StorePolicy) error {
 	query := `
-		INSERT INTO store_policies (id, store_id, policy_type, content, created_at, updated_at)
-		VALUES ($1, $2, $3::store_policy_type, $4, $5, $6)
+		INSERT INTO store_policies (id, store_id, policy_type, content, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3::store_policy_type, $4, $5, $6, $7)
 	`
 	_, err := r.pool.Exec(ctx, query,
 		policy.ID,
 		policy.StoreID,
 		string(policy.PolicyType),
 		policy.Content,
+		policy.IsActive,
 		policy.CreatedAt,
 		policy.UpdatedAt,
 	)
@@ -79,12 +83,14 @@ func (r *pgPolicyRepository) UpdatePolicy(ctx context.Context, policy *model.Sto
 		UPDATE store_policies
 		SET policy_type = $1::store_policy_type,
 		    content = $2,
-		    updated_at = $3
-		WHERE id = $4 AND store_id = $5
+		    is_active = $3,
+		    updated_at = $4
+		WHERE id = $5 AND store_id = $6
 	`
 	tag, err := r.pool.Exec(ctx, query,
 		string(policy.PolicyType),
 		policy.Content,
+		policy.IsActive,
 		policy.UpdatedAt,
 		policy.ID,
 		policy.StoreID,
@@ -125,6 +131,18 @@ func (r *pgPolicyRepository) GetPolicyByID(ctx context.Context, id string) (*mod
 	return p, nil
 }
 
+func (r *pgPolicyRepository) GetPolicyByStoreAndType(ctx context.Context, storeID string, policyType model.PolicyType) (*model.StorePolicy, error) {
+	query := `SELECT ` + policyColumns + ` FROM store_policies WHERE store_id = $1 AND policy_type = $2::store_policy_type`
+	p, err := scanPolicy(r.pool.QueryRow(ctx, query, storeID, string(policyType)))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, appErrors.Internal(err, "failed to fetch store policy by type")
+	}
+	return p, nil
+}
+
 func (r *pgPolicyRepository) ListPoliciesByStoreID(ctx context.Context, storeID string) ([]*model.StorePolicy, int, error) {
 	query := `SELECT ` + policyColumns + ` FROM store_policies WHERE store_id = $1 ORDER BY created_at ASC`
 	rows, err := r.pool.Query(ctx, query, storeID)
@@ -147,7 +165,7 @@ func (r *pgPolicyRepository) ListPoliciesByStoreID(ctx context.Context, storeID 
 	return policies, len(policies), nil
 }
 
-const defaultPolicyColumns = `id, policy_type::text, content, created_by, created_at, updated_at`
+const defaultPolicyColumns = `id, policy_type::text, content, is_active, created_by, created_at, updated_at`
 
 func scanDefaultPolicy(scanner interface{ Scan(...any) error }) (*model.StorePolicy, error) {
 	var p model.StorePolicy
@@ -156,6 +174,7 @@ func scanDefaultPolicy(scanner interface{ Scan(...any) error }) (*model.StorePol
 		&p.ID,
 		&policyType,
 		&p.Content,
+		&p.IsActive,
 		&p.CreatedBy,
 		&p.CreatedAt,
 		&p.UpdatedAt,
@@ -169,13 +188,14 @@ func scanDefaultPolicy(scanner interface{ Scan(...any) error }) (*model.StorePol
 
 func (r *pgPolicyRepository) CreateDefaultPolicy(ctx context.Context, policy *model.StorePolicy) error {
 	query := `
-		INSERT INTO default_policies (id, policy_type, content, created_by, created_at, updated_at)
-		VALUES ($1, $2::store_policy_type, $3, $4, $5, $6)
+		INSERT INTO default_policies (id, policy_type, content, is_active, created_by, created_at, updated_at)
+		VALUES ($1, $2::store_policy_type, $3, $4, $5, $6, $7)
 	`
 	_, err := r.pool.Exec(ctx, query,
 		policy.ID,
 		string(policy.PolicyType),
 		policy.Content,
+		policy.IsActive,
 		policy.CreatedBy,
 		policy.CreatedAt,
 		policy.UpdatedAt,
@@ -195,12 +215,14 @@ func (r *pgPolicyRepository) UpdateDefaultPolicy(ctx context.Context, policy *mo
 		UPDATE default_policies
 		SET policy_type = $1::store_policy_type,
 		    content = $2,
-		    updated_at = $3
-		WHERE id = $4
+		    is_active = $3,
+		    updated_at = $4
+		WHERE id = $5
 	`
 	tag, err := r.pool.Exec(ctx, query,
 		string(policy.PolicyType),
 		policy.Content,
+		policy.IsActive,
 		policy.UpdatedAt,
 		policy.ID,
 	)
@@ -236,6 +258,18 @@ func (r *pgPolicyRepository) GetDefaultPolicyByID(ctx context.Context, id string
 			return nil, nil
 		}
 		return nil, appErrors.Internal(err, "failed to fetch default policy")
+	}
+	return p, nil
+}
+
+func (r *pgPolicyRepository) GetDefaultPolicyByType(ctx context.Context, policyType model.PolicyType) (*model.StorePolicy, error) {
+	query := `SELECT ` + defaultPolicyColumns + ` FROM default_policies WHERE policy_type = $1::store_policy_type`
+	p, err := scanDefaultPolicy(r.pool.QueryRow(ctx, query, string(policyType)))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, appErrors.Internal(err, "failed to fetch default policy by type")
 	}
 	return p, nil
 }

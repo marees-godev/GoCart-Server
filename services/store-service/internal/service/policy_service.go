@@ -23,6 +23,8 @@ type PolicyService interface {
 	DeletePolicy(ctx context.Context, id, storeID, merchantID string) error
 	GetPolicy(ctx context.Context, id, storeID, merchantID string) (*model.StorePolicy, error)
 	ListStorePolicies(ctx context.Context, storeID, merchantID string) ([]*model.StorePolicy, int, error)
+	GetPublicStorePolicies(ctx context.Context, storeID string) ([]*model.StorePolicy, int, error)
+	GetPublicStorePolicyByType(ctx context.Context, storeID, policyType string) (*model.StorePolicy, error)
 	CreateDefaultPolicy(ctx context.Context, req dto.CreateDefaultPolicyRequest) (*model.StorePolicy, error)
 	UpdateDefaultPolicy(ctx context.Context, req dto.UpdateDefaultPolicyRequest) (*model.StorePolicy, error)
 	DeleteDefaultPolicy(ctx context.Context, id, adminID string) error
@@ -140,12 +142,18 @@ func (s *policyService) CreatePolicy(ctx context.Context, req dto.CreateStorePol
 		return nil, err
 	}
 
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
 	now := time.Now().UTC()
 	policy := &model.StorePolicy{
 		ID:         uuid.NewString(),
 		StoreID:    store.ID,
 		PolicyType: policyType,
 		Content:    content,
+		IsActive:   isActive,
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
@@ -162,8 +170,8 @@ func (s *policyService) UpdatePolicy(ctx context.Context, req dto.UpdateStorePol
 		return nil, err
 	}
 
-	if req.PolicyType == nil && req.Content == nil {
-		return nil, appErrors.BadRequest("at least one field (policy_type or content) must be provided")
+	if req.PolicyType == nil && req.Content == nil && req.IsActive == nil {
+		return nil, appErrors.BadRequest("at least one field (policy_type, content, or is_active) must be provided")
 	}
 
 	if req.PolicyType != nil {
@@ -180,6 +188,9 @@ func (s *policyService) UpdatePolicy(ctx context.Context, req dto.UpdateStorePol
 		}
 		policy.Content = content
 	}
+	if req.IsActive != nil {
+		policy.IsActive = *req.IsActive
+	}
 
 	policy.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdatePolicy(ctx, policy); err != nil {
@@ -194,6 +205,24 @@ func (s *policyService) DeletePolicy(ctx context.Context, id, storeID, merchantI
 		return err
 	}
 	return s.repo.DeletePolicy(ctx, policy.ID, policy.StoreID)
+}
+
+func isPubliclyAccessibleStore(store *model.Store) bool {
+	if store == nil {
+		return false
+	}
+	return store.IsPublished && store.ApprovalStatus == model.StoreStatusApproved
+}
+
+func isStoreOwner(ctx context.Context, store *model.Store, merchantID string) bool {
+	if store == nil {
+		return false
+	}
+	if user, ok := auth.UserFromContext(ctx); ok && user != nil {
+		return strings.EqualFold(user.Role, auth.RoleMerchant) && user.UserID != "" && store.MerchantID == user.UserID
+	}
+	actorID := strings.TrimSpace(merchantID)
+	return actorID != "" && store.MerchantID == actorID
 }
 
 func (s *policyService) GetPolicy(ctx context.Context, id, storeID, merchantID string) (*model.StorePolicy, error) {
@@ -217,6 +246,18 @@ func (s *policyService) GetPolicy(ctx context.Context, id, storeID, merchantID s
 		if cleanedStoreID != "" && policy.StoreID != cleanedStoreID {
 			return nil, appErrors.NotFound("store policy not found")
 		}
+		store, storeErr := s.storeRepo.GetByID(ctx, policy.StoreID)
+		if storeErr != nil {
+			return nil, storeErr
+		}
+		if store == nil {
+			return nil, appErrors.NotFound("store not found")
+		}
+		if !isStoreOwner(ctx, store, merchantID) {
+			if !isPubliclyAccessibleStore(store) || !policy.IsActive {
+				return nil, appErrors.NotFound("store policy not found")
+			}
+		}
 		policy.IsDefault = false
 		return policy, nil
 	}
@@ -226,6 +267,9 @@ func (s *policyService) GetPolicy(ctx context.Context, id, storeID, merchantID s
 		return nil, err
 	}
 	if defPolicy != nil {
+		if !defPolicy.IsActive {
+			return nil, appErrors.NotFound("store policy not found")
+		}
 		defPolicy.IsDefault = true
 		if cleanedStoreID != "" {
 			store, storeErr := s.storeRepo.GetByID(ctx, cleanedStoreID)
@@ -235,12 +279,49 @@ func (s *policyService) GetPolicy(ctx context.Context, id, storeID, merchantID s
 			if store == nil {
 				return nil, appErrors.NotFound("store not found")
 			}
+			if !isStoreOwner(ctx, store, merchantID) && !isPubliclyAccessibleStore(store) {
+				return nil, appErrors.NotFound("store policy not found")
+			}
 			defPolicy.StoreID = store.ID
 		}
 		return defPolicy, nil
 	}
 
 	return nil, appErrors.NotFound("store policy not found")
+}
+
+func (s *policyService) mergePoliciesForStore(ctx context.Context, storeID string, activeOnly bool) ([]*model.StorePolicy, int, error) {
+	policies, _, err := s.repo.ListPoliciesByStoreID(ctx, storeID)
+	if err != nil {
+		return nil, 0, err
+	}
+	defaults, _, err := s.repo.ListDefaultPolicies(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	customByType := make(map[model.PolicyType]*model.StorePolicy, len(policies))
+	merged := make([]*model.StorePolicy, 0, len(policies)+len(defaults))
+	for _, p := range policies {
+		p.IsDefault = false
+		if activeOnly && !p.IsActive {
+			continue
+		}
+		customByType[p.PolicyType] = p
+		merged = append(merged, p)
+	}
+	for _, def := range defaults {
+		if _, hasCustom := customByType[def.PolicyType]; hasCustom {
+			continue
+		}
+		if !def.IsActive {
+			continue
+		}
+		def.StoreID = storeID
+		def.IsDefault = true
+		merged = append(merged, def)
+	}
+	return merged, len(merged), nil
 }
 
 func (s *policyService) ListStorePolicies(ctx context.Context, storeID, merchantID string) ([]*model.StorePolicy, int, error) {
@@ -256,31 +337,68 @@ func (s *policyService) ListStorePolicies(ctx context.Context, storeID, merchant
 		return nil, 0, appErrors.NotFound("store not found")
 	}
 
-	policies, _, err := s.repo.ListPoliciesByStoreID(ctx, store.ID)
-	if err != nil {
-		return nil, 0, err
-	}
-	defaults, _, err := s.repo.ListDefaultPolicies(ctx)
-	if err != nil {
-		return nil, 0, err
+	owner := isStoreOwner(ctx, store, merchantID)
+	if !owner && !isPubliclyAccessibleStore(store) {
+		return nil, 0, appErrors.NotFound("store policies not available")
 	}
 
-	customByType := make(map[model.PolicyType]*model.StorePolicy, len(policies))
-	merged := make([]*model.StorePolicy, 0, len(policies)+len(defaults))
-	for _, p := range policies {
-		p.IsDefault = false
-		customByType[p.PolicyType] = p
-		merged = append(merged, p)
+	return s.mergePoliciesForStore(ctx, store.ID, !owner)
+}
+
+func (s *policyService) GetPublicStorePolicies(ctx context.Context, storeID string) ([]*model.StorePolicy, int, error) {
+	cleanedStoreID := strings.TrimSpace(storeID)
+	if _, err := uuid.Parse(cleanedStoreID); err != nil {
+		return nil, 0, appErrors.BadRequest("invalid store_id uuid format")
 	}
-	for _, def := range defaults {
-		if _, hasCustom := customByType[def.PolicyType]; hasCustom {
-			continue
-		}
-		def.StoreID = store.ID
-		def.IsDefault = true
-		merged = append(merged, def)
+	store, err := s.storeRepo.GetByID(ctx, cleanedStoreID)
+	if err != nil {
+		return nil, 0, err
 	}
-	return merged, len(merged), nil
+	if store == nil || !isPubliclyAccessibleStore(store) {
+		return nil, 0, appErrors.NotFound("store policies not available")
+	}
+
+	return s.mergePoliciesForStore(ctx, store.ID, true)
+}
+
+func (s *policyService) GetPublicStorePolicyByType(ctx context.Context, storeID, rawPolicyType string) (*model.StorePolicy, error) {
+	cleanedStoreID := strings.TrimSpace(storeID)
+	if _, err := uuid.Parse(cleanedStoreID); err != nil {
+		return nil, appErrors.BadRequest("invalid store_id uuid format")
+	}
+	policyType, err := validatePolicyType(rawPolicyType)
+	if err != nil {
+		return nil, err
+	}
+
+	store, err := s.storeRepo.GetByID(ctx, cleanedStoreID)
+	if err != nil {
+		return nil, err
+	}
+	if store == nil || !isPubliclyAccessibleStore(store) {
+		return nil, appErrors.NotFound("store policy not available")
+	}
+
+	policy, err := s.repo.GetPolicyByStoreAndType(ctx, store.ID, policyType)
+	if err != nil {
+		return nil, err
+	}
+	if policy != nil && policy.IsActive {
+		policy.IsDefault = false
+		return policy, nil
+	}
+
+	defPolicy, err := s.repo.GetDefaultPolicyByType(ctx, policyType)
+	if err != nil {
+		return nil, err
+	}
+	if defPolicy != nil && defPolicy.IsActive {
+		defPolicy.StoreID = store.ID
+		defPolicy.IsDefault = true
+		return defPolicy, nil
+	}
+
+	return nil, appErrors.NotFound("store policy not found")
 }
 
 func verifyAdminAccess(ctx context.Context, adminID string) (string, error) {
@@ -320,11 +438,17 @@ func (s *policyService) CreateDefaultPolicy(ctx context.Context, req dto.CreateD
 		createdBy = &actorID
 	}
 
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
 	policy := &model.StorePolicy{
 		ID:         uuid.NewString(),
 		PolicyType: policyType,
 		Content:    content,
 		IsDefault:  true,
+		IsActive:   isActive,
 		CreatedBy:  createdBy,
 		CreatedAt:  now,
 		UpdatedAt:  now,
@@ -350,8 +474,8 @@ func (s *policyService) UpdateDefaultPolicy(ctx context.Context, req dto.UpdateD
 	if policy == nil {
 		return nil, appErrors.NotFound("default policy not found")
 	}
-	if req.PolicyType == nil && req.Content == nil {
-		return nil, appErrors.BadRequest("at least one field (policy_type or content) must be provided")
+	if req.PolicyType == nil && req.Content == nil && req.IsActive == nil {
+		return nil, appErrors.BadRequest("at least one field (policy_type, content, or is_active) must be provided")
 	}
 	if req.PolicyType != nil {
 		policyType, err := validatePolicyType(*req.PolicyType)
@@ -366,6 +490,9 @@ func (s *policyService) UpdateDefaultPolicy(ctx context.Context, req dto.UpdateD
 			return nil, err
 		}
 		policy.Content = content
+	}
+	if req.IsActive != nil {
+		policy.IsActive = *req.IsActive
 	}
 	policy.IsDefault = true
 	policy.UpdatedAt = time.Now().UTC()

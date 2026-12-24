@@ -43,6 +43,7 @@ type StorePolicy struct {
 	PolicyType PolicyType `json:"policy_type" db:"policy_type"`
 	Content    string     `json:"content" db:"content"`
 	IsDefault  bool       `json:"is_default" db:"-"`
+	IsActive   bool       `json:"is_active" db:"is_active"`
 	CreatedBy  *string    `json:"created_by,omitempty" db:"created_by"`
 	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
