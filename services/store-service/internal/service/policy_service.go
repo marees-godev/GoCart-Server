@@ -304,17 +304,17 @@ func (s *policyService) mergePoliciesForStore(ctx context.Context, storeID strin
 	merged := make([]*model.StorePolicy, 0, len(policies)+len(defaults))
 	for _, p := range policies {
 		p.IsDefault = false
-		customByType[p.PolicyType] = p
 		if activeOnly && !p.IsActive {
 			continue
 		}
+		customByType[p.PolicyType] = p
 		merged = append(merged, p)
 	}
 	for _, def := range defaults {
 		if _, hasCustom := customByType[def.PolicyType]; hasCustom {
 			continue
 		}
-		if activeOnly && !def.IsActive {
+		if !def.IsActive {
 			continue
 		}
 		def.StoreID = storeID
@@ -383,10 +383,7 @@ func (s *policyService) GetPublicStorePolicyByType(ctx context.Context, storeID,
 	if err != nil {
 		return nil, err
 	}
-	if policy != nil {
-		if !policy.IsActive {
-			return nil, appErrors.NotFound("store policy not available")
-		}
+	if policy != nil && policy.IsActive {
 		policy.IsDefault = false
 		return policy, nil
 	}

@@ -555,13 +555,29 @@ func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
 	customerCtx := auth.WithUser(context.Background(), &auth.UserContext{UserID: "customer-1", Role: auth.RoleCustomer})
 	guestCtx := context.Background()
 
-	// Admin creates an active default PRIVACY_POLICY
+	// Admin creates an active default PRIVACY_POLICY and an active default CANCELLATION_POLICY
 	_, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
 		PolicyType: string(model.PolicyTypePrivacy),
 		Content:    "Platform default privacy policy.",
 	})
 	if err != nil {
 		t.Fatalf("CreateDefaultPolicy failed: %v", err)
+	}
+	defCancel, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
+		PolicyType: string(model.PolicyTypeCancellation),
+		Content:    "Platform default cancellation policy.",
+	})
+	if err != nil {
+		t.Fatalf("CreateDefaultPolicy cancellation failed: %v", err)
+	}
+	inactiveFlag := false
+	inactiveDefTerms, err := svc.CreateDefaultPolicy(adminCtx, dto.CreateDefaultPolicyRequest{
+		PolicyType: string(model.PolicyTypeTermsAndConditions),
+		Content:    "Inactive platform default terms.",
+		IsActive:   &inactiveFlag,
+	})
+	if err != nil {
+		t.Fatalf("CreateDefaultPolicy inactive terms failed: %v", err)
 	}
 
 	// Merchant A creates an active RETURN_POLICY and an inactive REFUND_POLICY
@@ -573,7 +589,6 @@ func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePolicy activeA failed: %v", err)
 	}
-	inactiveFlag := false
 	inactiveA, err := svc.CreatePolicy(ctxA, dto.CreateStorePolicyRequest{
 		StoreID:    publishedStoreA,
 		PolicyType: string(model.PolicyTypeRefund),
@@ -582,6 +597,15 @@ func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("CreatePolicy inactiveA failed: %v", err)
+	}
+	inactiveCancelA, err := svc.CreatePolicy(ctxA, dto.CreateStorePolicyRequest{
+		StoreID:    publishedStoreA,
+		PolicyType: string(model.PolicyTypeCancellation),
+		Content:    "Store A internal draft cancellation policy.",
+		IsActive:   &inactiveFlag,
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy inactiveCancelA failed: %v", err)
 	}
 
 	// Merchant C creates an active policy on an unpublished store
@@ -605,16 +629,30 @@ func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s GetPublicStorePolicies failed: %v", tc.name, err)
 		}
-		if total != 2 || len(list) != 2 {
-			t.Fatalf("%s expected 2 public policies (1 active custom + 1 default), got %d", tc.name, total)
+		if total != 3 || len(list) != 3 {
+			t.Fatalf("%s expected 3 public policies (1 active custom + 2 active defaults), got %d", tc.name, total)
 		}
 		for _, p := range list {
-			if !p.IsActive || p.ID == inactiveA.ID {
+			if !p.IsActive || p.ID == inactiveA.ID || p.ID == inactiveCancelA.ID || p.ID == inactiveDefTerms.ID {
 				t.Errorf("%s leaked inactive policy: %+v", tc.name, p)
 			}
 			if p.StoreID != publishedStoreA {
 				t.Errorf("%s store isolation mismatch: got %s", tc.name, p.StoreID)
 			}
+		}
+
+		// Inactive default TERMS_AND_CONDITIONS is excluded by type and by ID
+		if _, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypeTermsAndConditions)); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+			t.Fatalf("%s expected NOT_FOUND for inactive default policy type, got %v", tc.name, err)
+		}
+		if _, err := svc.GetPolicy(tc.ctx, inactiveDefTerms.ID, publishedStoreA, ""); err == nil || appErrors.AsAppError(err).Code != appErrors.CodeNotFound {
+			t.Fatalf("%s expected NOT_FOUND for inactive default policy by ID, got %v", tc.name, err)
+		}
+
+		// Inactive custom CANCELLATION_POLICY falls back to active default CANCELLATION_POLICY
+		byTypeCancel, err := svc.GetPublicStorePolicyByType(tc.ctx, publishedStoreA, string(model.PolicyTypeCancellation))
+		if err != nil || !byTypeCancel.IsDefault || byTypeCancel.ID != defCancel.ID || byTypeCancel.StoreID != publishedStoreA {
+			t.Fatalf("%s expected fallback to active default CANCELLATION_POLICY, got=%+v err=%v", tc.name, byTypeCancel, err)
 		}
 
 		// Retrieve by type: active custom RETURN_POLICY
@@ -656,9 +694,18 @@ func TestPolicyService_PublicAccessAndIsolation(t *testing.T) {
 		t.Fatalf("expected NOT_FOUND when Merchant B reads Merchant A's inactive policy, got %v", err)
 	}
 
-	// 4. Owning merchant (Merchant A) CAN still view their own inactive policy
+	// 4. Owning merchant (Merchant A) CAN still view their own inactive policies, while inactive defaults remain excluded
 	ownInactive, err := svc.GetPolicy(ctxA, inactiveA.ID, publishedStoreA, "")
 	if err != nil || ownInactive.ID != inactiveA.ID || ownInactive.IsActive {
 		t.Fatalf("expected owner Merchant A to retrieve own inactive policy, got=%+v err=%v", ownInactive, err)
+	}
+	ownerList, ownerTotal, err := svc.ListStorePolicies(ctxA, publishedStoreA, "")
+	if err != nil || ownerTotal != 4 {
+		t.Fatalf("expected owner to see 4 policies (1 active custom, 2 inactive custom, 1 active default), got total=%d err=%v", ownerTotal, err)
+	}
+	for _, p := range ownerList {
+		if p.ID == inactiveDefTerms.ID {
+			t.Errorf("owner ListStorePolicies leaked inactive default policy: %+v", p)
+		}
 	}
 }
