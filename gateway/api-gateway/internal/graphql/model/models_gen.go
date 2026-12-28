@@ -231,6 +231,7 @@ type CreateCouponInput struct {
 type CreateDefaultPolicyInput struct {
 	PolicyType StorePolicyType `json:"policyType"`
 	Content    string          `json:"content"`
+	IsActive   *bool           `json:"isActive,omitempty"`
 }
 
 type CreateDeliveryInput struct {
@@ -333,6 +334,7 @@ type CreateStorePolicyInput struct {
 	StoreID    string          `json:"storeId"`
 	PolicyType StorePolicyType `json:"policyType"`
 	Content    string          `json:"content"`
+	IsActive   *bool           `json:"isActive,omitempty"`
 }
 
 type CreateWarehouseInput struct {
@@ -1399,6 +1401,7 @@ type StorePolicy struct {
 	PolicyType StorePolicyType `json:"policyType"`
 	Content    string          `json:"content"`
 	IsDefault  bool            `json:"isDefault"`
+	IsActive   bool            `json:"isActive"`
 	CreatedAt  string          `json:"createdAt"`
 	UpdatedAt  string          `json:"updatedAt"`
 }
@@ -1479,6 +1482,7 @@ type UpdateDefaultPolicyInput struct {
 	ID         string           `json:"id"`
 	PolicyType *StorePolicyType `json:"policyType,omitempty"`
 	Content    *string          `json:"content,omitempty"`
+	IsActive   *bool            `json:"isActive,omitempty"`
 }
 
 type UpdateDeliveryPartnerProfileInput struct {
@@ -1568,6 +1572,7 @@ type UpdateStorePolicyInput struct {
 	StoreID    *string          `json:"storeId,omitempty"`
 	PolicyType *StorePolicyType `json:"policyType,omitempty"`
 	Content    *string          `json:"content,omitempty"`
+	IsActive   *bool            `json:"isActive,omitempty"`
 }
 
 type UpdateUserInput struct {

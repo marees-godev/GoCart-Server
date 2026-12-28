@@ -12,6 +12,7 @@ type CreateStorePolicyRequest struct {
 	MerchantID string
 	PolicyType string
 	Content    string
+	IsActive   *bool
 }
 
 type UpdateStorePolicyRequest struct {
@@ -20,12 +21,14 @@ type UpdateStorePolicyRequest struct {
 	MerchantID string
 	PolicyType *string
 	Content    *string
+	IsActive   *bool
 }
 
 type CreateDefaultPolicyRequest struct {
 	AdminID    string
 	PolicyType string
 	Content    string
+	IsActive   *bool
 }
 
 type UpdateDefaultPolicyRequest struct {
@@ -33,6 +36,7 @@ type UpdateDefaultPolicyRequest struct {
 	AdminID    string
 	PolicyType *string
 	Content    *string
+	IsActive   *bool
 }
 
 func ToStorePolicyPB(p *model.StorePolicy) *storepb.StorePolicy {
@@ -47,5 +51,6 @@ func ToStorePolicyPB(p *model.StorePolicy) *storepb.StorePolicy {
 		CreatedAt:  p.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:  p.UpdatedAt.UTC().Format(time.RFC3339),
 		IsDefault:  p.IsDefault,
+		IsActive:   p.IsActive,
 	}
 }

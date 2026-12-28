@@ -604,6 +604,7 @@ func (r *mutationResolver) CreateStorePolicy(ctx context.Context, input model.Cr
 		MerchantId: merchantID,
 		PolicyType: string(input.PolicyType),
 		Content:    input.Content,
+		IsActive:   input.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
@@ -632,6 +633,7 @@ func (r *mutationResolver) UpdateStorePolicy(ctx context.Context, input model.Up
 		StoreId:    storeID,
 		MerchantId: merchantID,
 		Content:    input.Content,
+		IsActive:   input.IsActive,
 	}
 	if input.PolicyType != nil {
 		pt := string(*input.PolicyType)
@@ -694,6 +696,7 @@ func (r *mutationResolver) CreateDefaultPolicy(ctx context.Context, input model.
 		AdminId:    userCtx.UserID,
 		PolicyType: string(input.PolicyType),
 		Content:    input.Content,
+		IsActive:   input.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)
@@ -717,9 +720,10 @@ func (r *mutationResolver) UpdateDefaultPolicy(ctx context.Context, input model.
 	}
 
 	req := &storepb.UpdateDefaultPolicyRequest{
-		Id:      input.ID,
-		AdminId: userCtx.UserID,
-		Content: input.Content,
+		Id:       input.ID,
+		AdminId:  userCtx.UserID,
+		Content:  input.Content,
+		IsActive: input.IsActive,
 	}
 	if input.PolicyType != nil {
 		pt := string(*input.PolicyType)
@@ -1120,6 +1124,47 @@ func (r *queryResolver) StorePolicies(ctx context.Context, storeID string) (*mod
 		Policies: policies,
 		Total:    int(res.GetTotal()),
 	}, nil
+}
+
+// PublicStorePolicies is the resolver for the publicStorePolicies field.
+func (r *queryResolver) PublicStorePolicies(ctx context.Context, storeID string) (*model.StorePolicyList, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.GetPublicStorePolicies(ctx, &storepb.GetPublicStorePoliciesRequest{
+		StoreId: storeID,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	policies := make([]*model.StorePolicy, 0, len(res.GetPolicies()))
+	for _, p := range res.GetPolicies() {
+		policies = append(policies, maps.MapStorePolicy(p))
+	}
+	return &model.StorePolicyList{
+		Policies: policies,
+		Total:    int(res.GetTotal()),
+	}, nil
+}
+
+// PublicStorePolicy is the resolver for the publicStorePolicy field.
+func (r *queryResolver) PublicStorePolicy(ctx context.Context, storeID string, policyType model.StorePolicyType) (*model.StorePolicy, error) {
+	storeClient, err := r.getStoreClient()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := storeClient.GetPublicStorePolicyByType(ctx, &storepb.GetPublicStorePolicyByTypeRequest{
+		StoreId:    storeID,
+		PolicyType: string(policyType),
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+	return maps.MapStorePolicy(res.GetPolicy()), nil
 }
 
 // DefaultPolicies is the resolver for the defaultPolicies field.

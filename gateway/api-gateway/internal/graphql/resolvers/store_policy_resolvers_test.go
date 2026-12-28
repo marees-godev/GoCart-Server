@@ -33,12 +33,17 @@ func (s *stubPolicyStoreClient) GetStore(_ context.Context, in *storepb.GetStore
 
 func (s *stubPolicyStoreClient) CreateStorePolicy(_ context.Context, in *storepb.CreateStorePolicyRequest, _ ...grpc.CallOption) (*storepb.StorePolicyResponse, error) {
 	id := uuid.NewString()
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
+	}
 	p := &storepb.StorePolicy{
 		Id:         id,
 		StoreId:    in.StoreId,
 		PolicyType: in.PolicyType,
 		Content:    in.Content,
 		IsDefault:  false,
+		IsActive:   isActive,
 		CreatedAt:  "2026-12-23T00:00:00Z",
 		UpdatedAt:  "2026-12-23T00:00:00Z",
 	}
@@ -99,13 +104,39 @@ func (s *stubPolicyStoreClient) ListStorePolicies(_ context.Context, in *storepb
 	return &storepb.ListStorePoliciesResponse{Policies: list, Total: int32(len(list))}, nil
 }
 
+func (s *stubPolicyStoreClient) GetPublicStorePolicies(ctx context.Context, in *storepb.GetPublicStorePoliciesRequest, _ ...grpc.CallOption) (*storepb.ListStorePoliciesResponse, error) {
+	return s.ListStorePolicies(ctx, &storepb.ListStorePoliciesRequest{StoreId: in.StoreId})
+}
+
+func (s *stubPolicyStoreClient) GetPublicStorePolicyByType(_ context.Context, in *storepb.GetPublicStorePolicyByTypeRequest, _ ...grpc.CallOption) (*storepb.StorePolicyResponse, error) {
+	for _, p := range s.policies {
+		if p.StoreId == in.StoreId && p.PolicyType == in.PolicyType && p.IsActive {
+			return &storepb.StorePolicyResponse{Policy: p}, nil
+		}
+	}
+	for _, dp := range s.defaultPolicies {
+		if dp.PolicyType == in.PolicyType && dp.IsActive {
+			cp := proto.Clone(dp).(*storepb.StorePolicy)
+			cp.StoreId = in.StoreId
+			cp.IsDefault = true
+			return &storepb.StorePolicyResponse{Policy: cp}, nil
+		}
+	}
+	return nil, status.Error(codes.NotFound, "store policy not found")
+}
+
 func (s *stubPolicyStoreClient) CreateDefaultPolicy(_ context.Context, in *storepb.CreateDefaultPolicyRequest, _ ...grpc.CallOption) (*storepb.StorePolicyResponse, error) {
 	id := uuid.NewString()
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
+	}
 	p := &storepb.StorePolicy{
 		Id:         id,
 		PolicyType: in.PolicyType,
 		Content:    in.Content,
 		IsDefault:  true,
+		IsActive:   isActive,
 		CreatedAt:  "2026-12-23T00:00:00Z",
 		UpdatedAt:  "2026-12-23T00:00:00Z",
 	}
@@ -179,6 +210,17 @@ func TestStorePolicyResolvers_CRUDAndOwnership(t *testing.T) {
 	})
 	if err != nil || !defPolicy.IsDefault {
 		t.Fatalf("CreateDefaultPolicy failed: policy=%+v err=%v", defPolicy, err)
+	}
+
+	// Store has no store-specific policies -> guest and customer see default policy fallback via publicStorePolicies and publicStorePolicy
+	guestCtx := context.Background()
+	pubGuestList, err := qry.PublicStorePolicies(guestCtx, storeID)
+	if err != nil || pubGuestList.Total != 1 || !pubGuestList.Policies[0].IsDefault {
+		t.Fatalf("expected guest PublicStorePolicies fallback, got=%+v err=%v", pubGuestList, err)
+	}
+	pubCustByType, err := qry.PublicStorePolicy(customerCtx, storeID, model.StorePolicyTypeReturnPolicy)
+	if err != nil || !pubCustByType.IsDefault || pubCustByType.StoreID != storeID {
+		t.Fatalf("expected customer PublicStorePolicy fallback, got=%+v err=%v", pubCustByType, err)
 	}
 
 	// Store has no store-specific policies -> user sees default policy fallback

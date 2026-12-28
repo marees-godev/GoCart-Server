@@ -24,6 +24,7 @@ func (h *StoreGRPCHandler) CreateStorePolicy(ctx context.Context, req *storepb.C
 		MerchantID: merchantID,
 		PolicyType: req.PolicyType,
 		Content:    req.Content,
+		IsActive:   req.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.ToGRPCError(err)
@@ -49,6 +50,7 @@ func (h *StoreGRPCHandler) UpdateStorePolicy(ctx context.Context, req *storepb.U
 		MerchantID: merchantID,
 		PolicyType: req.PolicyType,
 		Content:    req.Content,
+		IsActive:   req.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.ToGRPCError(err)
@@ -135,6 +137,7 @@ func (h *StoreGRPCHandler) CreateDefaultPolicy(ctx context.Context, req *storepb
 		AdminID:    adminID,
 		PolicyType: req.PolicyType,
 		Content:    req.Content,
+		IsActive:   req.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.ToGRPCError(err)
@@ -159,6 +162,7 @@ func (h *StoreGRPCHandler) UpdateDefaultPolicy(ctx context.Context, req *storepb
 		AdminID:    adminID,
 		PolicyType: req.PolicyType,
 		Content:    req.Content,
+		IsActive:   req.IsActive,
 	})
 	if err != nil {
 		return nil, grpcclient.ToGRPCError(err)
@@ -207,5 +211,47 @@ func (h *StoreGRPCHandler) ListDefaultPolicies(ctx context.Context, req *storepb
 	return &storepb.ListStorePoliciesResponse{
 		Policies: pbPolicies,
 		Total:    int32(total),
+	}, nil
+}
+
+func (h *StoreGRPCHandler) GetPublicStorePolicies(ctx context.Context, req *storepb.GetPublicStorePoliciesRequest) (*storepb.ListStorePoliciesResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	if h.policyService == nil {
+		return nil, status.Error(codes.Internal, "policy service is not configured")
+	}
+
+	policies, total, err := h.policyService.GetPublicStorePolicies(ctx, req.StoreId)
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+
+	pbPolicies := make([]*storepb.StorePolicy, len(policies))
+	for i, p := range policies {
+		pbPolicies[i] = dto.ToStorePolicyPB(p)
+	}
+
+	return &storepb.ListStorePoliciesResponse{
+		Policies: pbPolicies,
+		Total:    int32(total),
+	}, nil
+}
+
+func (h *StoreGRPCHandler) GetPublicStorePolicyByType(ctx context.Context, req *storepb.GetPublicStorePolicyByTypeRequest) (*storepb.StorePolicyResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	if h.policyService == nil {
+		return nil, status.Error(codes.Internal, "policy service is not configured")
+	}
+
+	policy, err := h.policyService.GetPublicStorePolicyByType(ctx, req.StoreId, req.PolicyType)
+	if err != nil {
+		return nil, grpcclient.ToGRPCError(err)
+	}
+
+	return &storepb.StorePolicyResponse{
+		Policy: dto.ToStorePolicyPB(policy),
 	}, nil
 }

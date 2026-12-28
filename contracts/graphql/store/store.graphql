@@ -9,6 +9,8 @@ extend type Query {
   storeAnalytics(storeId: ID!, startDate: String, endDate: String): StoreAnalytics! @auth(requires: [MERCHANT, ADMIN])
   storePolicy(id: ID!, storeId: ID): StorePolicy
   storePolicies(storeId: ID!): StorePolicyList!
+  publicStorePolicies(storeId: ID!): StorePolicyList!
+  publicStorePolicy(storeId: ID!, policyType: StorePolicyType!): StorePolicy
   defaultPolicies: StorePolicyList! @auth(requires: [ADMIN])
 }
 
@@ -268,6 +270,7 @@ type StorePolicy {
   policyType: StorePolicyType!
   content: String!
   isDefault: Boolean!
+  isActive: Boolean!
   createdAt: String!
   updatedAt: String!
 }
@@ -286,6 +289,7 @@ input CreateStorePolicyInput {
   storeId: ID!
   policyType: StorePolicyType!
   content: String!
+  isActive: Boolean = true
 }
 
 input UpdateStorePolicyInput {
@@ -293,15 +297,18 @@ input UpdateStorePolicyInput {
   storeId: ID
   policyType: StorePolicyType
   content: String
+  isActive: Boolean
 }
 
 input CreateDefaultPolicyInput {
   policyType: StorePolicyType!
   content: String!
+  isActive: Boolean = true
 }
 
 input UpdateDefaultPolicyInput {
   id: ID!
   policyType: StorePolicyType
   content: String
+  isActive: Boolean
 }

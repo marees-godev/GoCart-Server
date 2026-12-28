@@ -37,6 +37,8 @@ service StoreService {
   rpc UpdateDefaultPolicy (UpdateDefaultPolicyRequest) returns (StorePolicyResponse);
   rpc DeleteDefaultPolicy (DeleteDefaultPolicyRequest) returns (DeleteStorePolicyResponse);
   rpc ListDefaultPolicies (ListDefaultPoliciesRequest) returns (ListStorePoliciesResponse);
+  rpc GetPublicStorePolicies (GetPublicStorePoliciesRequest) returns (ListStorePoliciesResponse);
+  rpc GetPublicStorePolicyByType (GetPublicStorePolicyByTypeRequest) returns (StorePolicyResponse);
 }
 
 message Store {
@@ -361,6 +363,7 @@ message StorePolicy {
   string created_at = 5;
   string updated_at = 6;
   bool is_default = 7;
+  bool is_active = 8;
 }
 
 message CreateStorePolicyRequest {
@@ -368,6 +371,7 @@ message CreateStorePolicyRequest {
   string merchant_id = 2;
   string policy_type = 3;
   string content = 4;
+  optional bool is_active = 5;
 }
 
 message UpdateStorePolicyRequest {
@@ -376,6 +380,7 @@ message UpdateStorePolicyRequest {
   string merchant_id = 3;
   optional string policy_type = 4;
   optional string content = 5;
+  optional bool is_active = 6;
 }
 
 message DeleteStorePolicyRequest {
@@ -413,6 +418,7 @@ message CreateDefaultPolicyRequest {
   string admin_id = 1;
   string policy_type = 2;
   string content = 3;
+  optional bool is_active = 4;
 }
 
 message UpdateDefaultPolicyRequest {
@@ -420,6 +426,7 @@ message UpdateDefaultPolicyRequest {
   string admin_id = 2;
   optional string policy_type = 3;
   optional string content = 4;
+  optional bool is_active = 5;
 }
 
 message DeleteDefaultPolicyRequest {
@@ -428,6 +435,15 @@ message DeleteDefaultPolicyRequest {
 }
 
 message ListDefaultPoliciesRequest {}
+
+message GetPublicStorePoliciesRequest {
+  string store_id = 1;
+}
+
+message GetPublicStorePolicyByTypeRequest {
+  string store_id = 1;
+  string policy_type = 2;
+}
 
 
 

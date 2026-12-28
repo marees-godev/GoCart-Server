@@ -3094,6 +3094,7 @@ type StorePolicy struct {
 	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt     string                 `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	IsDefault     bool                   `protobuf:"varint,7,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"`
+	IsActive      bool                   `protobuf:"varint,8,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3177,12 +3178,20 @@ func (x *StorePolicy) GetIsDefault() bool {
 	return false
 }
 
+func (x *StorePolicy) GetIsActive() bool {
+	if x != nil {
+		return x.IsActive
+	}
+	return false
+}
+
 type CreateStorePolicyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
 	MerchantId    string                 `protobuf:"bytes,2,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
 	PolicyType    string                 `protobuf:"bytes,3,opt,name=policy_type,json=policyType,proto3" json:"policy_type,omitempty"`
 	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	IsActive      *bool                  `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3,oneof" json:"is_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3245,6 +3254,13 @@ func (x *CreateStorePolicyRequest) GetContent() string {
 	return ""
 }
 
+func (x *CreateStorePolicyRequest) GetIsActive() bool {
+	if x != nil && x.IsActive != nil {
+		return *x.IsActive
+	}
+	return false
+}
+
 type UpdateStorePolicyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -3252,6 +3268,7 @@ type UpdateStorePolicyRequest struct {
 	MerchantId    string                 `protobuf:"bytes,3,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
 	PolicyType    *string                `protobuf:"bytes,4,opt,name=policy_type,json=policyType,proto3,oneof" json:"policy_type,omitempty"`
 	Content       *string                `protobuf:"bytes,5,opt,name=content,proto3,oneof" json:"content,omitempty"`
+	IsActive      *bool                  `protobuf:"varint,6,opt,name=is_active,json=isActive,proto3,oneof" json:"is_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3319,6 +3336,13 @@ func (x *UpdateStorePolicyRequest) GetContent() string {
 		return *x.Content
 	}
 	return ""
+}
+
+func (x *UpdateStorePolicyRequest) GetIsActive() bool {
+	if x != nil && x.IsActive != nil {
+		return *x.IsActive
+	}
+	return false
 }
 
 type DeleteStorePolicyRequest struct {
@@ -3646,6 +3670,7 @@ type CreateDefaultPolicyRequest struct {
 	AdminId       string                 `protobuf:"bytes,1,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
 	PolicyType    string                 `protobuf:"bytes,2,opt,name=policy_type,json=policyType,proto3" json:"policy_type,omitempty"`
 	Content       string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	IsActive      *bool                  `protobuf:"varint,4,opt,name=is_active,json=isActive,proto3,oneof" json:"is_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3701,12 +3726,20 @@ func (x *CreateDefaultPolicyRequest) GetContent() string {
 	return ""
 }
 
+func (x *CreateDefaultPolicyRequest) GetIsActive() bool {
+	if x != nil && x.IsActive != nil {
+		return *x.IsActive
+	}
+	return false
+}
+
 type UpdateDefaultPolicyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	AdminId       string                 `protobuf:"bytes,2,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
 	PolicyType    *string                `protobuf:"bytes,3,opt,name=policy_type,json=policyType,proto3,oneof" json:"policy_type,omitempty"`
 	Content       *string                `protobuf:"bytes,4,opt,name=content,proto3,oneof" json:"content,omitempty"`
+	IsActive      *bool                  `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3,oneof" json:"is_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3767,6 +3800,13 @@ func (x *UpdateDefaultPolicyRequest) GetContent() string {
 		return *x.Content
 	}
 	return ""
+}
+
+func (x *UpdateDefaultPolicyRequest) GetIsActive() bool {
+	if x != nil && x.IsActive != nil {
+		return *x.IsActive
+	}
+	return false
 }
 
 type DeleteDefaultPolicyRequest struct {
@@ -3855,6 +3895,102 @@ func (x *ListDefaultPoliciesRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListDefaultPoliciesRequest.ProtoReflect.Descriptor instead.
 func (*ListDefaultPoliciesRequest) Descriptor() ([]byte, []int) {
 	return file_contracts_protobuf_store_store_proto_rawDescGZIP(), []int{58}
+}
+
+type GetPublicStorePoliciesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPublicStorePoliciesRequest) Reset() {
+	*x = GetPublicStorePoliciesRequest{}
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPublicStorePoliciesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPublicStorePoliciesRequest) ProtoMessage() {}
+
+func (x *GetPublicStorePoliciesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPublicStorePoliciesRequest.ProtoReflect.Descriptor instead.
+func (*GetPublicStorePoliciesRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_store_store_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *GetPublicStorePoliciesRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+type GetPublicStorePolicyByTypeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	PolicyType    string                 `protobuf:"bytes,2,opt,name=policy_type,json=policyType,proto3" json:"policy_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPublicStorePolicyByTypeRequest) Reset() {
+	*x = GetPublicStorePolicyByTypeRequest{}
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPublicStorePolicyByTypeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPublicStorePolicyByTypeRequest) ProtoMessage() {}
+
+func (x *GetPublicStorePolicyByTypeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_store_store_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPublicStorePolicyByTypeRequest.ProtoReflect.Descriptor instead.
+func (*GetPublicStorePolicyByTypeRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_store_store_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *GetPublicStorePolicyByTypeRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *GetPublicStorePolicyByTypeRequest) GetPolicyType() string {
+	if x != nil {
+		return x.PolicyType
+	}
+	return ""
 }
 
 var File_contracts_protobuf_store_store_proto protoreflect.FileDescriptor
@@ -4157,7 +4293,7 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\x13RedeemCouponRequest\x12\x19\n" +
 	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12!\n" +
-	"\forder_amount\x18\x03 \x01(\x01R\vorderAmount\"\xd0\x01\n" +
+	"\forder_amount\x18\x03 \x01(\x01R\vorderAmount\"\xed\x01\n" +
 	"\vStorePolicy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x1f\n" +
@@ -4169,14 +4305,18 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x06 \x01(\tR\tupdatedAt\x12\x1d\n" +
 	"\n" +
-	"is_default\x18\a \x01(\bR\tisDefault\"\x91\x01\n" +
+	"is_default\x18\a \x01(\bR\tisDefault\x12\x1b\n" +
+	"\tis_active\x18\b \x01(\bR\bisActive\"\xc1\x01\n" +
 	"\x18CreateStorePolicyRequest\x12\x19\n" +
 	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\tR\n" +
 	"merchantId\x12\x1f\n" +
 	"\vpolicy_type\x18\x03 \x01(\tR\n" +
 	"policyType\x12\x18\n" +
-	"\acontent\x18\x04 \x01(\tR\acontent\"\xc7\x01\n" +
+	"\acontent\x18\x04 \x01(\tR\acontent\x12 \n" +
+	"\tis_active\x18\x05 \x01(\bH\x00R\bisActive\x88\x01\x01B\f\n" +
+	"\n" +
+	"_is_active\"\xf7\x01\n" +
 	"\x18UpdateStorePolicyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x1f\n" +
@@ -4184,10 +4324,13 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"merchantId\x12$\n" +
 	"\vpolicy_type\x18\x04 \x01(\tH\x00R\n" +
 	"policyType\x88\x01\x01\x12\x1d\n" +
-	"\acontent\x18\x05 \x01(\tH\x01R\acontent\x88\x01\x01B\x0e\n" +
+	"\acontent\x18\x05 \x01(\tH\x01R\acontent\x88\x01\x01\x12 \n" +
+	"\tis_active\x18\x06 \x01(\bH\x02R\bisActive\x88\x01\x01B\x0e\n" +
 	"\f_policy_typeB\n" +
 	"\n" +
-	"\b_content\"f\n" +
+	"\b_contentB\f\n" +
+	"\n" +
+	"_is_active\"f\n" +
 	"\x18DeleteStorePolicyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstore_id\x18\x02 \x01(\tR\astoreId\x12\x1f\n" +
@@ -4209,25 +4352,37 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\bpolicies\x18\x01 \x03(\v2\x1c.gocart.store.v1.StorePolicyR\bpolicies\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\"K\n" +
 	"\x13StorePolicyResponse\x124\n" +
-	"\x06policy\x18\x01 \x01(\v2\x1c.gocart.store.v1.StorePolicyR\x06policy\"r\n" +
+	"\x06policy\x18\x01 \x01(\v2\x1c.gocart.store.v1.StorePolicyR\x06policy\"\xa2\x01\n" +
 	"\x1aCreateDefaultPolicyRequest\x12\x19\n" +
 	"\badmin_id\x18\x01 \x01(\tR\aadminId\x12\x1f\n" +
 	"\vpolicy_type\x18\x02 \x01(\tR\n" +
 	"policyType\x12\x18\n" +
-	"\acontent\x18\x03 \x01(\tR\acontent\"\xa8\x01\n" +
+	"\acontent\x18\x03 \x01(\tR\acontent\x12 \n" +
+	"\tis_active\x18\x04 \x01(\bH\x00R\bisActive\x88\x01\x01B\f\n" +
+	"\n" +
+	"_is_active\"\xd8\x01\n" +
 	"\x1aUpdateDefaultPolicyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\badmin_id\x18\x02 \x01(\tR\aadminId\x12$\n" +
 	"\vpolicy_type\x18\x03 \x01(\tH\x00R\n" +
 	"policyType\x88\x01\x01\x12\x1d\n" +
-	"\acontent\x18\x04 \x01(\tH\x01R\acontent\x88\x01\x01B\x0e\n" +
+	"\acontent\x18\x04 \x01(\tH\x01R\acontent\x88\x01\x01\x12 \n" +
+	"\tis_active\x18\x05 \x01(\bH\x02R\bisActive\x88\x01\x01B\x0e\n" +
 	"\f_policy_typeB\n" +
 	"\n" +
-	"\b_content\"G\n" +
+	"\b_contentB\f\n" +
+	"\n" +
+	"_is_active\"G\n" +
 	"\x1aDeleteDefaultPolicyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\badmin_id\x18\x02 \x01(\tR\aadminId\"\x1c\n" +
-	"\x1aListDefaultPoliciesRequest2\x82\x18\n" +
+	"\x1aListDefaultPoliciesRequest\":\n" +
+	"\x1dGetPublicStorePoliciesRequest\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\"_\n" +
+	"!GetPublicStorePolicyByTypeRequest\x12\x19\n" +
+	"\bstore_id\x18\x01 \x01(\tR\astoreId\x12\x1f\n" +
+	"\vpolicy_type\x18\x02 \x01(\tR\n" +
+	"policyType2\xf0\x19\n" +
 	"\fStoreService\x12O\n" +
 	"\bGetStore\x12 .gocart.store.v1.GetStoreRequest\x1a!.gocart.store.v1.GetStoreResponse\x12U\n" +
 	"\n" +
@@ -4262,7 +4417,9 @@ const file_contracts_protobuf_store_store_proto_rawDesc = "" +
 	"\x13CreateDefaultPolicy\x12+.gocart.store.v1.CreateDefaultPolicyRequest\x1a$.gocart.store.v1.StorePolicyResponse\x12h\n" +
 	"\x13UpdateDefaultPolicy\x12+.gocart.store.v1.UpdateDefaultPolicyRequest\x1a$.gocart.store.v1.StorePolicyResponse\x12n\n" +
 	"\x13DeleteDefaultPolicy\x12+.gocart.store.v1.DeleteDefaultPolicyRequest\x1a*.gocart.store.v1.DeleteStorePolicyResponse\x12n\n" +
-	"\x13ListDefaultPolicies\x12+.gocart.store.v1.ListDefaultPoliciesRequest\x1a*.gocart.store.v1.ListStorePoliciesResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/store;storeb\x06proto3"
+	"\x13ListDefaultPolicies\x12+.gocart.store.v1.ListDefaultPoliciesRequest\x1a*.gocart.store.v1.ListStorePoliciesResponse\x12t\n" +
+	"\x16GetPublicStorePolicies\x12..gocart.store.v1.GetPublicStorePoliciesRequest\x1a*.gocart.store.v1.ListStorePoliciesResponse\x12v\n" +
+	"\x1aGetPublicStorePolicyByType\x122.gocart.store.v1.GetPublicStorePolicyByTypeRequest\x1a$.gocart.store.v1.StorePolicyResponseBFZDgithub.com/marees-godev/GoCart-Server/contracts/protobuf/store;storeb\x06proto3"
 
 var (
 	file_contracts_protobuf_store_store_proto_rawDescOnce sync.Once
@@ -4276,67 +4433,69 @@ func file_contracts_protobuf_store_store_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_store_store_proto_rawDescData
 }
 
-var file_contracts_protobuf_store_store_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
+var file_contracts_protobuf_store_store_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_contracts_protobuf_store_store_proto_goTypes = []any{
-	(*Store)(nil),                      // 0: gocart.store.v1.Store
-	(*GetStoreRequest)(nil),            // 1: gocart.store.v1.GetStoreRequest
-	(*GetStoreResponse)(nil),           // 2: gocart.store.v1.GetStoreResponse
-	(*ListStoresRequest)(nil),          // 3: gocart.store.v1.ListStoresRequest
-	(*ListStoresResponse)(nil),         // 4: gocart.store.v1.ListStoresResponse
-	(*CreateStoreRequest)(nil),         // 5: gocart.store.v1.CreateStoreRequest
-	(*CreateStoreResponse)(nil),        // 6: gocart.store.v1.CreateStoreResponse
-	(*UpdateStoreRequest)(nil),         // 7: gocart.store.v1.UpdateStoreRequest
-	(*UpdateStoreResponse)(nil),        // 8: gocart.store.v1.UpdateStoreResponse
-	(*GetUploadUrlRequest)(nil),        // 9: gocart.store.v1.GetUploadUrlRequest
-	(*GetUploadUrlResponse)(nil),       // 10: gocart.store.v1.GetUploadUrlResponse
-	(*SubmitStoreRequest)(nil),         // 11: gocart.store.v1.SubmitStoreRequest
-	(*SubmitStoreResponse)(nil),        // 12: gocart.store.v1.SubmitStoreResponse
-	(*ApproveStoreRequest)(nil),        // 13: gocart.store.v1.ApproveStoreRequest
-	(*ApproveStoreResponse)(nil),       // 14: gocart.store.v1.ApproveStoreResponse
-	(*RejectStoreRequest)(nil),         // 15: gocart.store.v1.RejectStoreRequest
-	(*RejectStoreResponse)(nil),        // 16: gocart.store.v1.RejectStoreResponse
-	(*SubmitKYCRequest)(nil),           // 17: gocart.store.v1.SubmitKYCRequest
-	(*SubmitKYCResponse)(nil),          // 18: gocart.store.v1.SubmitKYCResponse
-	(*PublishStoreRequest)(nil),        // 19: gocart.store.v1.PublishStoreRequest
-	(*PublishStoreResponse)(nil),       // 20: gocart.store.v1.PublishStoreResponse
-	(*UnpublishStoreRequest)(nil),      // 21: gocart.store.v1.UnpublishStoreRequest
-	(*UnpublishStoreResponse)(nil),     // 22: gocart.store.v1.UnpublishStoreResponse
-	(*SuspendStoreRequest)(nil),        // 23: gocart.store.v1.SuspendStoreRequest
-	(*SuspendStoreResponse)(nil),       // 24: gocart.store.v1.SuspendStoreResponse
-	(*UnsuspendStoreRequest)(nil),      // 25: gocart.store.v1.UnsuspendStoreRequest
-	(*UnsuspendStoreResponse)(nil),     // 26: gocart.store.v1.UnsuspendStoreResponse
-	(*StoreAppeal)(nil),                // 27: gocart.store.v1.StoreAppeal
-	(*AppealStoreRequest)(nil),         // 28: gocart.store.v1.AppealStoreRequest
-	(*AppealStoreResponse)(nil),        // 29: gocart.store.v1.AppealStoreResponse
-	(*GetStoreAppealsRequest)(nil),     // 30: gocart.store.v1.GetStoreAppealsRequest
-	(*GetStoreAppealsResponse)(nil),    // 31: gocart.store.v1.GetStoreAppealsResponse
-	(*CloseStoreRequest)(nil),          // 32: gocart.store.v1.CloseStoreRequest
-	(*CloseStoreResponse)(nil),         // 33: gocart.store.v1.CloseStoreResponse
-	(*Coupon)(nil),                     // 34: gocart.store.v1.Coupon
-	(*CreateCouponRequest)(nil),        // 35: gocart.store.v1.CreateCouponRequest
-	(*UpdateCouponRequest)(nil),        // 36: gocart.store.v1.UpdateCouponRequest
-	(*DeleteCouponRequest)(nil),        // 37: gocart.store.v1.DeleteCouponRequest
-	(*DeleteCouponResponse)(nil),       // 38: gocart.store.v1.DeleteCouponResponse
-	(*GetCouponRequest)(nil),           // 39: gocart.store.v1.GetCouponRequest
-	(*ListStoreCouponsRequest)(nil),    // 40: gocart.store.v1.ListStoreCouponsRequest
-	(*ListStoreCouponsResponse)(nil),   // 41: gocart.store.v1.ListStoreCouponsResponse
-	(*CouponResponse)(nil),             // 42: gocart.store.v1.CouponResponse
-	(*ValidateCouponRequest)(nil),      // 43: gocart.store.v1.ValidateCouponRequest
-	(*ValidateCouponResponse)(nil),     // 44: gocart.store.v1.ValidateCouponResponse
-	(*RedeemCouponRequest)(nil),        // 45: gocart.store.v1.RedeemCouponRequest
-	(*StorePolicy)(nil),                // 46: gocart.store.v1.StorePolicy
-	(*CreateStorePolicyRequest)(nil),   // 47: gocart.store.v1.CreateStorePolicyRequest
-	(*UpdateStorePolicyRequest)(nil),   // 48: gocart.store.v1.UpdateStorePolicyRequest
-	(*DeleteStorePolicyRequest)(nil),   // 49: gocart.store.v1.DeleteStorePolicyRequest
-	(*DeleteStorePolicyResponse)(nil),  // 50: gocart.store.v1.DeleteStorePolicyResponse
-	(*GetStorePolicyRequest)(nil),      // 51: gocart.store.v1.GetStorePolicyRequest
-	(*ListStorePoliciesRequest)(nil),   // 52: gocart.store.v1.ListStorePoliciesRequest
-	(*ListStorePoliciesResponse)(nil),  // 53: gocart.store.v1.ListStorePoliciesResponse
-	(*StorePolicyResponse)(nil),        // 54: gocart.store.v1.StorePolicyResponse
-	(*CreateDefaultPolicyRequest)(nil), // 55: gocart.store.v1.CreateDefaultPolicyRequest
-	(*UpdateDefaultPolicyRequest)(nil), // 56: gocart.store.v1.UpdateDefaultPolicyRequest
-	(*DeleteDefaultPolicyRequest)(nil), // 57: gocart.store.v1.DeleteDefaultPolicyRequest
-	(*ListDefaultPoliciesRequest)(nil), // 58: gocart.store.v1.ListDefaultPoliciesRequest
+	(*Store)(nil),                             // 0: gocart.store.v1.Store
+	(*GetStoreRequest)(nil),                   // 1: gocart.store.v1.GetStoreRequest
+	(*GetStoreResponse)(nil),                  // 2: gocart.store.v1.GetStoreResponse
+	(*ListStoresRequest)(nil),                 // 3: gocart.store.v1.ListStoresRequest
+	(*ListStoresResponse)(nil),                // 4: gocart.store.v1.ListStoresResponse
+	(*CreateStoreRequest)(nil),                // 5: gocart.store.v1.CreateStoreRequest
+	(*CreateStoreResponse)(nil),               // 6: gocart.store.v1.CreateStoreResponse
+	(*UpdateStoreRequest)(nil),                // 7: gocart.store.v1.UpdateStoreRequest
+	(*UpdateStoreResponse)(nil),               // 8: gocart.store.v1.UpdateStoreResponse
+	(*GetUploadUrlRequest)(nil),               // 9: gocart.store.v1.GetUploadUrlRequest
+	(*GetUploadUrlResponse)(nil),              // 10: gocart.store.v1.GetUploadUrlResponse
+	(*SubmitStoreRequest)(nil),                // 11: gocart.store.v1.SubmitStoreRequest
+	(*SubmitStoreResponse)(nil),               // 12: gocart.store.v1.SubmitStoreResponse
+	(*ApproveStoreRequest)(nil),               // 13: gocart.store.v1.ApproveStoreRequest
+	(*ApproveStoreResponse)(nil),              // 14: gocart.store.v1.ApproveStoreResponse
+	(*RejectStoreRequest)(nil),                // 15: gocart.store.v1.RejectStoreRequest
+	(*RejectStoreResponse)(nil),               // 16: gocart.store.v1.RejectStoreResponse
+	(*SubmitKYCRequest)(nil),                  // 17: gocart.store.v1.SubmitKYCRequest
+	(*SubmitKYCResponse)(nil),                 // 18: gocart.store.v1.SubmitKYCResponse
+	(*PublishStoreRequest)(nil),               // 19: gocart.store.v1.PublishStoreRequest
+	(*PublishStoreResponse)(nil),              // 20: gocart.store.v1.PublishStoreResponse
+	(*UnpublishStoreRequest)(nil),             // 21: gocart.store.v1.UnpublishStoreRequest
+	(*UnpublishStoreResponse)(nil),            // 22: gocart.store.v1.UnpublishStoreResponse
+	(*SuspendStoreRequest)(nil),               // 23: gocart.store.v1.SuspendStoreRequest
+	(*SuspendStoreResponse)(nil),              // 24: gocart.store.v1.SuspendStoreResponse
+	(*UnsuspendStoreRequest)(nil),             // 25: gocart.store.v1.UnsuspendStoreRequest
+	(*UnsuspendStoreResponse)(nil),            // 26: gocart.store.v1.UnsuspendStoreResponse
+	(*StoreAppeal)(nil),                       // 27: gocart.store.v1.StoreAppeal
+	(*AppealStoreRequest)(nil),                // 28: gocart.store.v1.AppealStoreRequest
+	(*AppealStoreResponse)(nil),               // 29: gocart.store.v1.AppealStoreResponse
+	(*GetStoreAppealsRequest)(nil),            // 30: gocart.store.v1.GetStoreAppealsRequest
+	(*GetStoreAppealsResponse)(nil),           // 31: gocart.store.v1.GetStoreAppealsResponse
+	(*CloseStoreRequest)(nil),                 // 32: gocart.store.v1.CloseStoreRequest
+	(*CloseStoreResponse)(nil),                // 33: gocart.store.v1.CloseStoreResponse
+	(*Coupon)(nil),                            // 34: gocart.store.v1.Coupon
+	(*CreateCouponRequest)(nil),               // 35: gocart.store.v1.CreateCouponRequest
+	(*UpdateCouponRequest)(nil),               // 36: gocart.store.v1.UpdateCouponRequest
+	(*DeleteCouponRequest)(nil),               // 37: gocart.store.v1.DeleteCouponRequest
+	(*DeleteCouponResponse)(nil),              // 38: gocart.store.v1.DeleteCouponResponse
+	(*GetCouponRequest)(nil),                  // 39: gocart.store.v1.GetCouponRequest
+	(*ListStoreCouponsRequest)(nil),           // 40: gocart.store.v1.ListStoreCouponsRequest
+	(*ListStoreCouponsResponse)(nil),          // 41: gocart.store.v1.ListStoreCouponsResponse
+	(*CouponResponse)(nil),                    // 42: gocart.store.v1.CouponResponse
+	(*ValidateCouponRequest)(nil),             // 43: gocart.store.v1.ValidateCouponRequest
+	(*ValidateCouponResponse)(nil),            // 44: gocart.store.v1.ValidateCouponResponse
+	(*RedeemCouponRequest)(nil),               // 45: gocart.store.v1.RedeemCouponRequest
+	(*StorePolicy)(nil),                       // 46: gocart.store.v1.StorePolicy
+	(*CreateStorePolicyRequest)(nil),          // 47: gocart.store.v1.CreateStorePolicyRequest
+	(*UpdateStorePolicyRequest)(nil),          // 48: gocart.store.v1.UpdateStorePolicyRequest
+	(*DeleteStorePolicyRequest)(nil),          // 49: gocart.store.v1.DeleteStorePolicyRequest
+	(*DeleteStorePolicyResponse)(nil),         // 50: gocart.store.v1.DeleteStorePolicyResponse
+	(*GetStorePolicyRequest)(nil),             // 51: gocart.store.v1.GetStorePolicyRequest
+	(*ListStorePoliciesRequest)(nil),          // 52: gocart.store.v1.ListStorePoliciesRequest
+	(*ListStorePoliciesResponse)(nil),         // 53: gocart.store.v1.ListStorePoliciesResponse
+	(*StorePolicyResponse)(nil),               // 54: gocart.store.v1.StorePolicyResponse
+	(*CreateDefaultPolicyRequest)(nil),        // 55: gocart.store.v1.CreateDefaultPolicyRequest
+	(*UpdateDefaultPolicyRequest)(nil),        // 56: gocart.store.v1.UpdateDefaultPolicyRequest
+	(*DeleteDefaultPolicyRequest)(nil),        // 57: gocart.store.v1.DeleteDefaultPolicyRequest
+	(*ListDefaultPoliciesRequest)(nil),        // 58: gocart.store.v1.ListDefaultPoliciesRequest
+	(*GetPublicStorePoliciesRequest)(nil),     // 59: gocart.store.v1.GetPublicStorePoliciesRequest
+	(*GetPublicStorePolicyByTypeRequest)(nil), // 60: gocart.store.v1.GetPublicStorePolicyByTypeRequest
 }
 var file_contracts_protobuf_store_store_proto_depIdxs = []int32{
 	0,  // 0: gocart.store.v1.GetStoreResponse.store:type_name -> gocart.store.v1.Store
@@ -4392,40 +4551,44 @@ var file_contracts_protobuf_store_store_proto_depIdxs = []int32{
 	56, // 50: gocart.store.v1.StoreService.UpdateDefaultPolicy:input_type -> gocart.store.v1.UpdateDefaultPolicyRequest
 	57, // 51: gocart.store.v1.StoreService.DeleteDefaultPolicy:input_type -> gocart.store.v1.DeleteDefaultPolicyRequest
 	58, // 52: gocart.store.v1.StoreService.ListDefaultPolicies:input_type -> gocart.store.v1.ListDefaultPoliciesRequest
-	2,  // 53: gocart.store.v1.StoreService.GetStore:output_type -> gocart.store.v1.GetStoreResponse
-	4,  // 54: gocart.store.v1.StoreService.ListStores:output_type -> gocart.store.v1.ListStoresResponse
-	6,  // 55: gocart.store.v1.StoreService.CreateStore:output_type -> gocart.store.v1.CreateStoreResponse
-	8,  // 56: gocart.store.v1.StoreService.UpdateStore:output_type -> gocart.store.v1.UpdateStoreResponse
-	10, // 57: gocart.store.v1.StoreService.GetUploadUrl:output_type -> gocart.store.v1.GetUploadUrlResponse
-	12, // 58: gocart.store.v1.StoreService.SubmitStore:output_type -> gocart.store.v1.SubmitStoreResponse
-	14, // 59: gocart.store.v1.StoreService.ApproveStore:output_type -> gocart.store.v1.ApproveStoreResponse
-	16, // 60: gocart.store.v1.StoreService.RejectStore:output_type -> gocart.store.v1.RejectStoreResponse
-	18, // 61: gocart.store.v1.StoreService.SubmitKYC:output_type -> gocart.store.v1.SubmitKYCResponse
-	20, // 62: gocart.store.v1.StoreService.PublishStore:output_type -> gocart.store.v1.PublishStoreResponse
-	22, // 63: gocart.store.v1.StoreService.UnpublishStore:output_type -> gocart.store.v1.UnpublishStoreResponse
-	24, // 64: gocart.store.v1.StoreService.SuspendStore:output_type -> gocart.store.v1.SuspendStoreResponse
-	26, // 65: gocart.store.v1.StoreService.UnsuspendStore:output_type -> gocart.store.v1.UnsuspendStoreResponse
-	29, // 66: gocart.store.v1.StoreService.AppealStore:output_type -> gocart.store.v1.AppealStoreResponse
-	31, // 67: gocart.store.v1.StoreService.GetStoreAppeals:output_type -> gocart.store.v1.GetStoreAppealsResponse
-	33, // 68: gocart.store.v1.StoreService.CloseStore:output_type -> gocart.store.v1.CloseStoreResponse
-	42, // 69: gocart.store.v1.StoreService.CreateCoupon:output_type -> gocart.store.v1.CouponResponse
-	42, // 70: gocart.store.v1.StoreService.UpdateCoupon:output_type -> gocart.store.v1.CouponResponse
-	38, // 71: gocart.store.v1.StoreService.DeleteCoupon:output_type -> gocart.store.v1.DeleteCouponResponse
-	42, // 72: gocart.store.v1.StoreService.GetCoupon:output_type -> gocart.store.v1.CouponResponse
-	41, // 73: gocart.store.v1.StoreService.ListStoreCoupons:output_type -> gocart.store.v1.ListStoreCouponsResponse
-	44, // 74: gocart.store.v1.StoreService.ValidateCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
-	44, // 75: gocart.store.v1.StoreService.RedeemCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
-	54, // 76: gocart.store.v1.StoreService.CreateStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
-	54, // 77: gocart.store.v1.StoreService.UpdateStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
-	50, // 78: gocart.store.v1.StoreService.DeleteStorePolicy:output_type -> gocart.store.v1.DeleteStorePolicyResponse
-	54, // 79: gocart.store.v1.StoreService.GetStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
-	53, // 80: gocart.store.v1.StoreService.ListStorePolicies:output_type -> gocart.store.v1.ListStorePoliciesResponse
-	54, // 81: gocart.store.v1.StoreService.CreateDefaultPolicy:output_type -> gocart.store.v1.StorePolicyResponse
-	54, // 82: gocart.store.v1.StoreService.UpdateDefaultPolicy:output_type -> gocart.store.v1.StorePolicyResponse
-	50, // 83: gocart.store.v1.StoreService.DeleteDefaultPolicy:output_type -> gocart.store.v1.DeleteStorePolicyResponse
-	53, // 84: gocart.store.v1.StoreService.ListDefaultPolicies:output_type -> gocart.store.v1.ListStorePoliciesResponse
-	53, // [53:85] is the sub-list for method output_type
-	21, // [21:53] is the sub-list for method input_type
+	59, // 53: gocart.store.v1.StoreService.GetPublicStorePolicies:input_type -> gocart.store.v1.GetPublicStorePoliciesRequest
+	60, // 54: gocart.store.v1.StoreService.GetPublicStorePolicyByType:input_type -> gocart.store.v1.GetPublicStorePolicyByTypeRequest
+	2,  // 55: gocart.store.v1.StoreService.GetStore:output_type -> gocart.store.v1.GetStoreResponse
+	4,  // 56: gocart.store.v1.StoreService.ListStores:output_type -> gocart.store.v1.ListStoresResponse
+	6,  // 57: gocart.store.v1.StoreService.CreateStore:output_type -> gocart.store.v1.CreateStoreResponse
+	8,  // 58: gocart.store.v1.StoreService.UpdateStore:output_type -> gocart.store.v1.UpdateStoreResponse
+	10, // 59: gocart.store.v1.StoreService.GetUploadUrl:output_type -> gocart.store.v1.GetUploadUrlResponse
+	12, // 60: gocart.store.v1.StoreService.SubmitStore:output_type -> gocart.store.v1.SubmitStoreResponse
+	14, // 61: gocart.store.v1.StoreService.ApproveStore:output_type -> gocart.store.v1.ApproveStoreResponse
+	16, // 62: gocart.store.v1.StoreService.RejectStore:output_type -> gocart.store.v1.RejectStoreResponse
+	18, // 63: gocart.store.v1.StoreService.SubmitKYC:output_type -> gocart.store.v1.SubmitKYCResponse
+	20, // 64: gocart.store.v1.StoreService.PublishStore:output_type -> gocart.store.v1.PublishStoreResponse
+	22, // 65: gocart.store.v1.StoreService.UnpublishStore:output_type -> gocart.store.v1.UnpublishStoreResponse
+	24, // 66: gocart.store.v1.StoreService.SuspendStore:output_type -> gocart.store.v1.SuspendStoreResponse
+	26, // 67: gocart.store.v1.StoreService.UnsuspendStore:output_type -> gocart.store.v1.UnsuspendStoreResponse
+	29, // 68: gocart.store.v1.StoreService.AppealStore:output_type -> gocart.store.v1.AppealStoreResponse
+	31, // 69: gocart.store.v1.StoreService.GetStoreAppeals:output_type -> gocart.store.v1.GetStoreAppealsResponse
+	33, // 70: gocart.store.v1.StoreService.CloseStore:output_type -> gocart.store.v1.CloseStoreResponse
+	42, // 71: gocart.store.v1.StoreService.CreateCoupon:output_type -> gocart.store.v1.CouponResponse
+	42, // 72: gocart.store.v1.StoreService.UpdateCoupon:output_type -> gocart.store.v1.CouponResponse
+	38, // 73: gocart.store.v1.StoreService.DeleteCoupon:output_type -> gocart.store.v1.DeleteCouponResponse
+	42, // 74: gocart.store.v1.StoreService.GetCoupon:output_type -> gocart.store.v1.CouponResponse
+	41, // 75: gocart.store.v1.StoreService.ListStoreCoupons:output_type -> gocart.store.v1.ListStoreCouponsResponse
+	44, // 76: gocart.store.v1.StoreService.ValidateCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
+	44, // 77: gocart.store.v1.StoreService.RedeemCoupon:output_type -> gocart.store.v1.ValidateCouponResponse
+	54, // 78: gocart.store.v1.StoreService.CreateStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
+	54, // 79: gocart.store.v1.StoreService.UpdateStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
+	50, // 80: gocart.store.v1.StoreService.DeleteStorePolicy:output_type -> gocart.store.v1.DeleteStorePolicyResponse
+	54, // 81: gocart.store.v1.StoreService.GetStorePolicy:output_type -> gocart.store.v1.StorePolicyResponse
+	53, // 82: gocart.store.v1.StoreService.ListStorePolicies:output_type -> gocart.store.v1.ListStorePoliciesResponse
+	54, // 83: gocart.store.v1.StoreService.CreateDefaultPolicy:output_type -> gocart.store.v1.StorePolicyResponse
+	54, // 84: gocart.store.v1.StoreService.UpdateDefaultPolicy:output_type -> gocart.store.v1.StorePolicyResponse
+	50, // 85: gocart.store.v1.StoreService.DeleteDefaultPolicy:output_type -> gocart.store.v1.DeleteStorePolicyResponse
+	53, // 86: gocart.store.v1.StoreService.ListDefaultPolicies:output_type -> gocart.store.v1.ListStorePoliciesResponse
+	53, // 87: gocart.store.v1.StoreService.GetPublicStorePolicies:output_type -> gocart.store.v1.ListStorePoliciesResponse
+	54, // 88: gocart.store.v1.StoreService.GetPublicStorePolicyByType:output_type -> gocart.store.v1.StorePolicyResponse
+	55, // [55:89] is the sub-list for method output_type
+	21, // [21:55] is the sub-list for method input_type
 	21, // [21:21] is the sub-list for extension type_name
 	21, // [21:21] is the sub-list for extension extendee
 	0,  // [0:21] is the sub-list for field type_name
@@ -4443,7 +4606,9 @@ func file_contracts_protobuf_store_store_proto_init() {
 	file_contracts_protobuf_store_store_proto_msgTypes[34].OneofWrappers = []any{}
 	file_contracts_protobuf_store_store_proto_msgTypes[35].OneofWrappers = []any{}
 	file_contracts_protobuf_store_store_proto_msgTypes[36].OneofWrappers = []any{}
+	file_contracts_protobuf_store_store_proto_msgTypes[47].OneofWrappers = []any{}
 	file_contracts_protobuf_store_store_proto_msgTypes[48].OneofWrappers = []any{}
+	file_contracts_protobuf_store_store_proto_msgTypes[55].OneofWrappers = []any{}
 	file_contracts_protobuf_store_store_proto_msgTypes[56].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4451,7 +4616,7 @@ func file_contracts_protobuf_store_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_store_store_proto_rawDesc), len(file_contracts_protobuf_store_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   59,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

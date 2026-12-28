@@ -1008,6 +1008,8 @@ type ComplexityRoot struct {
 		ProductRatings                func(childComplexity int, productID string, limit *int, offset *int) int
 		ProductReports                func(childComplexity int, productID *string, limit *int, offset *int, status *model.ProductReportStatus) int
 		Products                      func(childComplexity int, filter *model.ProductFilterInput) int
+		PublicStorePolicies           func(childComplexity int, storeID string) int
+		PublicStorePolicy             func(childComplexity int, storeID string, policyType model.StorePolicyType) int
 		PurchasedProducts             func(childComplexity int, sessionID *string, limit *int, offset *int) int
 		PushSubscriptions             func(childComplexity int, activeOnly *bool) int
 		RecentlyViewedProducts        func(childComplexity int, sessionID *string, limit *int, offset *int) int
@@ -1229,6 +1231,7 @@ type ComplexityRoot struct {
 		Content    func(childComplexity int) int
 		CreatedAt  func(childComplexity int) int
 		ID         func(childComplexity int) int
+		IsActive   func(childComplexity int) int
 		IsDefault  func(childComplexity int) int
 		PolicyType func(childComplexity int) int
 		StoreID    func(childComplexity int) int
@@ -1510,6 +1513,8 @@ type QueryResolver interface {
 	StoreAnalytics(ctx context.Context, storeID string, startDate *string, endDate *string) (*model.StoreAnalytics, error)
 	StorePolicy(ctx context.Context, id string, storeID *string) (*model.StorePolicy, error)
 	StorePolicies(ctx context.Context, storeID string) (*model.StorePolicyList, error)
+	PublicStorePolicies(ctx context.Context, storeID string) (*model.StorePolicyList, error)
+	PublicStorePolicy(ctx context.Context, storeID string, policyType model.StorePolicyType) (*model.StorePolicy, error)
 	DefaultPolicies(ctx context.Context) (*model.StorePolicyList, error)
 	Me(ctx context.Context) (*model.User, error)
 	User(ctx context.Context, id string) (*model.User, error)
@@ -7257,6 +7262,30 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Query.Products(childComplexity, args["filter"].(*model.ProductFilterInput)), true
 
+	case "Query.publicStorePolicies":
+		if e.complexity.Query.PublicStorePolicies == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicStorePolicies_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.PublicStorePolicies(childComplexity, args["storeId"].(string)), true
+
+	case "Query.publicStorePolicy":
+		if e.complexity.Query.PublicStorePolicy == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicStorePolicy_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.PublicStorePolicy(childComplexity, args["storeId"].(string), args["policyType"].(model.StorePolicyType)), true
+
 	case "Query.purchasedProducts":
 		if e.complexity.Query.PurchasedProducts == nil {
 			break
@@ -8461,6 +8490,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.StorePolicy.ID(childComplexity), true
+
+	case "StorePolicy.isActive":
+		if e.complexity.StorePolicy.IsActive == nil {
+			break
+		}
+
+		return e.complexity.StorePolicy.IsActive(childComplexity), true
 
 	case "StorePolicy.isDefault":
 		if e.complexity.StorePolicy.IsDefault == nil {
@@ -10747,6 +10783,8 @@ extend type Mutation {
   storeAnalytics(storeId: ID!, startDate: String, endDate: String): StoreAnalytics! @auth(requires: [MERCHANT, ADMIN])
   storePolicy(id: ID!, storeId: ID): StorePolicy
   storePolicies(storeId: ID!): StorePolicyList!
+  publicStorePolicies(storeId: ID!): StorePolicyList!
+  publicStorePolicy(storeId: ID!, policyType: StorePolicyType!): StorePolicy
   defaultPolicies: StorePolicyList! @auth(requires: [ADMIN])
 }
 
@@ -11006,6 +11044,7 @@ type StorePolicy {
   policyType: StorePolicyType!
   content: String!
   isDefault: Boolean!
+  isActive: Boolean!
   createdAt: String!
   updatedAt: String!
 }
@@ -11024,6 +11063,7 @@ input CreateStorePolicyInput {
   storeId: ID!
   policyType: StorePolicyType!
   content: String!
+  isActive: Boolean = true
 }
 
 input UpdateStorePolicyInput {
@@ -11031,17 +11071,20 @@ input UpdateStorePolicyInput {
   storeId: ID
   policyType: StorePolicyType
   content: String
+  isActive: Boolean
 }
 
 input CreateDefaultPolicyInput {
   policyType: StorePolicyType!
   content: String!
+  isActive: Boolean = true
 }
 
 input UpdateDefaultPolicyInput {
   id: ID!
   policyType: StorePolicyType
   content: String
+  isActive: Boolean
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/user/user.graphql", Input: `enum Gender {
@@ -14378,6 +14421,45 @@ func (ec *executionContext) field_Query_products_args(ctx context.Context, rawAr
 		}
 	}
 	args["filter"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_publicStorePolicies_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_publicStorePolicy_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["storeId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("storeId"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["storeId"] = arg0
+	var arg1 model.StorePolicyType
+	if tmp, ok := rawArgs["policyType"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("policyType"))
+		arg1, err = ec.unmarshalNStorePolicyType2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐStorePolicyType(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["policyType"] = arg1
 	return args, nil
 }
 
@@ -40608,6 +40690,8 @@ func (ec *executionContext) fieldContext_Mutation_createStorePolicy(ctx context.
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -40703,6 +40787,8 @@ func (ec *executionContext) fieldContext_Mutation_updateStorePolicy(ctx context.
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -40883,6 +40969,8 @@ func (ec *executionContext) fieldContext_Mutation_createDefaultPolicy(ctx contex
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -40978,6 +41066,8 @@ func (ec *executionContext) fieldContext_Mutation_updateDefaultPolicy(ctx contex
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -56072,6 +56162,8 @@ func (ec *executionContext) fieldContext_Query_storePolicy(ctx context.Context, 
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -56149,6 +56241,137 @@ func (ec *executionContext) fieldContext_Query_storePolicies(ctx context.Context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_storePolicies_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_publicStorePolicies(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_publicStorePolicies(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Query().PublicStorePolicies(rctx, fc.Args["storeId"].(string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.StorePolicyList)
+	fc.Result = res
+	return ec.marshalNStorePolicyList2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐStorePolicyList(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_publicStorePolicies(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "policies":
+				return ec.fieldContext_StorePolicyList_policies(ctx, field)
+			case "total":
+				return ec.fieldContext_StorePolicyList_total(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type StorePolicyList", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_publicStorePolicies_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_publicStorePolicy(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_publicStorePolicy(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Query().PublicStorePolicy(rctx, fc.Args["storeId"].(string), fc.Args["policyType"].(model.StorePolicyType))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*model.StorePolicy)
+	fc.Result = res
+	return ec.marshalOStorePolicy2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐStorePolicy(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_publicStorePolicy(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_StorePolicy_id(ctx, field)
+			case "storeId":
+				return ec.fieldContext_StorePolicy_storeId(ctx, field)
+			case "policyType":
+				return ec.fieldContext_StorePolicy_policyType(ctx, field)
+			case "content":
+				return ec.fieldContext_StorePolicy_content(ctx, field)
+			case "isDefault":
+				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_StorePolicy_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type StorePolicy", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_publicStorePolicy_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -61153,6 +61376,8 @@ func (ec *executionContext) fieldContext_Store_policies(_ context.Context, field
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -62642,6 +62867,50 @@ func (ec *executionContext) fieldContext_StorePolicy_isDefault(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _StorePolicy_isActive(ctx context.Context, field graphql.CollectedField, obj *model.StorePolicy) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_StorePolicy_isActive(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.IsActive, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_StorePolicy_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "StorePolicy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _StorePolicy_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.StorePolicy) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_StorePolicy_createdAt(ctx, field)
 	if err != nil {
@@ -62779,6 +63048,8 @@ func (ec *executionContext) fieldContext_StorePolicyList_policies(_ context.Cont
 				return ec.fieldContext_StorePolicy_content(ctx, field)
 			case "isDefault":
 				return ec.fieldContext_StorePolicy_isDefault(ctx, field)
+			case "isActive":
+				return ec.fieldContext_StorePolicy_isActive(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_StorePolicy_createdAt(ctx, field)
 			case "updatedAt":
@@ -67372,7 +67643,11 @@ func (ec *executionContext) unmarshalInputCreateDefaultPolicyInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"policyType", "content"}
+	if _, present := asMap["isActive"]; !present {
+		asMap["isActive"] = true
+	}
+
+	fieldsInOrder := [...]string{"policyType", "content", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -67393,6 +67668,13 @@ func (ec *executionContext) unmarshalInputCreateDefaultPolicyInput(ctx context.C
 				return it, err
 			}
 			it.Content = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 
@@ -68070,7 +68352,11 @@ func (ec *executionContext) unmarshalInputCreateStorePolicyInput(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"storeId", "policyType", "content"}
+	if _, present := asMap["isActive"]; !present {
+		asMap["isActive"] = true
+	}
+
+	fieldsInOrder := [...]string{"storeId", "policyType", "content", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -68098,6 +68384,13 @@ func (ec *executionContext) unmarshalInputCreateStorePolicyInput(ctx context.Con
 				return it, err
 			}
 			it.Content = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 
@@ -69856,7 +70149,7 @@ func (ec *executionContext) unmarshalInputUpdateDefaultPolicyInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "policyType", "content"}
+	fieldsInOrder := [...]string{"id", "policyType", "content", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -69884,6 +70177,13 @@ func (ec *executionContext) unmarshalInputUpdateDefaultPolicyInput(ctx context.C
 				return it, err
 			}
 			it.Content = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 
@@ -70463,7 +70763,7 @@ func (ec *executionContext) unmarshalInputUpdateStorePolicyInput(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "storeId", "policyType", "content"}
+	fieldsInOrder := [...]string{"id", "storeId", "policyType", "content", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -70498,6 +70798,13 @@ func (ec *executionContext) unmarshalInputUpdateStorePolicyInput(ctx context.Con
 				return it, err
 			}
 			it.Content = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 
@@ -78171,6 +78478,47 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "publicStorePolicies":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_publicStorePolicies(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "publicStorePolicy":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_publicStorePolicy(ctx, field)
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "defaultPolicies":
 			field := field
 
@@ -79604,6 +79952,11 @@ func (ec *executionContext) _StorePolicy(ctx context.Context, sel ast.SelectionS
 			}
 		case "isDefault":
 			out.Values[i] = ec._StorePolicy_isDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isActive":
+			out.Values[i] = ec._StorePolicy_isActive(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
