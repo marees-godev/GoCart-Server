@@ -12,6 +12,16 @@ service PaymentService {
   rpc CancelPayment(CancelPaymentRequest) returns (CancelPaymentResponse);
   rpc GetRefundsByPaymentID(GetRefundsByPaymentIDRequest) returns (GetRefundsByPaymentIDResponse);
   rpc VerifyPayment(VerifyPaymentRequest) returns (VerifyPaymentResponse);
+
+  // Wallet management RPCs
+  rpc CreateWallet(CreateWalletRequest) returns (WalletResponse);
+  rpc GetWallet(GetWalletRequest) returns (WalletResponse);
+  rpc GetWalletByUserID(GetWalletByUserIDRequest) returns (WalletResponse);
+  rpc ActivateWallet(UpdateWalletStatusRequest) returns (WalletResponse);
+  rpc DeactivateWallet(UpdateWalletStatusRequest) returns (WalletResponse);
+  rpc CreditWallet(UpdateWalletBalanceRequest) returns (WalletBalanceResponse);
+  rpc DebitWallet(UpdateWalletBalanceRequest) returns (WalletBalanceResponse);
+  rpc ListWalletTransactions(ListWalletTransactionsRequest) returns (ListWalletTransactionsResponse);
 }
 
 message Payment {
@@ -114,5 +124,96 @@ message GetRefundsByPaymentIDRequest {
 
 message GetRefundsByPaymentIDResponse {
   repeated Refund refunds = 1;
+}
+
+message Wallet {
+  string id = 1;
+  string user_id = 2;
+  double balance = 3;
+  string currency = 4;
+  string status = 5;
+  int64 version = 6;
+  string activated_at = 7;
+  string deactivated_at = 8;
+  string created_at = 9;
+  string updated_at = 10;
+}
+
+message WalletTransaction {
+  string id = 1;
+  string wallet_id = 2;
+  string transaction_type = 3;
+  double amount = 4;
+  string currency = 5;
+  double balance_before = 6;
+  double balance_after = 7;
+  string reference_type = 8;
+  string reference_id = 9;
+  string idempotency_key = 10;
+  string description = 11;
+  string created_at = 12;
+}
+
+message CreateWalletRequest {
+  string user_id = 1;
+  string currency = 2;
+  double initial_balance = 3;
+  string requester_user_id = 4;
+  string requester_role = 5;
+}
+
+message GetWalletRequest {
+  string wallet_id = 1;
+  string requester_user_id = 2;
+  string requester_role = 3;
+}
+
+message GetWalletByUserIDRequest {
+  string user_id = 1;
+  string requester_user_id = 2;
+  string requester_role = 3;
+}
+
+message UpdateWalletStatusRequest {
+  string wallet_id = 1;
+  string user_id = 2;
+  string requester_user_id = 3;
+  string requester_role = 4;
+}
+
+message UpdateWalletBalanceRequest {
+  string wallet_id = 1;
+  string user_id = 2;
+  double amount = 3;
+  string currency = 4;
+  string transaction_type = 5;
+  string reference_type = 6;
+  string reference_id = 7;
+  string idempotency_key = 8;
+  string description = 9;
+  string requester_user_id = 10;
+  string requester_role = 11;
+}
+
+message WalletResponse {
+  Wallet wallet = 1;
+}
+
+message WalletBalanceResponse {
+  Wallet wallet = 1;
+  WalletTransaction transaction = 2;
+}
+
+message ListWalletTransactionsRequest {
+  string wallet_id = 1;
+  string user_id = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+  string requester_user_id = 5;
+  string requester_role = 6;
+}
+
+message ListWalletTransactionsResponse {
+  repeated WalletTransaction transactions = 1;
 }
 

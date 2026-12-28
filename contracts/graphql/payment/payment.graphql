@@ -38,9 +38,75 @@ input VerifyPaymentInput {
   gatewaySignature: String!
 }
 
+enum WalletStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+  REFUND
+  ADJUSTMENT
+}
+
+type Wallet {
+  id: ID!
+  userId: String!
+  balance: Float!
+  currency: String!
+  status: WalletStatus!
+  version: Int!
+  activatedAt: String
+  deactivatedAt: String
+  createdAt: String!
+  updatedAt: String!
+}
+
+type WalletTransaction {
+  id: ID!
+  walletId: String!
+  transactionType: WalletTransactionType!
+  amount: Float!
+  currency: String!
+  balanceBefore: Float!
+  balanceAfter: Float!
+  referenceType: String
+  referenceId: String
+  idempotencyKey: String
+  description: String
+  createdAt: String!
+}
+
+type WalletBalancePayload {
+  wallet: Wallet!
+  transaction: WalletTransaction!
+}
+
+input CreateWalletInput {
+  userId: String
+  currency: String
+  initialBalance: Float
+}
+
+input UpdateWalletBalanceInput {
+  walletId: ID
+  userId: String
+  amount: Float!
+  currency: String
+  referenceType: String
+  referenceId: String
+  idempotencyKey: String!
+  description: String
+}
+
 extend type Query {
   payment(id: ID!): Payment @auth
   paymentByOrderId(orderId: String!): Payment @auth
+  myWallet: Wallet @auth
+  wallet(id: ID!): Wallet @auth
+  walletByUserId(userId: String!): Wallet @auth
+  walletTransactions(walletId: ID, userId: String, limit: Int, offset: Int): [WalletTransaction!]! @auth
 }
 
 extend type Mutation {
@@ -48,5 +114,10 @@ extend type Mutation {
   createRefund(paymentId: ID!, amount: Float!, reason: String, idempotencyKey: String): RefundPayload @auth(requires: [ADMIN, MERCHANT])
   cancelPayment(paymentId: ID, orderId: String, reason: String): Payment @auth
   verifyPayment(input: VerifyPaymentInput!): Payment @auth
+  createWallet(input: CreateWalletInput): Wallet! @auth
+  activateWallet(walletId: ID, userId: String): Wallet! @auth
+  deactivateWallet(walletId: ID, userId: String): Wallet! @auth
+  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth(requires: [ADMIN])
+  debitWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
 }
 

@@ -220,6 +220,159 @@ func (r *mutationResolver) VerifyPayment(ctx context.Context, input model.Verify
 	return maps.MapPayment(resp.Payment), nil
 }
 
+// CreateWallet is the resolver for the createWallet field.
+func (r *mutationResolver) CreateWallet(ctx context.Context, input *model.CreateWalletInput) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	targetUserID := userCtx.UserID
+	var currency string
+	var initialBalance float64
+	if input != nil {
+		if input.UserID != nil && *input.UserID != "" {
+			if userCtx.Role != auth.RoleAdmin && *input.UserID != userCtx.UserID {
+				return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+			}
+			targetUserID = *input.UserID
+		}
+		if input.Currency != nil {
+			currency = *input.Currency
+		}
+		if input.InitialBalance != nil {
+			if userCtx.Role != auth.RoleAdmin && *input.InitialBalance > 0 {
+				return nil, appErrors.Forbidden("customers cannot initialize a wallet with a non-zero balance")
+			}
+			initialBalance = *input.InitialBalance
+		}
+	}
+
+	resp, err := pClient.CreateWallet(ctx, &paymentpb.CreateWalletRequest{
+		UserId:          targetUserID,
+		Currency:        currency,
+		InitialBalance:  initialBalance,
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// ActivateWallet is the resolver for the activateWallet field.
+func (r *mutationResolver) ActivateWallet(ctx context.Context, walletID *string, userID *string) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &paymentpb.UpdateWalletStatusRequest{
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	}
+	if walletID != nil {
+		req.WalletId = *walletID
+	}
+	if userID != nil && *userID != "" {
+		if userCtx.Role != auth.RoleAdmin && *userID != userCtx.UserID {
+			return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+		}
+		req.UserId = *userID
+	} else if req.WalletId == "" {
+		req.UserId = userCtx.UserID
+	}
+
+	resp, err := pClient.ActivateWallet(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// DeactivateWallet is the resolver for the deactivateWallet field.
+func (r *mutationResolver) DeactivateWallet(ctx context.Context, walletID *string, userID *string) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &paymentpb.UpdateWalletStatusRequest{
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	}
+	if walletID != nil {
+		req.WalletId = *walletID
+	}
+	if userID != nil && *userID != "" {
+		if userCtx.Role != auth.RoleAdmin && *userID != userCtx.UserID {
+			return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+		}
+		req.UserId = *userID
+	} else if req.WalletId == "" {
+		req.UserId = userCtx.UserID
+	}
+
+	resp, err := pClient.DeactivateWallet(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// CreditWallet is the resolver for the creditWallet field.
+func (r *mutationResolver) CreditWallet(ctx context.Context, input model.UpdateWalletBalanceInput) (*model.WalletBalancePayload, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+	if userCtx.Role != auth.RoleAdmin {
+		return nil, appErrors.Forbidden("only administrators can credit wallets directly")
+	}
+
+	req := buildUpdateWalletBalanceRequest(userCtx, input, "CREDIT")
+	if userCtx.Role != auth.RoleAdmin && req.UserId != "" && req.UserId != userCtx.UserID {
+		return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+	}
+
+	resp, err := pClient.CreditWallet(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return &model.WalletBalancePayload{
+		Wallet:      maps.MapWallet(resp.Wallet),
+		Transaction: maps.MapWalletTransaction(resp.Transaction),
+	}, nil
+}
+
+// DebitWallet is the resolver for the debitWallet field.
+func (r *mutationResolver) DebitWallet(ctx context.Context, input model.UpdateWalletBalanceInput) (*model.WalletBalancePayload, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	req := buildUpdateWalletBalanceRequest(userCtx, input, "DEBIT")
+	if userCtx.Role != auth.RoleAdmin && req.UserId != "" && req.UserId != userCtx.UserID {
+		return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+	}
+
+	resp, err := pClient.DebitWallet(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return &model.WalletBalancePayload{
+		Wallet:      maps.MapWallet(resp.Wallet),
+		Transaction: maps.MapWalletTransaction(resp.Transaction),
+	}, nil
+}
+
 // Payment is the resolver for the payment field.
 func (r *queryResolver) Payment(ctx context.Context, id string) (*model.Payment, error) {
 	if r.ClientMgr == nil || r.ClientMgr.PaymentClient == nil {
@@ -246,4 +399,106 @@ func (r *queryResolver) PaymentByOrderID(ctx context.Context, orderID string) (*
 	}
 
 	return maps.MapPayment(resp.Payment), nil
+}
+
+// MyWallet is the resolver for the myWallet field.
+func (r *queryResolver) MyWallet(ctx context.Context) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := pClient.GetWalletByUserID(ctx, &paymentpb.GetWalletByUserIDRequest{
+		UserId:          userCtx.UserID,
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// Wallet is the resolver for the wallet field.
+func (r *queryResolver) Wallet(ctx context.Context, id string) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := pClient.GetWallet(ctx, &paymentpb.GetWalletRequest{
+		WalletId:        id,
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// WalletByUserID is the resolver for the walletByUserId field.
+func (r *queryResolver) WalletByUserID(ctx context.Context, userID string) (*model.Wallet, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	if userCtx.Role != auth.RoleAdmin && userID != userCtx.UserID {
+		return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+	}
+
+	resp, err := pClient.GetWalletByUserID(ctx, &paymentpb.GetWalletByUserIDRequest{
+		UserId:          userID,
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	return maps.MapWallet(resp.Wallet), nil
+}
+
+// WalletTransactions is the resolver for the walletTransactions field.
+func (r *queryResolver) WalletTransactions(ctx context.Context, walletID *string, userID *string, limit *int, offset *int) ([]*model.WalletTransaction, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &paymentpb.ListWalletTransactionsRequest{
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	}
+	if walletID != nil {
+		req.WalletId = *walletID
+	}
+	if userID != nil && *userID != "" {
+		if userCtx.Role != auth.RoleAdmin && *userID != userCtx.UserID {
+			return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+		}
+		req.UserId = *userID
+	} else if req.WalletId == "" {
+		req.UserId = userCtx.UserID
+	}
+	if limit != nil {
+		req.Limit = int32(*limit)
+	}
+	if offset != nil {
+		req.Offset = int32(*offset)
+	}
+
+	resp, err := pClient.ListWalletTransactions(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	out := make([]*model.WalletTransaction, 0, len(resp.Transactions))
+	for _, tx := range resp.Transactions {
+		out = append(out, maps.MapWalletTransaction(tx))
+	}
+	return out, nil
 }

@@ -15,11 +15,17 @@ import (
 type PaymentGRPCServer struct {
 	paymentpb.UnimplementedPaymentServiceServer
 	paymentService service.PaymentService
+	walletService  service.WalletService
 }
 
-func NewPaymentGRPCServer(paymentService service.PaymentService) *PaymentGRPCServer {
+func NewPaymentGRPCServer(paymentService service.PaymentService, walletService ...service.WalletService) *PaymentGRPCServer {
+	var ws service.WalletService
+	if len(walletService) > 0 {
+		ws = walletService[0]
+	}
 	return &PaymentGRPCServer{
 		paymentService: paymentService,
+		walletService:  ws,
 	}
 }
 

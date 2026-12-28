@@ -337,6 +337,12 @@ type CreateStorePolicyInput struct {
 	IsActive   *bool           `json:"isActive,omitempty"`
 }
 
+type CreateWalletInput struct {
+	UserID         *string  `json:"userId,omitempty"`
+	Currency       *string  `json:"currency,omitempty"`
+	InitialBalance *float64 `json:"initialBalance,omitempty"`
+}
+
 type CreateWarehouseInput struct {
 	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
 	StoreID           *string `json:"storeId,omitempty"`
@@ -1588,6 +1594,17 @@ type UpdateUserInput struct {
 	Avatar         *graphql.Upload `json:"avatar,omitempty"`
 }
 
+type UpdateWalletBalanceInput struct {
+	WalletID       *string `json:"walletId,omitempty"`
+	UserID         *string `json:"userId,omitempty"`
+	Amount         float64 `json:"amount"`
+	Currency       *string `json:"currency,omitempty"`
+	ReferenceType  *string `json:"referenceType,omitempty"`
+	ReferenceID    *string `json:"referenceId,omitempty"`
+	IdempotencyKey string  `json:"idempotencyKey"`
+	Description    *string `json:"description,omitempty"`
+}
+
 type UpdateWarehouseInput struct {
 	ID                string  `json:"id"`
 	DeliveryPartnerID *string `json:"deliveryPartnerId,omitempty"`
@@ -1673,6 +1690,39 @@ type VerifyProductInput struct {
 	IsApproved  bool              `json:"isApproved"`
 	ProofImages []*graphql.Upload `json:"proofImages,omitempty"`
 	Notes       *string           `json:"notes,omitempty"`
+}
+
+type Wallet struct {
+	ID            string       `json:"id"`
+	UserID        string       `json:"userId"`
+	Balance       float64      `json:"balance"`
+	Currency      string       `json:"currency"`
+	Status        WalletStatus `json:"status"`
+	Version       int          `json:"version"`
+	ActivatedAt   *string      `json:"activatedAt,omitempty"`
+	DeactivatedAt *string      `json:"deactivatedAt,omitempty"`
+	CreatedAt     string       `json:"createdAt"`
+	UpdatedAt     string       `json:"updatedAt"`
+}
+
+type WalletBalancePayload struct {
+	Wallet      *Wallet            `json:"wallet"`
+	Transaction *WalletTransaction `json:"transaction"`
+}
+
+type WalletTransaction struct {
+	ID              string                `json:"id"`
+	WalletID        string                `json:"walletId"`
+	TransactionType WalletTransactionType `json:"transactionType"`
+	Amount          float64               `json:"amount"`
+	Currency        string                `json:"currency"`
+	BalanceBefore   float64               `json:"balanceBefore"`
+	BalanceAfter    float64               `json:"balanceAfter"`
+	ReferenceType   *string               `json:"referenceType,omitempty"`
+	ReferenceID     *string               `json:"referenceId,omitempty"`
+	IdempotencyKey  *string               `json:"idempotencyKey,omitempty"`
+	Description     *string               `json:"description,omitempty"`
+	CreatedAt       string                `json:"createdAt"`
 }
 
 type Warehouse struct {
@@ -2733,6 +2783,92 @@ func (e *VerificationCondition) UnmarshalGQL(v interface{}) error {
 }
 
 func (e VerificationCondition) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type WalletStatus string
+
+const (
+	WalletStatusActive   WalletStatus = "ACTIVE"
+	WalletStatusInactive WalletStatus = "INACTIVE"
+)
+
+var AllWalletStatus = []WalletStatus{
+	WalletStatusActive,
+	WalletStatusInactive,
+}
+
+func (e WalletStatus) IsValid() bool {
+	switch e {
+	case WalletStatusActive, WalletStatusInactive:
+		return true
+	}
+	return false
+}
+
+func (e WalletStatus) String() string {
+	return string(e)
+}
+
+func (e *WalletStatus) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WalletStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WalletStatus", str)
+	}
+	return nil
+}
+
+func (e WalletStatus) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type WalletTransactionType string
+
+const (
+	WalletTransactionTypeCredit     WalletTransactionType = "CREDIT"
+	WalletTransactionTypeDebit      WalletTransactionType = "DEBIT"
+	WalletTransactionTypeRefund     WalletTransactionType = "REFUND"
+	WalletTransactionTypeAdjustment WalletTransactionType = "ADJUSTMENT"
+)
+
+var AllWalletTransactionType = []WalletTransactionType{
+	WalletTransactionTypeCredit,
+	WalletTransactionTypeDebit,
+	WalletTransactionTypeRefund,
+	WalletTransactionTypeAdjustment,
+}
+
+func (e WalletTransactionType) IsValid() bool {
+	switch e {
+	case WalletTransactionTypeCredit, WalletTransactionTypeDebit, WalletTransactionTypeRefund, WalletTransactionTypeAdjustment:
+		return true
+	}
+	return false
+}
+
+func (e WalletTransactionType) String() string {
+	return string(e)
+}
+
+func (e *WalletTransactionType) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WalletTransactionType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WalletTransactionType", str)
+	}
+	return nil
+}
+
+func (e WalletTransactionType) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

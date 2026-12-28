@@ -146,6 +146,7 @@ func main() {
 
 	// 6. Initialize domain dependencies & Payment Service
 	paymentRepo := repository.NewPaymentRepository(db.Pool)
+	walletRepo := repository.NewWalletRepository(db.Pool)
 
 	gwConfig := gateway.GatewayConfig{
 		Provider:              cfg.Gateway.Provider,
@@ -159,6 +160,7 @@ func main() {
 
 	orderClient := client.NewOrderClient(cfg.Services.OrderServiceURL)
 	paymentService := service.NewPaymentService(paymentRepo, paymentGW, orderClient, gwConfig.Timeout)
+	walletService := service.NewWalletService(walletRepo)
 
 	// 6b. Start Kafka Event Consumer for OrderCreated and ReturnRefundEligible events
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 && kafkaProducer != nil {
@@ -193,7 +195,7 @@ func main() {
 		}()
 	}
 
-	paymentGRPCServer := paymentGRPC.NewPaymentGRPCServer(paymentService)
+	paymentGRPCServer := paymentGRPC.NewPaymentGRPCServer(paymentService, walletService)
 
 	// 7. Setup gRPC server
 	grpcServer := grpc.NewServer(
