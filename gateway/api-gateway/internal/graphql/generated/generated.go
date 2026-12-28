@@ -10340,7 +10340,7 @@ extend type Mutation {
   createWallet(input: CreateWalletInput): Wallet! @auth
   activateWallet(walletId: ID, userId: String): Wallet! @auth
   deactivateWallet(walletId: ID, userId: String): Wallet! @auth
-  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
+  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth(requires: [ADMIN])
   debitWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
 }
 
@@ -37012,10 +37012,14 @@ func (ec *executionContext) _Mutation_creditWallet(ctx context.Context, field gr
 			return ec.resolvers.Mutation().CreditWallet(rctx, fc.Args["input"].(model.UpdateWalletBalanceInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
+			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"ADMIN"})
+			if err != nil {
+				return nil, err
+			}
 			if ec.directives.Auth == nil {
 				return nil, errors.New("directive auth is not implemented")
 			}
-			return ec.directives.Auth(ctx, nil, directive0, nil)
+			return ec.directives.Auth(ctx, nil, directive0, requires)
 		}
 
 		tmp, err := directive1(rctx)

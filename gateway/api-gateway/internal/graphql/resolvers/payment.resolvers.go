@@ -241,6 +241,9 @@ func (r *mutationResolver) CreateWallet(ctx context.Context, input *model.Create
 			currency = *input.Currency
 		}
 		if input.InitialBalance != nil {
+			if userCtx.Role != auth.RoleAdmin && *input.InitialBalance > 0 {
+				return nil, appErrors.Forbidden("customers cannot initialize a wallet with a non-zero balance")
+			}
 			initialBalance = *input.InitialBalance
 		}
 	}
@@ -326,6 +329,9 @@ func (r *mutationResolver) CreditWallet(ctx context.Context, input model.UpdateW
 	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
 	if err != nil {
 		return nil, err
+	}
+	if userCtx.Role != auth.RoleAdmin {
+		return nil, appErrors.Forbidden("only administrators can credit wallets directly")
 	}
 
 	req := buildUpdateWalletBalanceRequest(userCtx, input, "CREDIT")

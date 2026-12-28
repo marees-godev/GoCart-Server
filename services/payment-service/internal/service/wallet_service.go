@@ -90,6 +90,9 @@ func (s *walletService) CreateWallet(ctx context.Context, dto *CreateWalletDTO) 
 	if math.IsNaN(dto.InitialBalance) || math.IsInf(dto.InitialBalance, 0) || dto.InitialBalance < 0 {
 		return nil, appErrors.BadRequest("initial balance cannot be negative")
 	}
+	if dto.InitialBalance > 0 && !isAdminRole(dto.RequesterRole) {
+		return nil, appErrors.Forbidden("only administrators can create a wallet with a non-zero initial balance")
+	}
 
 	w := &model.Wallet{
 		UserID:   targetUserID,
@@ -181,6 +184,9 @@ func (s *walletService) setWalletStatus(ctx context.Context, access WalletAccess
 func (s *walletService) CreditWallet(ctx context.Context, dto *UpdateWalletBalanceDTO) (*model.Wallet, *model.WalletTransaction, error) {
 	if dto == nil {
 		return nil, nil, appErrors.BadRequest("credit payload cannot be nil")
+	}
+	if !isAdminRole(dto.RequesterRole) {
+		return nil, nil, appErrors.Forbidden("only administrators or verified payment flows can credit wallets")
 	}
 	txType := dto.TransactionType
 	if txType == "" {

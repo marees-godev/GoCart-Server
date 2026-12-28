@@ -265,23 +265,6 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if params.IdempotencyKey != "" {
-		existingTx, err := r.getTransactionByIdempotencyKeyTx(ctx, tx, params.IdempotencyKey)
-		if err == nil && existingTx != nil {
-			w, wErr := r.scanWallet(ctx, tx.QueryRow(ctx, `
-				SELECT id, user_id, balance, currency, status, version, activated_at, deactivated_at, created_at, updated_at
-				FROM wallets WHERE id = $1::uuid
-			`, existingTx.WalletID))
-			if wErr != nil {
-				return nil, nil, wErr
-			}
-			if cErr := tx.Commit(ctx); cErr != nil {
-				return nil, nil, appErrors.Internal(cErr, "failed to commit idempotent lookup")
-			}
-			return w, existingTx, nil
-		}
-	}
-
 	var lockQuery string
 	var lockArg string
 	if params.WalletID != "" {
@@ -313,6 +296,26 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 		return nil, nil, err
 	}
 
+	amount := model.RoundAmount(params.Amount)
+
+	if params.IdempotencyKey != "" {
+		existingTx, err := r.getTransactionByWalletAndIdempotencyKeyTx(ctx, tx, w.ID, params.IdempotencyKey)
+		if err == nil && existingTx != nil {
+			if existingTx.TransactionType != params.TransactionType ||
+				existingTx.Amount != amount ||
+				(params.Currency != "" && existingTx.Currency != params.Currency) {
+				return nil, nil, appErrors.Conflict("idempotency key already used for a different wallet operation")
+			}
+			if cErr := tx.Commit(ctx); cErr != nil {
+				return nil, nil, appErrors.Internal(cErr, "failed to commit idempotent lookup")
+			}
+			return w, existingTx, nil
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, appErrors.Internal(err, "failed to check wallet idempotency key")
+		}
+	}
+
 	if w.Status != model.WalletStatusActive {
 		return nil, nil, appErrors.Conflict("wallet is inactive")
 	}
@@ -320,7 +323,6 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 		return nil, nil, appErrors.BadRequest("currency mismatch: wallet uses " + w.Currency)
 	}
 
-	amount := model.RoundAmount(params.Amount)
 	balanceBefore := model.RoundAmount(w.Balance)
 	var balanceAfter float64
 
@@ -494,16 +496,16 @@ func (r *pgWalletRepository) scanWallet(ctx context.Context, row pgx.Row) (*mode
 	return w, nil
 }
 
-func (r *pgWalletRepository) getTransactionByIdempotencyKeyTx(ctx context.Context, tx pgx.Tx, key string) (*model.WalletTransaction, error) {
+func (r *pgWalletRepository) getTransactionByWalletAndIdempotencyKeyTx(ctx context.Context, tx pgx.Tx, walletID, key string) (*model.WalletTransaction, error) {
 	query := `
 		SELECT id, wallet_id, transaction_type, amount, currency, balance_before, balance_after,
 		       COALESCE(reference_type, ''), COALESCE(reference_id, ''), COALESCE(idempotency_key, ''),
 		       COALESCE(description, ''), created_at
 		FROM wallet_transactions
-		WHERE idempotency_key = $1::text
+		WHERE wallet_id = $1::uuid AND idempotency_key = $2::text
 	`
 	item := &model.WalletTransaction{}
-	err := tx.QueryRow(ctx, query, key).Scan(
+	err := tx.QueryRow(ctx, query, walletID, key).Scan(
 		&item.ID,
 		&item.WalletID,
 		&item.TransactionType,

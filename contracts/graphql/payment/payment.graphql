@@ -117,7 +117,7 @@ extend type Mutation {
   createWallet(input: CreateWalletInput): Wallet! @auth
   activateWallet(walletId: ID, userId: String): Wallet! @auth
   deactivateWallet(walletId: ID, userId: String): Wallet! @auth
-  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
+  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth(requires: [ADMIN])
   debitWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
 }
 

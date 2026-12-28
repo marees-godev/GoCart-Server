@@ -117,14 +117,6 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if params.IdempotencyKey != "" {
-		if existing, ok := r.txByIdempKey[params.IdempotencyKey]; ok {
-			w := r.walletsByID[existing.WalletID]
-			txCopy := *existing
-			return cloneWallet(w), &txCopy, nil
-		}
-	}
-
 	var w *model.Wallet
 	var ok bool
 	if params.WalletID != "" {
@@ -136,6 +128,21 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 		return nil, nil, appErrors.NotFound("wallet not found")
 	}
 
+	amount := model.RoundAmount(params.Amount)
+
+	if params.IdempotencyKey != "" {
+		scopedKey := w.ID + ":" + params.IdempotencyKey
+		if existing, ok := r.txByIdempKey[scopedKey]; ok {
+			if existing.TransactionType != params.TransactionType ||
+				existing.Amount != amount ||
+				(params.Currency != "" && existing.Currency != params.Currency) {
+				return nil, nil, appErrors.Conflict("idempotency key already used for a different wallet operation")
+			}
+			txCopy := *existing
+			return cloneWallet(w), &txCopy, nil
+		}
+	}
+
 	if w.Status != model.WalletStatusActive {
 		return nil, nil, appErrors.Conflict("wallet is inactive")
 	}
@@ -143,7 +150,6 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 		return nil, nil, appErrors.BadRequest("currency mismatch: wallet uses " + w.Currency)
 	}
 
-	amount := model.RoundAmount(params.Amount)
 	before := model.RoundAmount(w.Balance)
 	var after float64
 
@@ -180,7 +186,7 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 	}
 	r.txByID[txRecord.ID] = txRecord
 	if params.IdempotencyKey != "" {
-		r.txByIdempKey[params.IdempotencyKey] = txRecord
+		r.txByIdempKey[w.ID+":"+params.IdempotencyKey] = txRecord
 	}
 	r.txByWallet[w.ID] = append([]*model.WalletTransaction{txRecord}, r.txByWallet[w.ID]...)
 
@@ -209,10 +215,22 @@ func TestWalletCreationAndEligibility(t *testing.T) {
 	svc := service.NewWalletService(repo)
 
 	custID := uuid.New().String()
-	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
+	// Customer cannot create a wallet with a non-zero initial balance
+	_, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
 		UserID:          custID,
 		Currency:        "usd",
 		InitialBalance:  100.50,
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeForbidden {
+		t.Fatalf("expected Forbidden when customer sets non-zero initial balance, got %v", err)
+	}
+
+	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
+		UserID:          custID,
+		Currency:        "usd",
+		InitialBalance:  0,
 		RequesterUserID: custID,
 		RequesterRole:   "CUSTOMER",
 	})
@@ -222,8 +240,8 @@ func TestWalletCreationAndEligibility(t *testing.T) {
 	if w.Currency != "USD" {
 		t.Errorf("expected normalized currency USD, got %s", w.Currency)
 	}
-	if w.Balance != 100.50 {
-		t.Errorf("expected balance 100.50, got %v", w.Balance)
+	if w.Balance != 0 {
+		t.Errorf("expected balance 0, got %v", w.Balance)
 	}
 	if w.Status != model.WalletStatusActive {
 		t.Errorf("expected ACTIVE status, got %s", w.Status)
@@ -272,13 +290,14 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 
 	aliceID := uuid.New().String()
 	bobID := uuid.New().String()
+	adminID := uuid.New().String()
 
 	aliceWallet, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
 		UserID:          aliceID,
 		Currency:        "INR",
 		InitialBalance:  500,
-		RequesterUserID: aliceID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if err != nil {
 		t.Fatalf("failed to create Alice wallet: %v", err)
@@ -335,11 +354,71 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 	// Admin CAN access Alice's wallet
 	got, err := svc.GetWalletByID(ctx, service.WalletAccessDTO{
 		WalletID:        aliceWallet.ID,
-		RequesterUserID: uuid.New().String(),
+		RequesterUserID: adminID,
 		RequesterRole:   "ADMIN",
 	})
 	if err != nil || got.ID != aliceWallet.ID {
 		t.Fatalf("expected Admin to read Alice's wallet, got err=%v", err)
+	}
+
+	// Customer CANNOT credit their own wallet directly
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        aliceWallet.ID,
+		Amount:          500,
+		Currency:        "INR",
+		IdempotencyKey:  "alice-self-credit",
+		RequesterUserID: aliceID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected Forbidden when customer credits own wallet")
+	}
+
+	// Bob reusing Alice's idempotency key on Bob's wallet must NOT expose Alice's wallet
+	bobWallet, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
+		UserID:          bobID,
+		Currency:        "INR",
+		InitialBalance:  100,
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	})
+	if err != nil {
+		t.Fatalf("failed to create Bob wallet: %v", err)
+	}
+	sharedKey := "shared-idemp-key-1"
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        aliceWallet.ID,
+		Amount:          50,
+		Currency:        "INR",
+		IdempotencyKey:  sharedKey,
+		RequesterUserID: aliceID,
+		RequesterRole:   "CUSTOMER",
+	}); err != nil {
+		t.Fatalf("Alice debit failed: %v", err)
+	}
+	bobAfter, bobTx, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        bobWallet.ID,
+		Amount:          20,
+		Currency:        "INR",
+		IdempotencyKey:  sharedKey,
+		RequesterUserID: bobID,
+		RequesterRole:   "CUSTOMER",
+	})
+	if err != nil {
+		t.Fatalf("Bob debit with same idempotency key on his own wallet failed: %v", err)
+	}
+	if bobAfter.ID != bobWallet.ID || bobAfter.UserID != bobID || bobTx.WalletID != bobWallet.ID || bobAfter.Balance != 80 {
+		t.Fatalf("idempotency key leaked or mutated wrong wallet: wallet=%+v tx=%+v", bobAfter, bobTx)
+	}
+	// Reusing same key on Bob's wallet with different amount must conflict
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        bobWallet.ID,
+		Amount:          30,
+		Currency:        "INR",
+		IdempotencyKey:  sharedKey,
+		RequesterUserID: bobID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected Conflict when reusing idempotency key with different amount")
 	}
 }
 
@@ -349,12 +428,13 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 	svc := service.NewWalletService(repo)
 
 	userID := uuid.New().String()
+	adminID := uuid.New().String()
 	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
 		UserID:          userID,
 		Currency:        "INR",
 		InitialBalance:  200,
-		RequesterUserID: userID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if err != nil {
 		t.Fatalf("create wallet failed: %v", err)
@@ -365,8 +445,8 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 		WalletID:        w.ID,
 		Amount:          50,
 		Currency:        "INR",
-		RequesterUserID: userID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
 		t.Errorf("expected BadRequest on missing idempotency_key, got %v", err)
@@ -378,8 +458,8 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 		Amount:          50,
 		Currency:        "USD",
 		IdempotencyKey:  "curr-mismatch",
-		RequesterUserID: userID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
 		t.Errorf("expected BadRequest on currency mismatch, got %v", err)
@@ -401,8 +481,8 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 		Amount:          50,
 		Currency:        "INR",
 		IdempotencyKey:  "inactive-credit",
-		RequesterUserID: userID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeConflict {
 		t.Errorf("expected Conflict on credit to inactive wallet, got %v", err)
@@ -438,12 +518,13 @@ func TestWalletConcurrentBalanceUpdates(t *testing.T) {
 	svc := service.NewWalletService(repo)
 
 	userID := uuid.New().String()
+	adminID := uuid.New().String()
 	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
 		UserID:          userID,
 		Currency:        "INR",
 		InitialBalance:  1000,
-		RequesterUserID: userID,
-		RequesterRole:   "CUSTOMER",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
 	})
 	if err != nil {
 		t.Fatalf("create wallet failed: %v", err)
@@ -464,8 +545,8 @@ func TestWalletConcurrentBalanceUpdates(t *testing.T) {
 				Amount:          25,
 				Currency:        "INR",
 				IdempotencyKey:  fmt.Sprintf("credit-%d", idx),
-				RequesterUserID: userID,
-				RequesterRole:   "CUSTOMER",
+				RequesterUserID: adminID,
+				RequesterRole:   "ADMIN",
 			})
 			if cErr == nil {
 				successCredits.Add(1)

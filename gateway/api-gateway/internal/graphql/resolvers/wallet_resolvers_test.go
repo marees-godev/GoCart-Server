@@ -6,6 +6,7 @@ import (
 
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
 	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/client"
+	"github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model"
 	"github.com/marees-godev/GoCart-Server/pkg/auth"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
 	grpcPkg "google.golang.org/grpc"
@@ -83,5 +84,23 @@ func TestWalletResolvers_AuthAndIsolation(t *testing.T) {
 	}
 	if mock.lastCreateReq == nil || mock.lastCreateReq.RequesterUserId != "usr-alice" {
 		t.Errorf("expected RequesterUserId usr-alice, got %+v", mock.lastCreateReq)
+	}
+
+	// Customer cannot initialize a wallet with a non-zero initial balance
+	nonZero := 500.0
+	_, err = mut.CreateWallet(aliceCtx, &model.CreateWalletInput{
+		InitialBalance: &nonZero,
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeForbidden {
+		t.Errorf("expected Forbidden when customer passes non-zero initialBalance, got %v", err)
+	}
+
+	// Customer cannot call CreditWallet directly
+	_, err = mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         100,
+		IdempotencyKey: "self-credit",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeForbidden {
+		t.Errorf("expected Forbidden when customer calls CreditWallet, got %v", err)
 	}
 }
