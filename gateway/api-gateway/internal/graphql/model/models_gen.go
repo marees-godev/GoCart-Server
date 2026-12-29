@@ -115,6 +115,25 @@ type CalculateShippingFeeInput struct {
 	Model                 *string              `json:"model,omitempty"`
 }
 
+type CallbackDetails struct {
+	CallbackID   string         `json:"callbackId"`
+	PhoneNumber  string         `json:"phoneNumber"`
+	Status       CallbackStatus `json:"status"`
+	ErrorMessage *string        `json:"errorMessage,omitempty"`
+	CreatedAt    string         `json:"createdAt"`
+	UpdatedAt    string         `json:"updatedAt"`
+}
+
+type CallbackInput struct {
+	PhoneNumber string `json:"phoneNumber"`
+}
+
+type CallbackResponse struct {
+	CallbackID string         `json:"callbackId"`
+	Status     CallbackStatus `json:"status"`
+	Message    string         `json:"message"`
+}
+
 type Cart struct {
 	ID          string      `json:"id"`
 	UserID      string      `json:"userId"`
@@ -1846,6 +1865,55 @@ func (e *AuthRole) UnmarshalGQL(v interface{}) error {
 }
 
 func (e AuthRole) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+type CallbackStatus string
+
+const (
+	CallbackStatusPending    CallbackStatus = "PENDING"
+	CallbackStatusInitiated  CallbackStatus = "INITIATED"
+	CallbackStatusInProgress CallbackStatus = "IN_PROGRESS"
+	CallbackStatusCompleted  CallbackStatus = "COMPLETED"
+	CallbackStatusFailed     CallbackStatus = "FAILED"
+	CallbackStatusCancelled  CallbackStatus = "CANCELLED"
+)
+
+var AllCallbackStatus = []CallbackStatus{
+	CallbackStatusPending,
+	CallbackStatusInitiated,
+	CallbackStatusInProgress,
+	CallbackStatusCompleted,
+	CallbackStatusFailed,
+	CallbackStatusCancelled,
+}
+
+func (e CallbackStatus) IsValid() bool {
+	switch e {
+	case CallbackStatusPending, CallbackStatusInitiated, CallbackStatusInProgress, CallbackStatusCompleted, CallbackStatusFailed, CallbackStatusCancelled:
+		return true
+	}
+	return false
+}
+
+func (e CallbackStatus) String() string {
+	return string(e)
+}
+
+func (e *CallbackStatus) UnmarshalGQL(v interface{}) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CallbackStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CallbackStatus", str)
+	}
+	return nil
+}
+
+func (e CallbackStatus) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 

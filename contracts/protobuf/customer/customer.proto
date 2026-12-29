@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package gocart.customer.v1;
+
+option go_package = "github.com/marees-godev/GoCart-Server/contracts/protobuf/customer;customerpb";
+
+service CustomerService {
+  rpc RequestCallback (RequestCallbackRequest) returns (RequestCallbackResponse);
+  rpc GetCallbackStatus (GetCallbackStatusRequest) returns (GetCallbackStatusResponse);
+}
+
+message RequestCallbackRequest {
+  string user_id = 1;
+  string phone_number = 2;
+}
+
+message RequestCallbackResponse {
+  string callback_id = 1;
+  string status = 2;
+  string message = 3;
+  string external_call_id = 4;
+}
+
+message GetCallbackStatusRequest {
+  string callback_id = 1;
+  string user_id = 2;
+}
+
+message GetCallbackStatusResponse {
+  string callback_id = 1;
+  string user_id = 2;
+  string phone_number = 3;
+  string status = 4;
+  string external_call_id = 5;
+  string error_message = 6;
+  string created_at = 7;
+  string updated_at = 8;
+}

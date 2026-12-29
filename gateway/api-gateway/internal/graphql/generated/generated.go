@@ -107,6 +107,21 @@ type ComplexityRoot struct {
 		Count func(childComplexity int) int
 	}
 
+	CallbackDetails struct {
+		CallbackID   func(childComplexity int) int
+		CreatedAt    func(childComplexity int) int
+		ErrorMessage func(childComplexity int) int
+		PhoneNumber  func(childComplexity int) int
+		Status       func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
+	}
+
+	CallbackResponse struct {
+		CallbackID func(childComplexity int) int
+		Message    func(childComplexity int) int
+		Status     func(childComplexity int) int
+	}
+
 	Cart struct {
 		ID          func(childComplexity int) int
 		Items       func(childComplexity int) int
@@ -661,6 +676,7 @@ type ComplexityRoot struct {
 		ReleaseStock                   func(childComplexity int, reservationID string) int
 		RemoveFromCart                 func(childComplexity int, userID *string, productID string, variantID *string) int
 		ReportProduct                  func(childComplexity int, input model.ReportProductInput) int
+		RequestCallback                func(childComplexity int, input model.CallbackInput) int
 		RequestReplacement             func(childComplexity int, input model.RequestReplacementInput) int
 		RequestReturn                  func(childComplexity int, input model.RequestReturnInput) int
 		ResendVerificationEmail        func(childComplexity int, email string, role model.AuthRole) int
@@ -985,6 +1001,7 @@ type ComplexityRoot struct {
 		ExchangeQuestions             func(childComplexity int, categoryCode *string, productID *string) int
 		ExchangeQuote                 func(childComplexity int, id string) int
 		FrequentlyBoughtTogether      func(childComplexity int, productID string, limit *int) int
+		GetCallbackStatus             func(childComplexity int, callbackID string) int
 		GetFlaggedRating              func(childComplexity int, limit *int, offset *int) int
 		GetOrder                      func(childComplexity int, id string) int
 		GetRating                     func(childComplexity int, id string) int
@@ -1396,6 +1413,7 @@ type MutationResolver interface {
 	CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.Category, error)
 	UpdateCategory(ctx context.Context, id string, input model.UpdateCategoryInput) (*model.Category, error)
 	DeleteCategory(ctx context.Context, id string) (*model.DeleteCategoryResponse, error)
+	RequestCallback(ctx context.Context, input model.CallbackInput) (*model.CallbackResponse, error)
 	CreateDelivery(ctx context.Context, input model.CreateDeliveryInput) (*model.Delivery, error)
 	UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string, estimatedDeliveryAt *string) (*model.Delivery, error)
 	CancelDelivery(ctx context.Context, id string, reason *string) (*model.Delivery, error)
@@ -1510,6 +1528,7 @@ type QueryResolver interface {
 	Categories(ctx context.Context, limit *int, offset *int, parentCategoryID *string, rootOnly *bool) (*model.CategoryList, error)
 	ChildCategories(ctx context.Context, parentCategoryID string, limit *int, offset *int) (*model.CategoryList, error)
 	ValidateCategoryForAssignment(ctx context.Context, categoryID string) (*model.ValidateCategoryResponse, error)
+	GetCallbackStatus(ctx context.Context, callbackID string) (*model.CallbackDetails, error)
 	Delivery(ctx context.Context, id string) (*model.Delivery, error)
 	DeliveryByTracking(ctx context.Context, trackingNumber string) (*model.Delivery, error)
 	DeliveryByOrder(ctx context.Context, orderID string) (*model.Delivery, error)
@@ -1858,6 +1877,69 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.BrandFacetCount.Count(childComplexity), true
+
+	case "CallbackDetails.callbackId":
+		if e.complexity.CallbackDetails.CallbackID == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.CallbackID(childComplexity), true
+
+	case "CallbackDetails.createdAt":
+		if e.complexity.CallbackDetails.CreatedAt == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.CreatedAt(childComplexity), true
+
+	case "CallbackDetails.errorMessage":
+		if e.complexity.CallbackDetails.ErrorMessage == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.ErrorMessage(childComplexity), true
+
+	case "CallbackDetails.phoneNumber":
+		if e.complexity.CallbackDetails.PhoneNumber == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.PhoneNumber(childComplexity), true
+
+	case "CallbackDetails.status":
+		if e.complexity.CallbackDetails.Status == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.Status(childComplexity), true
+
+	case "CallbackDetails.updatedAt":
+		if e.complexity.CallbackDetails.UpdatedAt == nil {
+			break
+		}
+
+		return e.complexity.CallbackDetails.UpdatedAt(childComplexity), true
+
+	case "CallbackResponse.callbackId":
+		if e.complexity.CallbackResponse.CallbackID == nil {
+			break
+		}
+
+		return e.complexity.CallbackResponse.CallbackID(childComplexity), true
+
+	case "CallbackResponse.message":
+		if e.complexity.CallbackResponse.Message == nil {
+			break
+		}
+
+		return e.complexity.CallbackResponse.Message(childComplexity), true
+
+	case "CallbackResponse.status":
+		if e.complexity.CallbackResponse.Status == nil {
+			break
+		}
+
+		return e.complexity.CallbackResponse.Status(childComplexity), true
 
 	case "Cart.id":
 		if e.complexity.Cart.ID == nil {
@@ -5049,6 +5131,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Mutation.ReportProduct(childComplexity, args["input"].(model.ReportProductInput)), true
 
+	case "Mutation.requestCallback":
+		if e.complexity.Mutation.RequestCallback == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_requestCallback_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.RequestCallback(childComplexity, args["input"].(model.CallbackInput)), true
+
 	case "Mutation.requestReplacement":
 		if e.complexity.Mutation.RequestReplacement == nil {
 			break
@@ -7070,6 +7164,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.Query.FrequentlyBoughtTogether(childComplexity, args["productId"].(string), args["limit"].(*int)), true
+
+	case "Query.getCallbackStatus":
+		if e.complexity.Query.GetCallbackStatus == nil {
+			break
+		}
+
+		args, err := ec.field_Query_getCallbackStatus_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.GetCallbackStatus(childComplexity, args["callbackId"].(string)), true
 
 	case "Query.getFlaggedRating":
 		if e.complexity.Query.GetFlaggedRating == nil {
@@ -9307,6 +9413,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputBankAccountInput,
 		ec.unmarshalInputCalculateExchangeValuationInput,
 		ec.unmarshalInputCalculateShippingFeeInput,
+		ec.unmarshalInputCallbackInput,
 		ec.unmarshalInputChangePasswordInput,
 		ec.unmarshalInputCreateAddressInput,
 		ec.unmarshalInputCreateCategoryInput,
@@ -9683,6 +9790,42 @@ type Mutation {
   _empty: String
 }
 
+`, BuiltIn: false},
+	{Name: "../../../../../contracts/graphql/customer/customer.graphql", Input: `enum CallbackStatus {
+  PENDING
+  INITIATED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+input CallbackInput {
+  phoneNumber: String!
+}
+
+type CallbackResponse {
+  callbackId: ID!
+  status: CallbackStatus!
+  message: String!
+}
+
+type CallbackDetails {
+  callbackId: ID!
+  phoneNumber: String!
+  status: CallbackStatus!
+  errorMessage: String
+  createdAt: String!
+  updatedAt: String!
+}
+
+extend type Query {
+  getCallbackStatus(callbackId: ID!): CallbackDetails!
+}
+
+extend type Mutation {
+  requestCallback(input: CallbackInput!): CallbackResponse!
+}
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/delivery/delivery.graphql", Input: `enum DeliveryStatus {
   CREATED
@@ -13148,6 +13291,21 @@ func (ec *executionContext) field_Mutation_reportProduct_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_requestCallback_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 model.CallbackInput
+	if tmp, ok := rawArgs["input"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+		arg0, err = ec.unmarshalNCallbackInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_requestReplacement_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
 	var err error
 	args := map[string]interface{}{}
@@ -14429,6 +14587,21 @@ func (ec *executionContext) field_Query_frequentlyBoughtTogether_args(ctx contex
 		}
 	}
 	args["limit"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_getCallbackStatus_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 string
+	if tmp, ok := rawArgs["callbackId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("callbackId"))
+		arg0, err = ec.unmarshalNID2string(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["callbackId"] = arg0
 	return args, nil
 }
 
@@ -17324,6 +17497,399 @@ func (ec *executionContext) fieldContext_BrandFacetCount_count(_ context.Context
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_callbackId(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_callbackId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CallbackID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_callbackId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_phoneNumber(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_phoneNumber(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.PhoneNumber, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_phoneNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_status(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_status(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Status, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(model.CallbackStatus)
+	fc.Result = res
+	return ec.marshalNCallbackStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackStatus(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type CallbackStatus does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_errorMessage(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_errorMessage(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.ErrorMessage, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_errorMessage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_createdAt(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CreatedAt, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackDetails_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.CallbackDetails) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackDetails_updatedAt(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.UpdatedAt, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackDetails_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackDetails",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackResponse_callbackId(ctx context.Context, field graphql.CollectedField, obj *model.CallbackResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackResponse_callbackId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.CallbackID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNID2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackResponse_callbackId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackResponse_status(ctx context.Context, field graphql.CollectedField, obj *model.CallbackResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackResponse_status(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Status, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(model.CallbackStatus)
+	fc.Result = res
+	return ec.marshalNCallbackStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackStatus(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackResponse_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type CallbackStatus does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CallbackResponse_message(ctx context.Context, field graphql.CollectedField, obj *model.CallbackResponse) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_CallbackResponse_message(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Message, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_CallbackResponse_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CallbackResponse",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -32704,6 +33270,69 @@ func (ec *executionContext) fieldContext_Mutation_deleteCategory(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteCategory_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_requestCallback(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_requestCallback(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().RequestCallback(rctx, fc.Args["input"].(model.CallbackInput))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.CallbackResponse)
+	fc.Result = res
+	return ec.marshalNCallbackResponse2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackResponse(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_requestCallback(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "callbackId":
+				return ec.fieldContext_CallbackResponse_callbackId(ctx, field)
+			case "status":
+				return ec.fieldContext_CallbackResponse_status(ctx, field)
+			case "message":
+				return ec.fieldContext_CallbackResponse_message(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type CallbackResponse", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_requestCallback_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -51701,6 +52330,75 @@ func (ec *executionContext) fieldContext_Query_validateCategoryForAssignment(ctx
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_getCallbackStatus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_getCallbackStatus(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Query().GetCallbackStatus(rctx, fc.Args["callbackId"].(string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.CallbackDetails)
+	fc.Result = res
+	return ec.marshalNCallbackDetails2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackDetails(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_getCallbackStatus(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "callbackId":
+				return ec.fieldContext_CallbackDetails_callbackId(ctx, field)
+			case "phoneNumber":
+				return ec.fieldContext_CallbackDetails_phoneNumber(ctx, field)
+			case "status":
+				return ec.fieldContext_CallbackDetails_status(ctx, field)
+			case "errorMessage":
+				return ec.fieldContext_CallbackDetails_errorMessage(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_CallbackDetails_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_CallbackDetails_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type CallbackDetails", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_getCallbackStatus_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_delivery(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_Query_delivery(ctx, field)
 	if err != nil {
@@ -70500,6 +71198,33 @@ func (ec *executionContext) unmarshalInputCalculateShippingFeeInput(ctx context.
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputCallbackInput(ctx context.Context, obj interface{}) (model.CallbackInput, error) {
+	var it model.CallbackInput
+	asMap := map[string]interface{}{}
+	for k, v := range obj.(map[string]interface{}) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"phoneNumber"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "phoneNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("phoneNumber"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PhoneNumber = data
+		}
+	}
+
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputChangePasswordInput(ctx context.Context, obj interface{}) (model.ChangePasswordInput, error) {
 	var it model.ChangePasswordInput
 	asMap := map[string]interface{}{}
@@ -74929,6 +75654,116 @@ func (ec *executionContext) _BrandFacetCount(ctx context.Context, sel ast.Select
 	return out
 }
 
+var callbackDetailsImplementors = []string{"CallbackDetails"}
+
+func (ec *executionContext) _CallbackDetails(ctx context.Context, sel ast.SelectionSet, obj *model.CallbackDetails) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, callbackDetailsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CallbackDetails")
+		case "callbackId":
+			out.Values[i] = ec._CallbackDetails_callbackId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "phoneNumber":
+			out.Values[i] = ec._CallbackDetails_phoneNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._CallbackDetails_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "errorMessage":
+			out.Values[i] = ec._CallbackDetails_errorMessage(ctx, field, obj)
+		case "createdAt":
+			out.Values[i] = ec._CallbackDetails_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._CallbackDetails_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var callbackResponseImplementors = []string{"CallbackResponse"}
+
+func (ec *executionContext) _CallbackResponse(ctx context.Context, sel ast.SelectionSet, obj *model.CallbackResponse) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, callbackResponseImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CallbackResponse")
+		case "callbackId":
+			out.Values[i] = ec._CallbackResponse_callbackId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._CallbackResponse_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._CallbackResponse_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var cartImplementors = []string{"Cart"}
 
 func (ec *executionContext) _Cart(ctx context.Context, sel ast.SelectionSet, obj *model.Cart) graphql.Marshaler {
@@ -78147,6 +78982,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "requestCallback":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_requestCallback(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createDelivery":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createDelivery(ctx, field)
@@ -80473,6 +81315,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_validateCategoryForAssignment(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "getCallbackStatus":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_getCallbackStatus(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -84863,6 +85727,49 @@ func (ec *executionContext) unmarshalNCalculateExchangeValuationInput2githubᚗc
 func (ec *executionContext) unmarshalNCalculateShippingFeeInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCalculateShippingFeeInput(ctx context.Context, v interface{}) (model.CalculateShippingFeeInput, error) {
 	res, err := ec.unmarshalInputCalculateShippingFeeInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCallbackDetails2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackDetails(ctx context.Context, sel ast.SelectionSet, v model.CallbackDetails) graphql.Marshaler {
+	return ec._CallbackDetails(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNCallbackDetails2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackDetails(ctx context.Context, sel ast.SelectionSet, v *model.CallbackDetails) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CallbackDetails(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCallbackInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx context.Context, v interface{}) (model.CallbackInput, error) {
+	res, err := ec.unmarshalInputCallbackInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCallbackResponse2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackResponse(ctx context.Context, sel ast.SelectionSet, v model.CallbackResponse) graphql.Marshaler {
+	return ec._CallbackResponse(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNCallbackResponse2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackResponse(ctx context.Context, sel ast.SelectionSet, v *model.CallbackResponse) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CallbackResponse(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCallbackStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackStatus(ctx context.Context, v interface{}) (model.CallbackStatus, error) {
+	var res model.CallbackStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCallbackStatus2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackStatus(ctx context.Context, sel ast.SelectionSet, v model.CallbackStatus) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNCartItem2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCartItemᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.CartItem) graphql.Marshaler {
