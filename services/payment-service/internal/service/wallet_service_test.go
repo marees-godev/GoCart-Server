@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -20,6 +21,7 @@ type inMemoryWalletRepo struct {
 	walletsByID  map[string]*model.Wallet
 	walletsByUID map[string]*model.Wallet
 	txByID       map[string]*model.WalletTransaction
+	txByRef      map[string]*model.WalletTransaction
 	txByIdempKey map[string]*model.WalletTransaction
 	txByWallet   map[string][]*model.WalletTransaction
 }
@@ -29,6 +31,7 @@ func newInMemoryWalletRepo() *inMemoryWalletRepo {
 		walletsByID:  make(map[string]*model.Wallet),
 		walletsByUID: make(map[string]*model.Wallet),
 		txByID:       make(map[string]*model.WalletTransaction),
+		txByRef:      make(map[string]*model.WalletTransaction),
 		txByIdempKey: make(map[string]*model.WalletTransaction),
 		txByWallet:   make(map[string][]*model.WalletTransaction),
 	}
@@ -64,6 +67,29 @@ func (r *inMemoryWalletRepo) CreateWallet(ctx context.Context, w *model.Wallet) 
 	stored := cloneWallet(w)
 	r.walletsByID[w.ID] = stored
 	r.walletsByUID[w.UserID] = stored
+	if w.Balance > 0 {
+		ref := model.GenerateTransactionReference()
+		idempKey := "initial-deposit-" + w.ID
+		initTx := &model.WalletTransaction{
+			ID:                   uuid.New().String(),
+			WalletID:             w.ID,
+			TransactionReference: ref,
+			TransactionType:      model.WalletTransactionCredit,
+			Amount:               model.RoundAmount(w.Balance),
+			Currency:             w.Currency,
+			BalanceBefore:        0,
+			BalanceAfter:         model.RoundAmount(w.Balance),
+			Reason:               "Initial wallet balance",
+			ReferenceType:        "INITIAL_DEPOSIT",
+			IdempotencyKey:       idempKey,
+			Description:          "Initial wallet balance",
+			CreatedAt:            now,
+		}
+		r.txByID[initTx.ID] = initTx
+		r.txByRef[ref] = initTx
+		r.txByIdempKey[w.ID+":"+idempKey] = initTx
+		r.txByWallet[w.ID] = []*model.WalletTransaction{initTx}
+	}
 	return nil
 }
 
@@ -135,7 +161,9 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 		if existing, ok := r.txByIdempKey[scopedKey]; ok {
 			if existing.TransactionType != params.TransactionType ||
 				existing.Amount != amount ||
-				(params.Currency != "" && existing.Currency != params.Currency) {
+				(params.Currency != "" && existing.Currency != params.Currency) ||
+				existing.OrderID != params.OrderID ||
+				existing.PaymentID != params.PaymentID {
 				return nil, nil, appErrors.Conflict("idempotency key already used for a different wallet operation")
 			}
 			txCopy := *existing
@@ -170,21 +198,34 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 	w.Version++
 	w.UpdatedAt = now
 
+	txRef := params.TransactionReference
+	if txRef == "" {
+		txRef = model.GenerateTransactionReference()
+	}
+	if _, dup := r.txByRef[txRef]; dup {
+		return nil, nil, appErrors.Conflict("duplicate wallet transaction reference")
+	}
+
 	txRecord := &model.WalletTransaction{
-		ID:              uuid.New().String(),
-		WalletID:        w.ID,
-		TransactionType: params.TransactionType,
-		Amount:          amount,
-		Currency:        w.Currency,
-		BalanceBefore:   before,
-		BalanceAfter:    after,
-		ReferenceType:   params.ReferenceType,
-		ReferenceID:     params.ReferenceID,
-		IdempotencyKey:  params.IdempotencyKey,
-		Description:     params.Description,
-		CreatedAt:       now,
+		ID:                   uuid.New().String(),
+		WalletID:             w.ID,
+		TransactionReference: txRef,
+		TransactionType:      params.TransactionType,
+		Amount:               amount,
+		Currency:             w.Currency,
+		BalanceBefore:        before,
+		BalanceAfter:         after,
+		Reason:               params.Reason,
+		OrderID:              params.OrderID,
+		PaymentID:            params.PaymentID,
+		ReferenceType:        params.ReferenceType,
+		ReferenceID:          params.ReferenceID,
+		IdempotencyKey:       params.IdempotencyKey,
+		Description:          params.Description,
+		CreatedAt:            now,
 	}
 	r.txByID[txRecord.ID] = txRecord
+	r.txByRef[txRef] = txRecord
 	if params.IdempotencyKey != "" {
 		r.txByIdempKey[w.ID+":"+params.IdempotencyKey] = txRecord
 	}
@@ -195,18 +236,57 @@ func (r *inMemoryWalletRepo) ApplyBalanceUpdate(ctx context.Context, params repo
 }
 
 func (r *inMemoryWalletRepo) ListWalletTransactions(ctx context.Context, walletID string, limit, offset int) ([]*model.WalletTransaction, error) {
+	page, err := r.ListWalletTransactionsPaginated(ctx, walletID, limit, offset, "")
+	if err != nil {
+		return nil, err
+	}
+	return page.Transactions, nil
+}
+
+func (r *inMemoryWalletRepo) ListWalletTransactionsPaginated(ctx context.Context, walletID string, limit, offset int, txType model.WalletTransactionType) (*model.WalletTransactionPage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	items := r.txByWallet[walletID]
-	if offset >= len(items) {
-		return nil, nil
+	if txType != "" && !txType.IsValid() {
+		return nil, appErrors.BadRequest("invalid wallet transaction type filter")
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	var filtered []*model.WalletTransaction
+	for _, item := range r.txByWallet[walletID] {
+		if txType == "" || item.TransactionType == txType {
+			cp := *item
+			filtered = append(filtered, &cp)
+		}
+	}
+
+	total := len(filtered)
+	if offset >= total {
+		return &model.WalletTransactionPage{
+			Transactions: []*model.WalletTransaction{},
+			TotalCount:   total,
+			Limit:        limit,
+			Offset:       offset,
+			HasMore:      false,
+		}, nil
 	}
 	end := offset + limit
-	if limit <= 0 || end > len(items) {
-		end = len(items)
+	if end > total {
+		end = total
 	}
-	return items[offset:end], nil
+	slice := filtered[offset:end]
+	return &model.WalletTransactionPage{
+		Transactions: slice,
+		TotalCount:   total,
+		Limit:        limit,
+		Offset:       offset,
+		HasMore:      offset+len(slice) < total,
+	}, nil
 }
 
 func TestWalletCreationAndEligibility(t *testing.T) {
@@ -344,6 +424,7 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 		WalletID:        aliceWallet.ID,
 		Amount:          50,
 		Currency:        "INR",
+		OrderID:         uuid.New().String(),
 		IdempotencyKey:  "bob-hack-2",
 		RequesterUserID: bobID,
 		RequesterRole:   "CUSTOMER",
@@ -361,16 +442,29 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 		t.Fatalf("expected Admin to read Alice's wallet, got err=%v", err)
 	}
 
-	// Customer CANNOT credit their own wallet directly
-	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+	// Owner (customer/merchant) CAN credit their own wallet (>= ₹100)
+	creditedAlice, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
 		WalletID:        aliceWallet.ID,
-		Amount:          500,
+		Amount:          100,
 		Currency:        "INR",
 		IdempotencyKey:  "alice-self-credit",
 		RequesterUserID: aliceID,
 		RequesterRole:   "CUSTOMER",
-	}); err == nil {
-		t.Fatal("expected Forbidden when customer credits own wallet")
+	})
+	if err != nil || creditedAlice.Balance != 600 {
+		t.Fatalf("expected owner credit to succeed with balance 600, got balance=%v err=%v", creditedAlice, err)
+	}
+	// Debit back 100 so Alice's balance remains 500 for subsequent checks
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        aliceWallet.ID,
+		Amount:          100,
+		Currency:        "INR",
+		OrderID:         uuid.New().String(),
+		IdempotencyKey:  "alice-self-debit-reset",
+		RequesterUserID: aliceID,
+		RequesterRole:   "CUSTOMER",
+	}); err != nil {
+		t.Fatalf("reset debit failed: %v", err)
 	}
 
 	// Bob reusing Alice's idempotency key on Bob's wallet must NOT expose Alice's wallet
@@ -385,10 +479,13 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 		t.Fatalf("failed to create Bob wallet: %v", err)
 	}
 	sharedKey := "shared-idemp-key-1"
+	aliceOrderID := uuid.New().String()
+	bobOrderID := uuid.New().String()
 	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
 		WalletID:        aliceWallet.ID,
 		Amount:          50,
 		Currency:        "INR",
+		OrderID:         aliceOrderID,
 		IdempotencyKey:  sharedKey,
 		RequesterUserID: aliceID,
 		RequesterRole:   "CUSTOMER",
@@ -399,6 +496,7 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 		WalletID:        bobWallet.ID,
 		Amount:          20,
 		Currency:        "INR",
+		OrderID:         bobOrderID,
 		IdempotencyKey:  sharedKey,
 		RequesterUserID: bobID,
 		RequesterRole:   "CUSTOMER",
@@ -414,6 +512,7 @@ func TestWalletAuthorizationIsolation(t *testing.T) {
 		WalletID:        bobWallet.ID,
 		Amount:          30,
 		Currency:        "INR",
+		OrderID:         bobOrderID,
 		IdempotencyKey:  sharedKey,
 		RequesterUserID: bobID,
 		RequesterRole:   "CUSTOMER",
@@ -443,7 +542,7 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 	// Missing idempotency key rejected
 	_, _, err = svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
 		WalletID:        w.ID,
-		Amount:          50,
+		Amount:          100,
 		Currency:        "INR",
 		RequesterUserID: adminID,
 		RequesterRole:   "ADMIN",
@@ -455,7 +554,7 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 	// Currency mismatch rejected
 	_, _, err = svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
 		WalletID:        w.ID,
-		Amount:          50,
+		Amount:          100,
 		Currency:        "USD",
 		IdempotencyKey:  "curr-mismatch",
 		RequesterUserID: adminID,
@@ -478,7 +577,7 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 	// Credit & debit fail when inactive
 	_, _, err = svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
 		WalletID:        w.ID,
-		Amount:          50,
+		Amount:          100,
 		Currency:        "INR",
 		IdempotencyKey:  "inactive-credit",
 		RequesterUserID: adminID,
@@ -503,6 +602,7 @@ func TestWalletActivationDeactivationAndCurrencyConsistency(t *testing.T) {
 		WalletID:        w.ID,
 		Amount:          500,
 		Currency:        "INR",
+		OrderID:         uuid.New().String(),
 		IdempotencyKey:  "overdraw",
 		RequesterUserID: userID,
 		RequesterRole:   "CUSTOMER",
@@ -542,7 +642,7 @@ func TestWalletConcurrentBalanceUpdates(t *testing.T) {
 			defer wg.Done()
 			_, _, cErr := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
 				WalletID:        w.ID,
-				Amount:          25,
+				Amount:          125,
 				Currency:        "INR",
 				IdempotencyKey:  fmt.Sprintf("credit-%d", idx),
 				RequesterUserID: adminID,
@@ -558,6 +658,7 @@ func TestWalletConcurrentBalanceUpdates(t *testing.T) {
 				WalletID:        w.ID,
 				Amount:          15,
 				Currency:        "INR",
+				OrderID:         uuid.New().String(),
 				IdempotencyKey:  fmt.Sprintf("debit-%d", idx),
 				RequesterUserID: userID,
 				RequesterRole:   "CUSTOMER",
@@ -578,11 +679,346 @@ func TestWalletConcurrentBalanceUpdates(t *testing.T) {
 		t.Fatalf("failed to fetch final wallet: %v", err)
 	}
 
-	expected := 1000 + float64(successCredits.Load())*25 - float64(successDebits.Load())*15
+	expected := 1000 + float64(successCredits.Load())*125 - float64(successDebits.Load())*15
 	if finalWallet.Balance != expected {
 		t.Fatalf("concurrent balance mismatch: expected %v, got %v", expected, finalWallet.Balance)
 	}
 	if finalWallet.Balance < 0 {
 		t.Fatalf("wallet balance went negative: %v", finalWallet.Balance)
+	}
+
+	// Verify ledger reconciliation: every balance update has a unique ledger entry
+	page, err := svc.ListWalletTransactionsPaginated(ctx, service.WalletAccessDTO{
+		WalletID:        w.ID,
+		RequesterUserID: userID,
+		RequesterRole:   "CUSTOMER",
+	}, 100, 0, "")
+	if err != nil {
+		t.Fatalf("ListWalletTransactionsPaginated failed: %v", err)
+	}
+	expectedEntries := int(successCredits.Load()+successDebits.Load()) + 1
+	if page.TotalCount != expectedEntries {
+		t.Fatalf("expected %d ledger entries, got %d", expectedEntries, page.TotalCount)
+	}
+	seenRefs := make(map[string]struct{}, page.TotalCount)
+	var ledgerBalance float64
+	for _, tx := range page.Transactions {
+		if tx.TransactionReference == "" {
+			t.Fatalf("ledger entry missing transaction_reference: %+v", tx)
+		}
+		if _, dup := seenRefs[tx.TransactionReference]; dup {
+			t.Fatalf("duplicate transaction_reference found: %s", tx.TransactionReference)
+		}
+		seenRefs[tx.TransactionReference] = struct{}{}
+		switch tx.TransactionType {
+		case model.WalletTransactionCredit, model.WalletTransactionRefund:
+			ledgerBalance += tx.Amount
+		case model.WalletTransactionDebit:
+			ledgerBalance -= tx.Amount
+		}
+	}
+	if model.RoundAmount(ledgerBalance) != finalWallet.Balance {
+		t.Fatalf("ledger sum %v does not match wallet balance %v", ledgerBalance, finalWallet.Balance)
+	}
+}
+
+func TestWalletLedgerCreditsDebitsIdempotencyAndPagination(t *testing.T) {
+	ctx := context.Background()
+	repo := newInMemoryWalletRepo()
+	svc := service.NewWalletService(repo)
+
+	custID := uuid.New().String()
+	adminID := uuid.New().String()
+	otherID := uuid.New().String()
+	orderID := uuid.New().String()
+	paymentID := uuid.New().String()
+
+	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
+		UserID:          custID,
+		Currency:        "INR",
+		InitialBalance:  0,
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	})
+	if err != nil {
+		t.Fatalf("CreateWallet failed: %v", err)
+	}
+
+	// Credit recorded with reason, payment_id, and unique reference
+	cw, cTx, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          300,
+		Currency:        "INR",
+		Reason:          "Verified wallet top-up",
+		PaymentID:       paymentID,
+		ReferenceType:   "PAYMENT",
+		ReferenceID:     paymentID,
+		IdempotencyKey:  "ledger-credit-1",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	})
+	if err != nil {
+		t.Fatalf("CreditWallet failed: %v", err)
+	}
+	if cw.Balance != 300 || cTx.BalanceBefore != 0 || cTx.BalanceAfter != 300 {
+		t.Fatalf("unexpected credit balance state: wallet=%v tx=%+v", cw.Balance, cTx)
+	}
+	if cTx.TransactionReference == "" || cTx.Reason != "Verified wallet top-up" || cTx.PaymentID != paymentID {
+		t.Fatalf("credit ledger metadata incomplete: %+v", cTx)
+	}
+
+	// Duplicate credit with identical idempotency key returns original entry without double-crediting
+	dupW, dupTx, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          300,
+		Currency:        "INR",
+		Reason:          "Verified wallet top-up",
+		PaymentID:       paymentID,
+		IdempotencyKey:  "ledger-credit-1",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	})
+	if err != nil {
+		t.Fatalf("idempotent CreditWallet retry failed: %v", err)
+	}
+	if dupW.Balance != 300 || dupTx.ID != cTx.ID || dupTx.TransactionReference != cTx.TransactionReference {
+		t.Fatalf("idempotent retry altered state or returned different tx: wallet=%v tx=%+v", dupW.Balance, dupTx)
+	}
+
+	// Debit recorded with order_id, reason, and unique reference
+	dw, dTx, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          120,
+		Currency:        "INR",
+		Reason:          "Order checkout payment",
+		OrderID:         orderID,
+		ReferenceType:   "ORDER",
+		ReferenceID:     orderID,
+		IdempotencyKey:  "ledger-debit-1",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	})
+	if err != nil {
+		t.Fatalf("DebitWallet failed: %v", err)
+	}
+	if dw.Balance != 180 || dTx.BalanceBefore != 300 || dTx.BalanceAfter != 180 {
+		t.Fatalf("unexpected debit balance state: wallet=%v tx=%+v", dw.Balance, dTx)
+	}
+	if dTx.TransactionReference == "" || dTx.TransactionReference == cTx.TransactionReference || dTx.OrderID != orderID {
+		t.Fatalf("debit ledger metadata incomplete or ref collision: %+v", dTx)
+	}
+
+	// Invalid order_id UUID rejected
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          10,
+		Currency:        "INR",
+		OrderID:         "not-a-uuid",
+		IdempotencyKey:  "invalid-order-uuid",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected BadRequest for invalid order_id UUID")
+	}
+
+	// Pagination & filtering
+	page1, err := svc.ListWalletTransactionsPaginated(ctx, service.WalletAccessDTO{
+		WalletID:        w.ID,
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}, 1, 0, "")
+	if err != nil {
+		t.Fatalf("page1 failed: %v", err)
+	}
+	if page1.TotalCount != 2 || len(page1.Transactions) != 1 || !page1.HasMore {
+		t.Fatalf("unexpected page1 metadata: %+v", page1)
+	}
+
+	debitOnly, err := svc.ListWalletTransactionsPaginated(ctx, service.WalletAccessDTO{
+		WalletID:        w.ID,
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}, 10, 0, model.WalletTransactionDebit)
+	if err != nil || debitOnly.TotalCount != 1 || debitOnly.Transactions[0].TransactionType != model.WalletTransactionDebit {
+		t.Fatalf("unexpected debit filter result: page=%+v err=%v", debitOnly, err)
+	}
+
+	// Non-owner cannot view transaction history
+	if _, err := svc.ListWalletTransactionsPaginated(ctx, service.WalletAccessDTO{
+		WalletID:        w.ID,
+		RequesterUserID: otherID,
+		RequesterRole:   "CUSTOMER",
+	}, 10, 0, ""); err == nil {
+		t.Fatal("expected Forbidden when non-owner reads wallet transaction history")
+	}
+}
+
+func TestWalletLedgerSecurityAndInputValidations(t *testing.T) {
+	ctx := context.Background()
+	repo := newInMemoryWalletRepo()
+	svc := service.NewWalletService(repo)
+
+	custID := uuid.New().String()
+	otherID := uuid.New().String()
+	adminID := uuid.New().String()
+	orderID := uuid.New().String()
+
+	w, err := svc.CreateWallet(ctx, &service.CreateWalletDTO{
+		UserID:          custID,
+		Currency:        "INR",
+		InitialBalance:  100,
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	})
+	if err != nil {
+		t.Fatalf("CreateWallet failed: %v", err)
+	}
+
+	// Sub-cent amount that rounds to 0.00 rejected
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          0.004,
+		Currency:        "INR",
+		OrderID:         orderID,
+		IdempotencyKey:  "subcent-debit",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected BadRequest for sub-cent amount rounding to 0")
+	}
+
+	// Amount exceeding DECIMAL(12,2) rejected
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          10000000000.00,
+		Currency:        "INR",
+		IdempotencyKey:  "overflow-credit",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	}); err == nil {
+		t.Fatal("expected BadRequest for overflow amount")
+	}
+
+	// Overlong idempotency_key rejected
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          10,
+		Currency:        "INR",
+		OrderID:         orderID,
+		IdempotencyKey:  strings.Repeat("a", 256),
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected BadRequest for overlong idempotency_key")
+	}
+
+	// Mismatched wallet_id and user_id rejected
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		UserID:          otherID,
+		Amount:          10,
+		Currency:        "INR",
+		OrderID:         orderID,
+		IdempotencyKey:  "mismatch-ids",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	}); err == nil {
+		t.Fatal("expected BadRequest for mismatched wallet_id and user_id")
+	}
+
+	// Non-admin supplied custom transaction_reference is ignored (server generates WTX-...)
+	_, tx, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:             w.ID,
+		Amount:               10,
+		Currency:             "INR",
+		TransactionReference: "SPOOFED-REF-1",
+		OrderID:              orderID,
+		IdempotencyKey:       "strict-retry-key",
+		RequesterUserID:      custID,
+		RequesterRole:        "CUSTOMER",
+	})
+	if err != nil {
+		t.Fatalf("DebitWallet failed: %v", err)
+	}
+	if tx.TransactionReference == "SPOOFED-REF-1" || !strings.HasPrefix(tx.TransactionReference, "WTX-") {
+		t.Fatalf("expected server-generated WTX- reference, got %q", tx.TransactionReference)
+	}
+
+	// Retry omitting order_id when original had order_id must be rejected
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          10,
+		Currency:        "INR",
+		IdempotencyKey:  "strict-retry-key",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected error when debit omits order_id")
+	}
+
+	// Minimum ₹100 wallet recharge validation
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          99.99,
+		Currency:        "INR",
+		TransactionType: model.WalletTransactionCredit,
+		IdempotencyKey:  "below-min-recharge",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected BadRequest for recharge amount below ₹100")
+	}
+
+	// Exact ₹100.00 recharge succeeds
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          100.00,
+		Currency:        "INR",
+		TransactionType: model.WalletTransactionCredit,
+		IdempotencyKey:  "exact-min-recharge",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err != nil {
+		t.Fatalf("expected ₹100.00 recharge to succeed, got %v", err)
+	}
+
+	// Non-admin cannot issue a REFUND credit (bypasses min recharge & requires admin)
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          2.50,
+		Currency:        "INR",
+		TransactionType: model.WalletTransactionRefund,
+		IdempotencyKey:  "non-admin-refund-attempt",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected Forbidden when non-admin attempts REFUND credit")
+	}
+
+	// Refund below ₹100.00 is permitted for ADMIN
+	if _, _, err := svc.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          2.50,
+		Currency:        "INR",
+		TransactionType: model.WalletTransactionRefund,
+		IdempotencyKey:  "small-refund-allowed",
+		RequesterUserID: adminID,
+		RequesterRole:   "ADMIN",
+	}); err != nil {
+		t.Fatalf("expected small refund below ₹100.00 to succeed, got %v", err)
+	}
+
+	// Wallet withdrawal / bank transfer is forbidden
+	if _, _, err := svc.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
+		WalletID:        w.ID,
+		Amount:          50,
+		Currency:        "INR",
+		OrderID:         orderID,
+		ReferenceType:   "BANK_WITHDRAWAL",
+		IdempotencyKey:  "withdraw-attempt",
+		RequesterUserID: custID,
+		RequesterRole:   "CUSTOMER",
+	}); err == nil {
+		t.Fatal("expected Forbidden for wallet withdrawal/transfer attempt")
 	}
 }

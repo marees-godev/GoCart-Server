@@ -136,6 +136,16 @@ func (m *mockWalletServiceForGRPC) ListWalletTransactions(ctx context.Context, a
 	return nil, nil
 }
 
+func (m *mockWalletServiceForGRPC) ListWalletTransactionsPaginated(ctx context.Context, access service.WalletAccessDTO, limit, offset int, txType model.WalletTransactionType) (*model.WalletTransactionPage, error) {
+	return &model.WalletTransactionPage{
+		Transactions: []*model.WalletTransaction{},
+		TotalCount:   0,
+		Limit:        limit,
+		Offset:       offset,
+		HasMore:      false,
+	}, nil
+}
+
 func TestWalletGRPCServerEndpoints(t *testing.T) {
 	ctx := context.Background()
 	paySvc := newMockPaymentService()

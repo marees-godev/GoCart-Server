@@ -1134,21 +1134,25 @@ func (x *Wallet) GetUpdatedAt() string {
 }
 
 type WalletTransaction struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	WalletId        string                 `protobuf:"bytes,2,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
-	TransactionType string                 `protobuf:"bytes,3,opt,name=transaction_type,json=transactionType,proto3" json:"transaction_type,omitempty"`
-	Amount          float64                `protobuf:"fixed64,4,opt,name=amount,proto3" json:"amount,omitempty"`
-	Currency        string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
-	BalanceBefore   float64                `protobuf:"fixed64,6,opt,name=balance_before,json=balanceBefore,proto3" json:"balance_before,omitempty"`
-	BalanceAfter    float64                `protobuf:"fixed64,7,opt,name=balance_after,json=balanceAfter,proto3" json:"balance_after,omitempty"`
-	ReferenceType   string                 `protobuf:"bytes,8,opt,name=reference_type,json=referenceType,proto3" json:"reference_type,omitempty"`
-	ReferenceId     string                 `protobuf:"bytes,9,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"`
-	IdempotencyKey  string                 `protobuf:"bytes,10,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	Description     string                 `protobuf:"bytes,11,opt,name=description,proto3" json:"description,omitempty"`
-	CreatedAt       string                 `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Id                   string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	WalletId             string                 `protobuf:"bytes,2,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
+	TransactionType      string                 `protobuf:"bytes,3,opt,name=transaction_type,json=transactionType,proto3" json:"transaction_type,omitempty"`
+	Amount               float64                `protobuf:"fixed64,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency             string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	BalanceBefore        float64                `protobuf:"fixed64,6,opt,name=balance_before,json=balanceBefore,proto3" json:"balance_before,omitempty"`
+	BalanceAfter         float64                `protobuf:"fixed64,7,opt,name=balance_after,json=balanceAfter,proto3" json:"balance_after,omitempty"`
+	ReferenceType        string                 `protobuf:"bytes,8,opt,name=reference_type,json=referenceType,proto3" json:"reference_type,omitempty"`
+	ReferenceId          string                 `protobuf:"bytes,9,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"`
+	IdempotencyKey       string                 `protobuf:"bytes,10,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Description          string                 `protobuf:"bytes,11,opt,name=description,proto3" json:"description,omitempty"`
+	CreatedAt            string                 `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	TransactionReference string                 `protobuf:"bytes,13,opt,name=transaction_reference,json=transactionReference,proto3" json:"transaction_reference,omitempty"`
+	Reason               string                 `protobuf:"bytes,14,opt,name=reason,proto3" json:"reason,omitempty"`
+	OrderId              string                 `protobuf:"bytes,15,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	PaymentId            string                 `protobuf:"bytes,16,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *WalletTransaction) Reset() {
@@ -1261,6 +1265,34 @@ func (x *WalletTransaction) GetDescription() string {
 func (x *WalletTransaction) GetCreatedAt() string {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return ""
+}
+
+func (x *WalletTransaction) GetTransactionReference() string {
+	if x != nil {
+		return x.TransactionReference
+	}
+	return ""
+}
+
+func (x *WalletTransaction) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *WalletTransaction) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *WalletTransaction) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
 	}
 	return ""
 }
@@ -1530,20 +1562,24 @@ func (x *UpdateWalletStatusRequest) GetRequesterRole() string {
 }
 
 type UpdateWalletBalanceRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	WalletId        string                 `protobuf:"bytes,1,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
-	UserId          string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Amount          float64                `protobuf:"fixed64,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	Currency        string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
-	TransactionType string                 `protobuf:"bytes,5,opt,name=transaction_type,json=transactionType,proto3" json:"transaction_type,omitempty"`
-	ReferenceType   string                 `protobuf:"bytes,6,opt,name=reference_type,json=referenceType,proto3" json:"reference_type,omitempty"`
-	ReferenceId     string                 `protobuf:"bytes,7,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"`
-	IdempotencyKey  string                 `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	Description     string                 `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
-	RequesterUserId string                 `protobuf:"bytes,10,opt,name=requester_user_id,json=requesterUserId,proto3" json:"requester_user_id,omitempty"`
-	RequesterRole   string                 `protobuf:"bytes,11,opt,name=requester_role,json=requesterRole,proto3" json:"requester_role,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	WalletId             string                 `protobuf:"bytes,1,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
+	UserId               string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Amount               float64                `protobuf:"fixed64,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency             string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	TransactionType      string                 `protobuf:"bytes,5,opt,name=transaction_type,json=transactionType,proto3" json:"transaction_type,omitempty"`
+	ReferenceType        string                 `protobuf:"bytes,6,opt,name=reference_type,json=referenceType,proto3" json:"reference_type,omitempty"`
+	ReferenceId          string                 `protobuf:"bytes,7,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"`
+	IdempotencyKey       string                 `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Description          string                 `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
+	RequesterUserId      string                 `protobuf:"bytes,10,opt,name=requester_user_id,json=requesterUserId,proto3" json:"requester_user_id,omitempty"`
+	RequesterRole        string                 `protobuf:"bytes,11,opt,name=requester_role,json=requesterRole,proto3" json:"requester_role,omitempty"`
+	TransactionReference string                 `protobuf:"bytes,12,opt,name=transaction_reference,json=transactionReference,proto3" json:"transaction_reference,omitempty"`
+	Reason               string                 `protobuf:"bytes,13,opt,name=reason,proto3" json:"reason,omitempty"`
+	OrderId              string                 `protobuf:"bytes,14,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	PaymentId            string                 `protobuf:"bytes,15,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *UpdateWalletBalanceRequest) Reset() {
@@ -1653,6 +1689,34 @@ func (x *UpdateWalletBalanceRequest) GetRequesterRole() string {
 	return ""
 }
 
+func (x *UpdateWalletBalanceRequest) GetTransactionReference() string {
+	if x != nil {
+		return x.TransactionReference
+	}
+	return ""
+}
+
+func (x *UpdateWalletBalanceRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *UpdateWalletBalanceRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *UpdateWalletBalanceRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
 type WalletResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Wallet        *Wallet                `protobuf:"bytes,1,opt,name=wallet,proto3" json:"wallet,omitempty"`
@@ -1757,6 +1821,7 @@ type ListWalletTransactionsRequest struct {
 	Offset          int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
 	RequesterUserId string                 `protobuf:"bytes,5,opt,name=requester_user_id,json=requesterUserId,proto3" json:"requester_user_id,omitempty"`
 	RequesterRole   string                 `protobuf:"bytes,6,opt,name=requester_role,json=requesterRole,proto3" json:"requester_role,omitempty"`
+	TransactionType string                 `protobuf:"bytes,7,opt,name=transaction_type,json=transactionType,proto3" json:"transaction_type,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1833,9 +1898,20 @@ func (x *ListWalletTransactionsRequest) GetRequesterRole() string {
 	return ""
 }
 
+func (x *ListWalletTransactionsRequest) GetTransactionType() string {
+	if x != nil {
+		return x.TransactionType
+	}
+	return ""
+}
+
 type ListWalletTransactionsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Transactions  []*WalletTransaction   `protobuf:"bytes,1,rep,name=transactions,proto3" json:"transactions,omitempty"`
+	TotalCount    int32                  `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	HasMore       bool                   `protobuf:"varint,5,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1875,6 +1951,34 @@ func (x *ListWalletTransactionsResponse) GetTransactions() []*WalletTransaction 
 		return x.Transactions
 	}
 	return nil
+}
+
+func (x *ListWalletTransactionsResponse) GetTotalCount() int32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+func (x *ListWalletTransactionsResponse) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListWalletTransactionsResponse) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListWalletTransactionsResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
 }
 
 var File_contracts_protobuf_payment_payment_proto protoreflect.FileDescriptor
@@ -1980,7 +2084,7 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\n" +
-	" \x01(\tR\tupdatedAt\"\x9f\x03\n" +
+	" \x01(\tR\tupdatedAt\"\xa6\x04\n" +
 	"\x11WalletTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\twallet_id\x18\x02 \x01(\tR\bwalletId\x12)\n" +
@@ -1995,7 +2099,12 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	" \x01(\tR\x0eidempotencyKey\x12 \n" +
 	"\vdescription\x18\v \x01(\tR\vdescription\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\f \x01(\tR\tcreatedAt\"\xc6\x01\n" +
+	"created_at\x18\f \x01(\tR\tcreatedAt\x123\n" +
+	"\x15transaction_reference\x18\r \x01(\tR\x14transactionReference\x12\x16\n" +
+	"\x06reason\x18\x0e \x01(\tR\x06reason\x12\x19\n" +
+	"\border_id\x18\x0f \x01(\tR\aorderId\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x10 \x01(\tR\tpaymentId\"\xc6\x01\n" +
 	"\x13CreateWalletRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12'\n" +
@@ -2014,7 +2123,7 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	"\twallet_id\x18\x01 \x01(\tR\bwalletId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12*\n" +
 	"\x11requester_user_id\x18\x03 \x01(\tR\x0frequesterUserId\x12%\n" +
-	"\x0erequester_role\x18\x04 \x01(\tR\rrequesterRole\"\x99\x03\n" +
+	"\x0erequester_role\x18\x04 \x01(\tR\rrequesterRole\"\xa0\x04\n" +
 	"\x1aUpdateWalletBalanceRequest\x12\x1b\n" +
 	"\twallet_id\x18\x01 \x01(\tR\bwalletId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x16\n" +
@@ -2027,21 +2136,32 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	"\vdescription\x18\t \x01(\tR\vdescription\x12*\n" +
 	"\x11requester_user_id\x18\n" +
 	" \x01(\tR\x0frequesterUserId\x12%\n" +
-	"\x0erequester_role\x18\v \x01(\tR\rrequesterRole\"C\n" +
+	"\x0erequester_role\x18\v \x01(\tR\rrequesterRole\x123\n" +
+	"\x15transaction_reference\x18\f \x01(\tR\x14transactionReference\x12\x16\n" +
+	"\x06reason\x18\r \x01(\tR\x06reason\x12\x19\n" +
+	"\border_id\x18\x0e \x01(\tR\aorderId\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x0f \x01(\tR\tpaymentId\"C\n" +
 	"\x0eWalletResponse\x121\n" +
 	"\x06wallet\x18\x01 \x01(\v2\x19.gocart.payment.v1.WalletR\x06wallet\"\x92\x01\n" +
 	"\x15WalletBalanceResponse\x121\n" +
 	"\x06wallet\x18\x01 \x01(\v2\x19.gocart.payment.v1.WalletR\x06wallet\x12F\n" +
-	"\vtransaction\x18\x02 \x01(\v2$.gocart.payment.v1.WalletTransactionR\vtransaction\"\xd6\x01\n" +
+	"\vtransaction\x18\x02 \x01(\v2$.gocart.payment.v1.WalletTransactionR\vtransaction\"\x81\x02\n" +
 	"\x1dListWalletTransactionsRequest\x12\x1b\n" +
 	"\twallet_id\x18\x01 \x01(\tR\bwalletId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\x05R\x06offset\x12*\n" +
 	"\x11requester_user_id\x18\x05 \x01(\tR\x0frequesterUserId\x12%\n" +
-	"\x0erequester_role\x18\x06 \x01(\tR\rrequesterRole\"j\n" +
+	"\x0erequester_role\x18\x06 \x01(\tR\rrequesterRole\x12)\n" +
+	"\x10transaction_type\x18\a \x01(\tR\x0ftransactionType\"\xd4\x01\n" +
 	"\x1eListWalletTransactionsResponse\x12H\n" +
-	"\ftransactions\x18\x01 \x03(\v2$.gocart.payment.v1.WalletTransactionR\ftransactions2\x91\f\n" +
+	"\ftransactions\x18\x01 \x03(\v2$.gocart.payment.v1.WalletTransactionR\ftransactions\x12\x1f\n" +
+	"\vtotal_count\x18\x02 \x01(\x05R\n" +
+	"totalCount\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\x12\x19\n" +
+	"\bhas_more\x18\x05 \x01(\bR\ahasMore2\x91\f\n" +
 	"\x0ePaymentService\x12e\n" +
 	"\x0eProcessPayment\x12(.gocart.payment.v1.ProcessPaymentRequest\x1a).gocart.payment.v1.ProcessPaymentResponse\x12Y\n" +
 	"\n" +

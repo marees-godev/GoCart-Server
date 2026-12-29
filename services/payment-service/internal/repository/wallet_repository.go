@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,15 +16,19 @@ import (
 )
 
 type BalanceUpdateParams struct {
-	WalletID        string
-	UserID          string
-	TransactionType model.WalletTransactionType
-	Amount          float64
-	Currency        string
-	ReferenceType   string
-	ReferenceID     string
-	IdempotencyKey  string
-	Description     string
+	WalletID             string
+	UserID               string
+	TransactionReference string
+	TransactionType      model.WalletTransactionType
+	Amount               float64
+	Currency             string
+	Reason               string
+	OrderID              string
+	PaymentID            string
+	ReferenceType        string
+	ReferenceID          string
+	IdempotencyKey       string
+	Description          string
 }
 
 type WalletRepository interface {
@@ -33,6 +38,7 @@ type WalletRepository interface {
 	UpdateWalletStatus(ctx context.Context, id string, status model.WalletStatus) (*model.Wallet, error)
 	ApplyBalanceUpdate(ctx context.Context, params BalanceUpdateParams) (*model.Wallet, *model.WalletTransaction, error)
 	ListWalletTransactions(ctx context.Context, walletID string, limit, offset int) ([]*model.WalletTransaction, error)
+	ListWalletTransactionsPaginated(ctx context.Context, walletID string, limit, offset int, txType model.WalletTransactionType) (*model.WalletTransactionPage, error)
 }
 
 type pgWalletRepository struct {
@@ -136,30 +142,38 @@ func (r *pgWalletRepository) CreateWallet(ctx context.Context, w *model.Wallet) 
 	}
 
 	if initialBalance > 0 {
+		txRef := model.GenerateTransactionReference()
+		idempKey := "initial-deposit-" + w.ID
 		insertInitialTx := `
 			INSERT INTO wallet_transactions (
 				wallet_id,
+				transaction_reference,
 				transaction_type,
 				amount,
 				currency,
 				balance_before,
 				balance_after,
+				reason,
 				reference_type,
+				idempotency_key,
 				description,
 				created_at
 			) VALUES (
 				$1::uuid,
+				$2::text,
 				'CREDIT'::wallet_transaction_type,
-				$2,
-				$3::text,
+				$3,
+				$4::text,
 				0,
-				$2,
+				$3,
+				'Initial wallet balance',
 				'INITIAL_DEPOSIT',
+				$5::text,
 				'Initial wallet balance',
 				NOW()
 			)
 		`
-		if _, err := tx.Exec(ctx, insertInitialTx, w.ID, initialBalance, w.Currency); err != nil {
+		if _, err := tx.Exec(ctx, insertInitialTx, w.ID, txRef, initialBalance, w.Currency, idempKey); err != nil {
 			return appErrors.Internal(err, "failed to record initial wallet transaction")
 		}
 	}
@@ -258,6 +272,16 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 	if !params.TransactionType.IsValid() {
 		return nil, nil, appErrors.BadRequest("invalid wallet transaction type")
 	}
+	if params.OrderID != "" {
+		if _, err := uuid.Parse(params.OrderID); err != nil {
+			return nil, nil, appErrors.BadRequest("valid order_id UUID is required")
+		}
+	}
+	if params.PaymentID != "" {
+		if _, err := uuid.Parse(params.PaymentID); err != nil {
+			return nil, nil, appErrors.BadRequest("valid payment_id UUID is required")
+		}
+	}
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -303,7 +327,9 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 		if err == nil && existingTx != nil {
 			if existingTx.TransactionType != params.TransactionType ||
 				existingTx.Amount != amount ||
-				(params.Currency != "" && existingTx.Currency != params.Currency) {
+				(params.Currency != "" && existingTx.Currency != params.Currency) ||
+				existingTx.OrderID != params.OrderID ||
+				existingTx.PaymentID != params.PaymentID {
 				return nil, nil, appErrors.Conflict("idempotency key already used for a different wallet operation")
 			}
 			if cErr := tx.Commit(ctx); cErr != nil {
@@ -351,27 +377,40 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 		return nil, nil, err
 	}
 
+	txRef := strings.TrimSpace(params.TransactionReference)
+	if txRef == "" {
+		txRef = model.GenerateTransactionReference()
+	}
+
 	txRecord := &model.WalletTransaction{
-		WalletID:        w.ID,
-		TransactionType: params.TransactionType,
-		Amount:          amount,
-		Currency:        w.Currency,
-		BalanceBefore:   balanceBefore,
-		BalanceAfter:    balanceAfter,
-		ReferenceType:   params.ReferenceType,
-		ReferenceID:     params.ReferenceID,
-		IdempotencyKey:  params.IdempotencyKey,
-		Description:     params.Description,
+		WalletID:             w.ID,
+		TransactionReference: txRef,
+		TransactionType:      params.TransactionType,
+		Amount:               amount,
+		Currency:             w.Currency,
+		BalanceBefore:        balanceBefore,
+		BalanceAfter:         balanceAfter,
+		Reason:               params.Reason,
+		OrderID:              params.OrderID,
+		PaymentID:            params.PaymentID,
+		ReferenceType:        params.ReferenceType,
+		ReferenceID:          params.ReferenceID,
+		IdempotencyKey:       params.IdempotencyKey,
+		Description:          params.Description,
 	}
 
 	insertTxQuery := `
 		INSERT INTO wallet_transactions (
 			wallet_id,
+			transaction_reference,
 			transaction_type,
 			amount,
 			currency,
 			balance_before,
 			balance_after,
+			reason,
+			order_id,
+			payment_id,
 			reference_type,
 			reference_id,
 			idempotency_key,
@@ -379,26 +418,34 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 			created_at
 		) VALUES (
 			$1::uuid,
-			$2::wallet_transaction_type,
-			$3,
-			$4::text,
-			$5,
+			$2::text,
+			$3::wallet_transaction_type,
+			$4,
+			$5::text,
 			$6,
-			NULLIF($7::text, ''),
+			$7,
 			NULLIF($8::text, ''),
-			NULLIF($9::text, ''),
-			NULLIF($10::text, ''),
+			NULLIF($9::text, '')::uuid,
+			NULLIF($10::text, '')::uuid,
+			NULLIF($11::text, ''),
+			NULLIF($12::text, ''),
+			NULLIF($13::text, ''),
+			NULLIF($14::text, ''),
 			NOW()
 		)
 		RETURNING id, created_at
 	`
 	err = tx.QueryRow(ctx, insertTxQuery,
 		txRecord.WalletID,
+		txRecord.TransactionReference,
 		string(txRecord.TransactionType),
 		txRecord.Amount,
 		txRecord.Currency,
 		txRecord.BalanceBefore,
 		txRecord.BalanceAfter,
+		txRecord.Reason,
+		txRecord.OrderID,
+		txRecord.PaymentID,
 		txRecord.ReferenceType,
 		txRecord.ReferenceID,
 		txRecord.IdempotencyKey,
@@ -407,7 +454,7 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, nil, appErrors.Conflict("duplicate wallet transaction idempotency key")
+			return nil, nil, appErrors.Conflict("duplicate wallet transaction reference or idempotency key")
 		}
 		return nil, nil, appErrors.Internal(err, "failed to record wallet transaction")
 	}
@@ -420,8 +467,19 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 }
 
 func (r *pgWalletRepository) ListWalletTransactions(ctx context.Context, walletID string, limit, offset int) ([]*model.WalletTransaction, error) {
+	page, err := r.ListWalletTransactionsPaginated(ctx, walletID, limit, offset, "")
+	if err != nil {
+		return nil, err
+	}
+	return page.Transactions, nil
+}
+
+func (r *pgWalletRepository) ListWalletTransactionsPaginated(ctx context.Context, walletID string, limit, offset int, txType model.WalletTransactionType) (*model.WalletTransactionPage, error) {
 	if _, err := uuid.Parse(walletID); err != nil {
 		return nil, appErrors.BadRequest("valid wallet id UUID is required")
+	}
+	if txType != "" && !txType.IsValid() {
+		return nil, appErrors.BadRequest("invalid wallet transaction type filter")
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 20
@@ -430,32 +488,72 @@ func (r *pgWalletRepository) ListWalletTransactions(ctx context.Context, walletI
 		offset = 0
 	}
 
-	query := `
-		SELECT id, wallet_id, transaction_type, amount, currency, balance_before, balance_after,
-		       COALESCE(reference_type, ''), COALESCE(reference_id, ''), COALESCE(idempotency_key, ''),
-		       COALESCE(description, ''), created_at
-		FROM wallet_transactions
-		WHERE wallet_id = $1::uuid
-		ORDER BY created_at DESC
-		LIMIT $2 OFFSET $3
-	`
-	rows, err := r.pool.Query(ctx, query, walletID, limit, offset)
+	var totalCount int
+	var countErr error
+	if txType != "" {
+		countErr = r.pool.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM wallet_transactions
+			WHERE wallet_id = $1::uuid AND transaction_type = $2::wallet_transaction_type
+		`, walletID, string(txType)).Scan(&totalCount)
+	} else {
+		countErr = r.pool.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM wallet_transactions
+			WHERE wallet_id = $1::uuid
+		`, walletID).Scan(&totalCount)
+	}
+	if countErr != nil {
+		return nil, appErrors.Internal(countErr, "failed to count wallet transactions")
+	}
+
+	var rows pgx.Rows
+	var err error
+	if txType != "" {
+		rows, err = r.pool.Query(ctx, `
+			SELECT id, wallet_id, transaction_reference, transaction_type, amount, currency,
+			       balance_before, balance_after,
+			       COALESCE(reason, ''), COALESCE(order_id::text, ''), COALESCE(payment_id::text, ''),
+			       COALESCE(reference_type, ''), COALESCE(reference_id, ''), COALESCE(idempotency_key, ''),
+			       COALESCE(description, ''), created_at
+			FROM wallet_transactions
+			WHERE wallet_id = $1::uuid AND transaction_type = $2::wallet_transaction_type
+			ORDER BY created_at DESC, id DESC
+			LIMIT $3 OFFSET $4
+		`, walletID, string(txType), limit, offset)
+	} else {
+		rows, err = r.pool.Query(ctx, `
+			SELECT id, wallet_id, transaction_reference, transaction_type, amount, currency,
+			       balance_before, balance_after,
+			       COALESCE(reason, ''), COALESCE(order_id::text, ''), COALESCE(payment_id::text, ''),
+			       COALESCE(reference_type, ''), COALESCE(reference_id, ''), COALESCE(idempotency_key, ''),
+			       COALESCE(description, ''), created_at
+			FROM wallet_transactions
+			WHERE wallet_id = $1::uuid
+			ORDER BY created_at DESC, id DESC
+			LIMIT $2 OFFSET $3
+		`, walletID, limit, offset)
+	}
 	if err != nil {
 		return nil, appErrors.Internal(err, "failed to list wallet transactions")
 	}
 	defer rows.Close()
 
-	var result []*model.WalletTransaction
+	result := make([]*model.WalletTransaction, 0)
 	for rows.Next() {
 		item := &model.WalletTransaction{}
 		if err := rows.Scan(
 			&item.ID,
 			&item.WalletID,
+			&item.TransactionReference,
 			&item.TransactionType,
 			&item.Amount,
 			&item.Currency,
 			&item.BalanceBefore,
 			&item.BalanceAfter,
+			&item.Reason,
+			&item.OrderID,
+			&item.PaymentID,
 			&item.ReferenceType,
 			&item.ReferenceID,
 			&item.IdempotencyKey,
@@ -469,7 +567,14 @@ func (r *pgWalletRepository) ListWalletTransactions(ctx context.Context, walletI
 	if err := rows.Err(); err != nil {
 		return nil, appErrors.Internal(err, "error iterating wallet transactions")
 	}
-	return result, nil
+
+	return &model.WalletTransactionPage{
+		Transactions: result,
+		TotalCount:   totalCount,
+		Limit:        limit,
+		Offset:       offset,
+		HasMore:      offset+len(result) < totalCount,
+	}, nil
 }
 
 func (r *pgWalletRepository) scanWallet(ctx context.Context, row pgx.Row) (*model.Wallet, error) {
@@ -498,7 +603,9 @@ func (r *pgWalletRepository) scanWallet(ctx context.Context, row pgx.Row) (*mode
 
 func (r *pgWalletRepository) getTransactionByWalletAndIdempotencyKeyTx(ctx context.Context, tx pgx.Tx, walletID, key string) (*model.WalletTransaction, error) {
 	query := `
-		SELECT id, wallet_id, transaction_type, amount, currency, balance_before, balance_after,
+		SELECT id, wallet_id, transaction_reference, transaction_type, amount, currency,
+		       balance_before, balance_after,
+		       COALESCE(reason, ''), COALESCE(order_id::text, ''), COALESCE(payment_id::text, ''),
 		       COALESCE(reference_type, ''), COALESCE(reference_id, ''), COALESCE(idempotency_key, ''),
 		       COALESCE(description, ''), created_at
 		FROM wallet_transactions
@@ -508,11 +615,15 @@ func (r *pgWalletRepository) getTransactionByWalletAndIdempotencyKeyTx(ctx conte
 	err := tx.QueryRow(ctx, query, walletID, key).Scan(
 		&item.ID,
 		&item.WalletID,
+		&item.TransactionReference,
 		&item.TransactionType,
 		&item.Amount,
 		&item.Currency,
 		&item.BalanceBefore,
 		&item.BalanceAfter,
+		&item.Reason,
+		&item.OrderID,
+		&item.PaymentID,
 		&item.ReferenceType,
 		&item.ReferenceID,
 		&item.IdempotencyKey,

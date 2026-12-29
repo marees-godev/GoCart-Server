@@ -1599,6 +1599,9 @@ type UpdateWalletBalanceInput struct {
 	UserID         *string `json:"userId,omitempty"`
 	Amount         float64 `json:"amount"`
 	Currency       *string `json:"currency,omitempty"`
+	Reason         *string `json:"reason,omitempty"`
+	OrderID        *string `json:"orderId,omitempty"`
+	PaymentID      *string `json:"paymentId,omitempty"`
 	ReferenceType  *string `json:"referenceType,omitempty"`
 	ReferenceID    *string `json:"referenceId,omitempty"`
 	IdempotencyKey string  `json:"idempotencyKey"`
@@ -1711,18 +1714,30 @@ type WalletBalancePayload struct {
 }
 
 type WalletTransaction struct {
-	ID              string                `json:"id"`
-	WalletID        string                `json:"walletId"`
-	TransactionType WalletTransactionType `json:"transactionType"`
-	Amount          float64               `json:"amount"`
-	Currency        string                `json:"currency"`
-	BalanceBefore   float64               `json:"balanceBefore"`
-	BalanceAfter    float64               `json:"balanceAfter"`
-	ReferenceType   *string               `json:"referenceType,omitempty"`
-	ReferenceID     *string               `json:"referenceId,omitempty"`
-	IdempotencyKey  *string               `json:"idempotencyKey,omitempty"`
-	Description     *string               `json:"description,omitempty"`
-	CreatedAt       string                `json:"createdAt"`
+	ID                   string                `json:"id"`
+	WalletID             string                `json:"walletId"`
+	TransactionReference string                `json:"transactionReference"`
+	TransactionType      WalletTransactionType `json:"transactionType"`
+	Amount               float64               `json:"amount"`
+	Currency             string                `json:"currency"`
+	BalanceBefore        float64               `json:"balanceBefore"`
+	BalanceAfter         float64               `json:"balanceAfter"`
+	Reason               *string               `json:"reason,omitempty"`
+	OrderID              *string               `json:"orderId,omitempty"`
+	PaymentID            *string               `json:"paymentId,omitempty"`
+	ReferenceType        *string               `json:"referenceType,omitempty"`
+	ReferenceID          *string               `json:"referenceId,omitempty"`
+	IdempotencyKey       *string               `json:"idempotencyKey,omitempty"`
+	Description          *string               `json:"description,omitempty"`
+	CreatedAt            string                `json:"createdAt"`
+}
+
+type WalletTransactionPage struct {
+	Transactions []*WalletTransaction `json:"transactions"`
+	TotalCount   int                  `json:"totalCount"`
+	Limit        int                  `json:"limit"`
+	Offset       int                  `json:"offset"`
+	HasMore      bool                 `json:"hasMore"`
 }
 
 type Warehouse struct {

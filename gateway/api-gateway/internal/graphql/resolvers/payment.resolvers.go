@@ -6,6 +6,7 @@ package resolvers
 
 import (
 	"context"
+	"strings"
 
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
 	paymentpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/payment"
@@ -330,8 +331,8 @@ func (r *mutationResolver) CreditWallet(ctx context.Context, input model.UpdateW
 	if err != nil {
 		return nil, err
 	}
-	if userCtx.Role != auth.RoleAdmin {
-		return nil, appErrors.Forbidden("only administrators can credit wallets directly")
+	if input.Amount < 100 {
+		return nil, appErrors.BadRequest("minimum wallet recharge amount is ₹100")
 	}
 
 	req := buildUpdateWalletBalanceRequest(userCtx, input, "CREDIT")
@@ -355,6 +356,15 @@ func (r *mutationResolver) DebitWallet(ctx context.Context, input model.UpdateWa
 	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
 	if err != nil {
 		return nil, err
+	}
+	if input.ReferenceType != nil {
+		refType := strings.ToUpper(strings.TrimSpace(*input.ReferenceType))
+		if refType != "" && refType != "ORDER" && refType != "PRODUCT_PURCHASE" {
+			return nil, appErrors.Forbidden("wallet withdrawals or transfers to bank accounts or other payment methods are not allowed")
+		}
+	}
+	if input.OrderID == nil || strings.TrimSpace(*input.OrderID) == "" {
+		return nil, appErrors.BadRequest("wallet balance can only be used to purchase products with a valid orderId")
 	}
 
 	req := buildUpdateWalletBalanceRequest(userCtx, input, "DEBIT")
@@ -501,4 +511,54 @@ func (r *queryResolver) WalletTransactions(ctx context.Context, walletID *string
 		out = append(out, maps.MapWalletTransaction(tx))
 	}
 	return out, nil
+}
+
+// WalletTransactionHistory is the resolver for the walletTransactionHistory field.
+func (r *queryResolver) WalletTransactionHistory(ctx context.Context, walletID *string, userID *string, transactionType *model.WalletTransactionType, limit *int, offset *int) (*model.WalletTransactionPage, error) {
+	userCtx, pClient, err := requireWalletAuthAndClient(ctx, r.Resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &paymentpb.ListWalletTransactionsRequest{
+		RequesterUserId: userCtx.UserID,
+		RequesterRole:   userCtx.Role,
+	}
+	if walletID != nil {
+		req.WalletId = *walletID
+	}
+	if userID != nil && *userID != "" {
+		if userCtx.Role != auth.RoleAdmin && *userID != userCtx.UserID {
+			return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+		}
+		req.UserId = *userID
+	} else if req.WalletId == "" {
+		req.UserId = userCtx.UserID
+	}
+	if transactionType != nil {
+		req.TransactionType = string(*transactionType)
+	}
+	if limit != nil {
+		req.Limit = int32(*limit)
+	}
+	if offset != nil {
+		req.Offset = int32(*offset)
+	}
+
+	resp, err := pClient.ListWalletTransactions(ctx, req)
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	out := make([]*model.WalletTransaction, 0, len(resp.Transactions))
+	for _, tx := range resp.Transactions {
+		out = append(out, maps.MapWalletTransaction(tx))
+	}
+	return &model.WalletTransactionPage{
+		Transactions: out,
+		TotalCount:   int(resp.TotalCount),
+		Limit:        int(resp.Limit),
+		Offset:       int(resp.Offset),
+		HasMore:      resp.HasMore,
+	}, nil
 }

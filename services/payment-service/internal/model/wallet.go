@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type WalletStatus string
@@ -54,18 +56,34 @@ type Wallet struct {
 }
 
 type WalletTransaction struct {
-	ID              string                `json:"id"`
-	WalletID        string                `json:"wallet_id"`
-	TransactionType WalletTransactionType `json:"transaction_type"`
-	Amount          float64               `json:"amount"`
-	Currency        string                `json:"currency"`
-	BalanceBefore   float64               `json:"balance_before"`
-	BalanceAfter    float64               `json:"balance_after"`
-	ReferenceType   string                `json:"reference_type,omitempty"`
-	ReferenceID     string                `json:"reference_id,omitempty"`
-	IdempotencyKey  string                `json:"idempotency_key,omitempty"`
-	Description     string                `json:"description,omitempty"`
-	CreatedAt       time.Time             `json:"created_at"`
+	ID                   string                `json:"id"`
+	WalletID             string                `json:"wallet_id"`
+	TransactionReference string                `json:"transaction_reference"`
+	TransactionType      WalletTransactionType `json:"transaction_type"`
+	Amount               float64               `json:"amount"`
+	Currency             string                `json:"currency"`
+	BalanceBefore        float64               `json:"balance_before"`
+	BalanceAfter         float64               `json:"balance_after"`
+	Reason               string                `json:"reason,omitempty"`
+	OrderID              string                `json:"order_id,omitempty"`
+	PaymentID            string                `json:"payment_id,omitempty"`
+	ReferenceType        string                `json:"reference_type,omitempty"`
+	ReferenceID          string                `json:"reference_id,omitempty"`
+	IdempotencyKey       string                `json:"idempotency_key,omitempty"`
+	Description          string                `json:"description,omitempty"`
+	CreatedAt            time.Time             `json:"created_at"`
+}
+
+type WalletTransactionPage struct {
+	Transactions []*WalletTransaction `json:"transactions"`
+	TotalCount   int                  `json:"total_count"`
+	Limit        int                  `json:"limit"`
+	Offset       int                  `json:"offset"`
+	HasMore      bool                 `json:"has_more"`
+}
+
+func GenerateTransactionReference() string {
+	return "WTX-" + strings.ToUpper(strings.ReplaceAll(uuid.New().String(), "-", ""))
 }
 
 var supportedCurrencies = map[string]struct{}{

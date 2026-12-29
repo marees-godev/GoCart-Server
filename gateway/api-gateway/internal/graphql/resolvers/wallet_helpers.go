@@ -41,6 +41,15 @@ func buildUpdateWalletBalanceRequest(userCtx *auth.UserContext, input model.Upda
 	if input.Currency != nil {
 		req.Currency = *input.Currency
 	}
+	if input.Reason != nil {
+		req.Reason = *input.Reason
+	}
+	if input.OrderID != nil {
+		req.OrderId = *input.OrderID
+	}
+	if input.PaymentID != nil {
+		req.PaymentId = *input.PaymentID
+	}
 	if input.ReferenceType != nil {
 		req.ReferenceType = *input.ReferenceType
 	}

@@ -65,18 +65,40 @@ func MapWalletTransaction(tx *paymentpb.WalletTransaction) *model.WalletTransact
 		desc = &v
 	}
 
+	var reason *string
+	if tx.Reason != "" {
+		v := tx.Reason
+		reason = &v
+	}
+
+	var orderID *string
+	if tx.OrderId != "" {
+		v := tx.OrderId
+		orderID = &v
+	}
+
+	var paymentID *string
+	if tx.PaymentId != "" {
+		v := tx.PaymentId
+		paymentID = &v
+	}
+
 	return &model.WalletTransaction{
-		ID:              tx.Id,
-		WalletID:        tx.WalletId,
-		TransactionType: model.WalletTransactionType(tx.TransactionType),
-		Amount:          tx.Amount,
-		Currency:        tx.Currency,
-		BalanceBefore:   tx.BalanceBefore,
-		BalanceAfter:    tx.BalanceAfter,
-		ReferenceType:   refType,
-		ReferenceID:     refID,
-		IdempotencyKey:  idempKey,
-		Description:     desc,
-		CreatedAt:       tx.CreatedAt,
+		ID:                   tx.Id,
+		WalletID:             tx.WalletId,
+		TransactionReference: tx.TransactionReference,
+		TransactionType:      model.WalletTransactionType(tx.TransactionType),
+		Amount:               tx.Amount,
+		Currency:             tx.Currency,
+		BalanceBefore:        tx.BalanceBefore,
+		BalanceAfter:         tx.BalanceAfter,
+		Reason:               reason,
+		OrderID:              orderID,
+		PaymentID:            paymentID,
+		ReferenceType:        refType,
+		ReferenceID:          refID,
+		IdempotencyKey:       idempKey,
+		Description:          desc,
+		CreatedAt:            tx.CreatedAt,
 	}
 }

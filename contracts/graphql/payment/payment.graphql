@@ -66,16 +66,28 @@ type Wallet {
 type WalletTransaction {
   id: ID!
   walletId: String!
+  transactionReference: String!
   transactionType: WalletTransactionType!
   amount: Float!
   currency: String!
   balanceBefore: Float!
   balanceAfter: Float!
+  reason: String
+  orderId: String
+  paymentId: String
   referenceType: String
   referenceId: String
   idempotencyKey: String
   description: String
   createdAt: String!
+}
+
+type WalletTransactionPage {
+  transactions: [WalletTransaction!]!
+  totalCount: Int!
+  limit: Int!
+  offset: Int!
+  hasMore: Boolean!
 }
 
 type WalletBalancePayload {
@@ -94,6 +106,9 @@ input UpdateWalletBalanceInput {
   userId: String
   amount: Float!
   currency: String
+  reason: String
+  orderId: String
+  paymentId: String
   referenceType: String
   referenceId: String
   idempotencyKey: String!
@@ -107,6 +122,7 @@ extend type Query {
   wallet(id: ID!): Wallet @auth
   walletByUserId(userId: String!): Wallet @auth
   walletTransactions(walletId: ID, userId: String, limit: Int, offset: Int): [WalletTransaction!]! @auth
+  walletTransactionHistory(walletId: ID, userId: String, transactionType: WalletTransactionType, limit: Int, offset: Int): WalletTransactionPage! @auth
 }
 
 extend type Mutation {
@@ -117,7 +133,7 @@ extend type Mutation {
   createWallet(input: CreateWalletInput): Wallet! @auth
   activateWallet(walletId: ID, userId: String): Wallet! @auth
   deactivateWallet(walletId: ID, userId: String): Wallet! @auth
-  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth(requires: [ADMIN])
+  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
   debitWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
 }
 

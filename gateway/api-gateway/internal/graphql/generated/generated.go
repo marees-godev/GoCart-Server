@@ -1044,6 +1044,7 @@ type ComplexityRoot struct {
 		Version                       func(childComplexity int) int
 		Wallet                        func(childComplexity int, id string) int
 		WalletByUserID                func(childComplexity int, userID string) int
+		WalletTransactionHistory      func(childComplexity int, walletID *string, userID *string, transactionType *model.WalletTransactionType, limit *int, offset *int) int
 		WalletTransactions            func(childComplexity int, walletID *string, userID *string, limit *int, offset *int) int
 		Warehouse                     func(childComplexity int, id string, deliveryPartnerID *string, storeID *string) int
 	}
@@ -1332,18 +1333,30 @@ type ComplexityRoot struct {
 	}
 
 	WalletTransaction struct {
-		Amount          func(childComplexity int) int
-		BalanceAfter    func(childComplexity int) int
-		BalanceBefore   func(childComplexity int) int
-		CreatedAt       func(childComplexity int) int
-		Currency        func(childComplexity int) int
-		Description     func(childComplexity int) int
-		ID              func(childComplexity int) int
-		IdempotencyKey  func(childComplexity int) int
-		ReferenceID     func(childComplexity int) int
-		ReferenceType   func(childComplexity int) int
-		TransactionType func(childComplexity int) int
-		WalletID        func(childComplexity int) int
+		Amount               func(childComplexity int) int
+		BalanceAfter         func(childComplexity int) int
+		BalanceBefore        func(childComplexity int) int
+		CreatedAt            func(childComplexity int) int
+		Currency             func(childComplexity int) int
+		Description          func(childComplexity int) int
+		ID                   func(childComplexity int) int
+		IdempotencyKey       func(childComplexity int) int
+		OrderID              func(childComplexity int) int
+		PaymentID            func(childComplexity int) int
+		Reason               func(childComplexity int) int
+		ReferenceID          func(childComplexity int) int
+		ReferenceType        func(childComplexity int) int
+		TransactionReference func(childComplexity int) int
+		TransactionType      func(childComplexity int) int
+		WalletID             func(childComplexity int) int
+	}
+
+	WalletTransactionPage struct {
+		HasMore      func(childComplexity int) int
+		Limit        func(childComplexity int) int
+		Offset       func(childComplexity int) int
+		TotalCount   func(childComplexity int) int
+		Transactions func(childComplexity int) int
 	}
 
 	Warehouse struct {
@@ -1532,6 +1545,7 @@ type QueryResolver interface {
 	Wallet(ctx context.Context, id string) (*model.Wallet, error)
 	WalletByUserID(ctx context.Context, userID string) (*model.Wallet, error)
 	WalletTransactions(ctx context.Context, walletID *string, userID *string, limit *int, offset *int) ([]*model.WalletTransaction, error)
+	WalletTransactionHistory(ctx context.Context, walletID *string, userID *string, transactionType *model.WalletTransactionType, limit *int, offset *int) (*model.WalletTransactionPage, error)
 	CustomerActivities(ctx context.Context, sessionID *string, limit *int, offset *int) ([]*model.CustomerActivity, error)
 	RecentlyViewedProducts(ctx context.Context, sessionID *string, limit *int, offset *int) (*model.RecentlyViewedProductList, error)
 	CategoryPreferences(ctx context.Context, sessionID *string, limit *int, offset *int) ([]*model.CategoryPreference, error)
@@ -7725,6 +7739,18 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.Query.WalletByUserID(childComplexity, args["userId"].(string)), true
 
+	case "Query.walletTransactionHistory":
+		if e.complexity.Query.WalletTransactionHistory == nil {
+			break
+		}
+
+		args, err := ec.field_Query_walletTransactionHistory_args(context.TODO(), rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.WalletTransactionHistory(childComplexity, args["walletId"].(*string), args["userId"].(*string), args["transactionType"].(*model.WalletTransactionType), args["limit"].(*int), args["offset"].(*int)), true
+
 	case "Query.walletTransactions":
 		if e.complexity.Query.WalletTransactions == nil {
 			break
@@ -9093,6 +9119,27 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.WalletTransaction.IdempotencyKey(childComplexity), true
 
+	case "WalletTransaction.orderId":
+		if e.complexity.WalletTransaction.OrderID == nil {
+			break
+		}
+
+		return e.complexity.WalletTransaction.OrderID(childComplexity), true
+
+	case "WalletTransaction.paymentId":
+		if e.complexity.WalletTransaction.PaymentID == nil {
+			break
+		}
+
+		return e.complexity.WalletTransaction.PaymentID(childComplexity), true
+
+	case "WalletTransaction.reason":
+		if e.complexity.WalletTransaction.Reason == nil {
+			break
+		}
+
+		return e.complexity.WalletTransaction.Reason(childComplexity), true
+
 	case "WalletTransaction.referenceId":
 		if e.complexity.WalletTransaction.ReferenceID == nil {
 			break
@@ -9107,6 +9154,13 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 
 		return e.complexity.WalletTransaction.ReferenceType(childComplexity), true
 
+	case "WalletTransaction.transactionReference":
+		if e.complexity.WalletTransaction.TransactionReference == nil {
+			break
+		}
+
+		return e.complexity.WalletTransaction.TransactionReference(childComplexity), true
+
 	case "WalletTransaction.transactionType":
 		if e.complexity.WalletTransaction.TransactionType == nil {
 			break
@@ -9120,6 +9174,41 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 		}
 
 		return e.complexity.WalletTransaction.WalletID(childComplexity), true
+
+	case "WalletTransactionPage.hasMore":
+		if e.complexity.WalletTransactionPage.HasMore == nil {
+			break
+		}
+
+		return e.complexity.WalletTransactionPage.HasMore(childComplexity), true
+
+	case "WalletTransactionPage.limit":
+		if e.complexity.WalletTransactionPage.Limit == nil {
+			break
+		}
+
+		return e.complexity.WalletTransactionPage.Limit(childComplexity), true
+
+	case "WalletTransactionPage.offset":
+		if e.complexity.WalletTransactionPage.Offset == nil {
+			break
+		}
+
+		return e.complexity.WalletTransactionPage.Offset(childComplexity), true
+
+	case "WalletTransactionPage.totalCount":
+		if e.complexity.WalletTransactionPage.TotalCount == nil {
+			break
+		}
+
+		return e.complexity.WalletTransactionPage.TotalCount(childComplexity), true
+
+	case "WalletTransactionPage.transactions":
+		if e.complexity.WalletTransactionPage.Transactions == nil {
+			break
+		}
+
+		return e.complexity.WalletTransactionPage.Transactions(childComplexity), true
 
 	case "Warehouse.city":
 		if e.complexity.Warehouse.City == nil {
@@ -10289,16 +10378,28 @@ type Wallet {
 type WalletTransaction {
   id: ID!
   walletId: String!
+  transactionReference: String!
   transactionType: WalletTransactionType!
   amount: Float!
   currency: String!
   balanceBefore: Float!
   balanceAfter: Float!
+  reason: String
+  orderId: String
+  paymentId: String
   referenceType: String
   referenceId: String
   idempotencyKey: String
   description: String
   createdAt: String!
+}
+
+type WalletTransactionPage {
+  transactions: [WalletTransaction!]!
+  totalCount: Int!
+  limit: Int!
+  offset: Int!
+  hasMore: Boolean!
 }
 
 type WalletBalancePayload {
@@ -10317,6 +10418,9 @@ input UpdateWalletBalanceInput {
   userId: String
   amount: Float!
   currency: String
+  reason: String
+  orderId: String
+  paymentId: String
   referenceType: String
   referenceId: String
   idempotencyKey: String!
@@ -10330,6 +10434,7 @@ extend type Query {
   wallet(id: ID!): Wallet @auth
   walletByUserId(userId: String!): Wallet @auth
   walletTransactions(walletId: ID, userId: String, limit: Int, offset: Int): [WalletTransaction!]! @auth
+  walletTransactionHistory(walletId: ID, userId: String, transactionType: WalletTransactionType, limit: Int, offset: Int): WalletTransactionPage! @auth
 }
 
 extend type Mutation {
@@ -10340,7 +10445,7 @@ extend type Mutation {
   createWallet(input: CreateWalletInput): Wallet! @auth
   activateWallet(walletId: ID, userId: String): Wallet! @auth
   deactivateWallet(walletId: ID, userId: String): Wallet! @auth
-  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth(requires: [ADMIN])
+  creditWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
   debitWallet(input: UpdateWalletBalanceInput!): WalletBalancePayload! @auth
 }
 
@@ -15497,6 +15602,57 @@ func (ec *executionContext) field_Query_walletByUserId_args(ctx context.Context,
 		}
 	}
 	args["userId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_walletTransactionHistory_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
+	var err error
+	args := map[string]interface{}{}
+	var arg0 *string
+	if tmp, ok := rawArgs["walletId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("walletId"))
+		arg0, err = ec.unmarshalOID2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["walletId"] = arg0
+	var arg1 *string
+	if tmp, ok := rawArgs["userId"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
+		arg1, err = ec.unmarshalOString2ᚖstring(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["userId"] = arg1
+	var arg2 *model.WalletTransactionType
+	if tmp, ok := rawArgs["transactionType"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("transactionType"))
+		arg2, err = ec.unmarshalOWalletTransactionType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionType(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["transactionType"] = arg2
+	var arg3 *int
+	if tmp, ok := rawArgs["limit"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("limit"))
+		arg3, err = ec.unmarshalOInt2ᚖint(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["limit"] = arg3
+	var arg4 *int
+	if tmp, ok := rawArgs["offset"]; ok {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("offset"))
+		arg4, err = ec.unmarshalOInt2ᚖint(ctx, tmp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	args["offset"] = arg4
 	return args, nil
 }
 
@@ -37012,14 +37168,10 @@ func (ec *executionContext) _Mutation_creditWallet(ctx context.Context, field gr
 			return ec.resolvers.Mutation().CreditWallet(rctx, fc.Args["input"].(model.UpdateWalletBalanceInput))
 		}
 		directive1 := func(ctx context.Context) (interface{}, error) {
-			requires, err := ec.unmarshalORole2ᚕgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐRoleᚄ(ctx, []interface{}{"ADMIN"})
-			if err != nil {
-				return nil, err
-			}
 			if ec.directives.Auth == nil {
 				return nil, errors.New("directive auth is not implemented")
 			}
-			return ec.directives.Auth(ctx, nil, directive0, requires)
+			return ec.directives.Auth(ctx, nil, directive0, nil)
 		}
 
 		tmp, err := directive1(rctx)
@@ -54868,6 +55020,8 @@ func (ec *executionContext) fieldContext_Query_walletTransactions(ctx context.Co
 				return ec.fieldContext_WalletTransaction_id(ctx, field)
 			case "walletId":
 				return ec.fieldContext_WalletTransaction_walletId(ctx, field)
+			case "transactionReference":
+				return ec.fieldContext_WalletTransaction_transactionReference(ctx, field)
 			case "transactionType":
 				return ec.fieldContext_WalletTransaction_transactionType(ctx, field)
 			case "amount":
@@ -54878,6 +55032,12 @@ func (ec *executionContext) fieldContext_Query_walletTransactions(ctx context.Co
 				return ec.fieldContext_WalletTransaction_balanceBefore(ctx, field)
 			case "balanceAfter":
 				return ec.fieldContext_WalletTransaction_balanceAfter(ctx, field)
+			case "reason":
+				return ec.fieldContext_WalletTransaction_reason(ctx, field)
+			case "orderId":
+				return ec.fieldContext_WalletTransaction_orderId(ctx, field)
+			case "paymentId":
+				return ec.fieldContext_WalletTransaction_paymentId(ctx, field)
 			case "referenceType":
 				return ec.fieldContext_WalletTransaction_referenceType(ctx, field)
 			case "referenceId":
@@ -54900,6 +55060,93 @@ func (ec *executionContext) fieldContext_Query_walletTransactions(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_walletTransactions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_walletTransactionHistory(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_walletTransactionHistory(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		directive0 := func(rctx context.Context) (interface{}, error) {
+			ctx = rctx // use context from middleware stack in children
+			return ec.resolvers.Query().WalletTransactionHistory(rctx, fc.Args["walletId"].(*string), fc.Args["userId"].(*string), fc.Args["transactionType"].(*model.WalletTransactionType), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		}
+		directive1 := func(ctx context.Context) (interface{}, error) {
+			if ec.directives.Auth == nil {
+				return nil, errors.New("directive auth is not implemented")
+			}
+			return ec.directives.Auth(ctx, nil, directive0, nil)
+		}
+
+		tmp, err := directive1(rctx)
+		if err != nil {
+			return nil, graphql.ErrorOnPath(ctx, err)
+		}
+		if tmp == nil {
+			return nil, nil
+		}
+		if data, ok := tmp.(*model.WalletTransactionPage); ok {
+			return data, nil
+		}
+		return nil, fmt.Errorf(`unexpected type %T from directive, should be *github.com/marees-godev/GoCart-Server/gateway/api-gateway/internal/graphql/model.WalletTransactionPage`, tmp)
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.WalletTransactionPage)
+	fc.Result = res
+	return ec.marshalNWalletTransactionPage2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionPage(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_walletTransactionHistory(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "transactions":
+				return ec.fieldContext_WalletTransactionPage_transactions(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_WalletTransactionPage_totalCount(ctx, field)
+			case "limit":
+				return ec.fieldContext_WalletTransactionPage_limit(ctx, field)
+			case "offset":
+				return ec.fieldContext_WalletTransactionPage_offset(ctx, field)
+			case "hasMore":
+				return ec.fieldContext_WalletTransactionPage_hasMore(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type WalletTransactionPage", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_walletTransactionHistory_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -66682,6 +66929,8 @@ func (ec *executionContext) fieldContext_WalletBalancePayload_transaction(_ cont
 				return ec.fieldContext_WalletTransaction_id(ctx, field)
 			case "walletId":
 				return ec.fieldContext_WalletTransaction_walletId(ctx, field)
+			case "transactionReference":
+				return ec.fieldContext_WalletTransaction_transactionReference(ctx, field)
 			case "transactionType":
 				return ec.fieldContext_WalletTransaction_transactionType(ctx, field)
 			case "amount":
@@ -66692,6 +66941,12 @@ func (ec *executionContext) fieldContext_WalletBalancePayload_transaction(_ cont
 				return ec.fieldContext_WalletTransaction_balanceBefore(ctx, field)
 			case "balanceAfter":
 				return ec.fieldContext_WalletTransaction_balanceAfter(ctx, field)
+			case "reason":
+				return ec.fieldContext_WalletTransaction_reason(ctx, field)
+			case "orderId":
+				return ec.fieldContext_WalletTransaction_orderId(ctx, field)
+			case "paymentId":
+				return ec.fieldContext_WalletTransaction_paymentId(ctx, field)
 			case "referenceType":
 				return ec.fieldContext_WalletTransaction_referenceType(ctx, field)
 			case "referenceId":
@@ -66785,6 +67040,50 @@ func (ec *executionContext) _WalletTransaction_walletId(ctx context.Context, fie
 }
 
 func (ec *executionContext) fieldContext_WalletTransaction_walletId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransaction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransaction_transactionReference(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransaction) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransaction_transactionReference(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TransactionReference, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(string)
+	fc.Result = res
+	return ec.marshalNString2string(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransaction_transactionReference(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "WalletTransaction",
 		Field:      field,
@@ -67017,6 +67316,129 @@ func (ec *executionContext) fieldContext_WalletTransaction_balanceAfter(_ contex
 	return fc, nil
 }
 
+func (ec *executionContext) _WalletTransaction_reason(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransaction) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransaction_reason(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Reason, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransaction_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransaction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransaction_orderId(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransaction) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransaction_orderId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.OrderID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransaction_orderId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransaction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransaction_paymentId(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransaction) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransaction_paymentId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.PaymentID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOString2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransaction_paymentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransaction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _WalletTransaction_referenceType(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransaction) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_WalletTransaction_referenceType(ctx, field)
 	if err != nil {
@@ -67220,6 +67642,260 @@ func (ec *executionContext) fieldContext_WalletTransaction_createdAt(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransactionPage_transactions(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransactionPage) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransactionPage_transactions(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Transactions, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.WalletTransaction)
+	fc.Result = res
+	return ec.marshalNWalletTransaction2ᚕᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransactionPage_transactions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransactionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_WalletTransaction_id(ctx, field)
+			case "walletId":
+				return ec.fieldContext_WalletTransaction_walletId(ctx, field)
+			case "transactionReference":
+				return ec.fieldContext_WalletTransaction_transactionReference(ctx, field)
+			case "transactionType":
+				return ec.fieldContext_WalletTransaction_transactionType(ctx, field)
+			case "amount":
+				return ec.fieldContext_WalletTransaction_amount(ctx, field)
+			case "currency":
+				return ec.fieldContext_WalletTransaction_currency(ctx, field)
+			case "balanceBefore":
+				return ec.fieldContext_WalletTransaction_balanceBefore(ctx, field)
+			case "balanceAfter":
+				return ec.fieldContext_WalletTransaction_balanceAfter(ctx, field)
+			case "reason":
+				return ec.fieldContext_WalletTransaction_reason(ctx, field)
+			case "orderId":
+				return ec.fieldContext_WalletTransaction_orderId(ctx, field)
+			case "paymentId":
+				return ec.fieldContext_WalletTransaction_paymentId(ctx, field)
+			case "referenceType":
+				return ec.fieldContext_WalletTransaction_referenceType(ctx, field)
+			case "referenceId":
+				return ec.fieldContext_WalletTransaction_referenceId(ctx, field)
+			case "idempotencyKey":
+				return ec.fieldContext_WalletTransaction_idempotencyKey(ctx, field)
+			case "description":
+				return ec.fieldContext_WalletTransaction_description(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_WalletTransaction_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type WalletTransaction", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransactionPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransactionPage) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransactionPage_totalCount(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.TotalCount, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransactionPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransactionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransactionPage_limit(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransactionPage) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransactionPage_limit(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Limit, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransactionPage_limit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransactionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransactionPage_offset(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransactionPage) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransactionPage_offset(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.Offset, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(int)
+	fc.Result = res
+	return ec.marshalNInt2int(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransactionPage_offset(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransactionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WalletTransactionPage_hasMore(ctx context.Context, field graphql.CollectedField, obj *model.WalletTransactionPage) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_WalletTransactionPage_hasMore(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.HasMore, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_WalletTransactionPage_hasMore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WalletTransactionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
 		},
 	}
 	return fc, nil
@@ -73424,7 +74100,7 @@ func (ec *executionContext) unmarshalInputUpdateWalletBalanceInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"walletId", "userId", "amount", "currency", "referenceType", "referenceId", "idempotencyKey", "description"}
+	fieldsInOrder := [...]string{"walletId", "userId", "amount", "currency", "reason", "orderId", "paymentId", "referenceType", "referenceId", "idempotencyKey", "description"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -73459,6 +74135,27 @@ func (ec *executionContext) unmarshalInputUpdateWalletBalanceInput(ctx context.C
 				return it, err
 			}
 			it.Currency = data
+		case "reason":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reason"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Reason = data
+		case "orderId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("orderId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OrderID = data
+		case "paymentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("paymentId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PaymentID = data
 		case "referenceType":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("referenceType"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -80507,6 +81204,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "walletTransactionHistory":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_walletTransactionHistory(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "customerActivities":
 			field := field
 
@@ -83298,6 +84017,11 @@ func (ec *executionContext) _WalletTransaction(ctx context.Context, sel ast.Sele
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "transactionReference":
+			out.Values[i] = ec._WalletTransaction_transactionReference(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "transactionType":
 			out.Values[i] = ec._WalletTransaction_transactionType(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -83323,6 +84047,12 @@ func (ec *executionContext) _WalletTransaction(ctx context.Context, sel ast.Sele
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "reason":
+			out.Values[i] = ec._WalletTransaction_reason(ctx, field, obj)
+		case "orderId":
+			out.Values[i] = ec._WalletTransaction_orderId(ctx, field, obj)
+		case "paymentId":
+			out.Values[i] = ec._WalletTransaction_paymentId(ctx, field, obj)
 		case "referenceType":
 			out.Values[i] = ec._WalletTransaction_referenceType(ctx, field, obj)
 		case "referenceId":
@@ -83333,6 +84063,65 @@ func (ec *executionContext) _WalletTransaction(ctx context.Context, sel ast.Sele
 			out.Values[i] = ec._WalletTransaction_description(ctx, field, obj)
 		case "createdAt":
 			out.Values[i] = ec._WalletTransaction_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var walletTransactionPageImplementors = []string{"WalletTransactionPage"}
+
+func (ec *executionContext) _WalletTransactionPage(ctx context.Context, sel ast.SelectionSet, obj *model.WalletTransactionPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, walletTransactionPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WalletTransactionPage")
+		case "transactions":
+			out.Values[i] = ec._WalletTransactionPage_transactions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._WalletTransactionPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "limit":
+			out.Values[i] = ec._WalletTransactionPage_limit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "offset":
+			out.Values[i] = ec._WalletTransactionPage_offset(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hasMore":
+			out.Values[i] = ec._WalletTransactionPage_hasMore(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -87627,6 +88416,20 @@ func (ec *executionContext) marshalNWalletTransaction2ᚖgithubᚗcomᚋmarees�
 	return ec._WalletTransaction(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNWalletTransactionPage2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionPage(ctx context.Context, sel ast.SelectionSet, v model.WalletTransactionPage) graphql.Marshaler {
+	return ec._WalletTransactionPage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNWalletTransactionPage2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionPage(ctx context.Context, sel ast.SelectionSet, v *model.WalletTransactionPage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			ec.Errorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._WalletTransactionPage(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNWalletTransactionType2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionType(ctx context.Context, v interface{}) (model.WalletTransactionType, error) {
 	var res model.WalletTransactionType
 	err := res.UnmarshalGQL(v)
@@ -89087,6 +89890,22 @@ func (ec *executionContext) marshalOWallet2ᚖgithubᚗcomᚋmareesᚑgodevᚋGo
 		return graphql.Null
 	}
 	return ec._Wallet(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOWalletTransactionType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionType(ctx context.Context, v interface{}) (*model.WalletTransactionType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.WalletTransactionType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOWalletTransactionType2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWalletTransactionType(ctx context.Context, sel ast.SelectionSet, v *model.WalletTransactionType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOWarehouse2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐWarehouse(ctx context.Context, sel ast.SelectionSet, v *model.Warehouse) graphql.Marshaler {
