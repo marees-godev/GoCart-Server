@@ -12,22 +12,25 @@ import (
 
 type stubRepo struct {
 	hasRecent bool
+	updateErr error
 	created   *model.CallbackRequest
 	updated   map[uuid.UUID]model.CallbackStatus
 }
 
-func (s *stubRepo) Create(_ context.Context, req *model.CallbackRequest) error {
+func (s *stubRepo) CreateIfNoRecentOrActiveCallback(_ context.Context, req *model.CallbackRequest, _ time.Time) (bool, error) {
+	if s.hasRecent {
+		return false, nil
+	}
 	req.CreatedAt = time.Now().UTC()
 	req.UpdatedAt = req.CreatedAt
 	s.created = req
-	return nil
-}
-
-func (s *stubRepo) HasRecentOrActiveCallback(_ context.Context, _ uuid.UUID, _ time.Time) (bool, error) {
-	return s.hasRecent, nil
+	return true, nil
 }
 
 func (s *stubRepo) UpdateCallResult(_ context.Context, id uuid.UUID, status model.CallbackStatus, extID *string, errMsg *string) error {
+	if s.updateErr != nil {
+		return s.updateErr
+	}
 	if s.updated == nil {
 		s.updated = make(map[uuid.UUID]model.CallbackStatus)
 	}
@@ -102,6 +105,19 @@ func TestRequestCallback_FallsBackToProfilePhone(t *testing.T) {
 	}
 }
 
+func TestRequestCallback_RejectsArbitraryPhoneWhenProfileHasPhone(t *testing.T) {
+	repo := &stubRepo{}
+	svc := NewCustomerService(repo, &stubCallClient{execID: "exec-101"}, &stubUserLookup{phone: "+919876543210"}, 5, nil)
+
+	_, _, err := svc.RequestCallback(context.Background(), RequestCallbackInput{
+		UserID:      uuid.NewString(),
+		PhoneNumber: "+919111111111",
+	})
+	if !errors.Is(err, ErrPhoneMismatch) {
+		t.Fatalf("expected ErrPhoneMismatch, got %v", err)
+	}
+}
+
 func TestRequestCallback_RejectsDuplicateWithinCooldown(t *testing.T) {
 	repo := &stubRepo{hasRecent: true}
 	svc := NewCustomerService(repo, &stubCallClient{execID: "exec-1"}, nil, 5, nil)
@@ -140,5 +156,14 @@ func TestRequestCallback_MarksFailedOnProviderError(t *testing.T) {
 	}
 	if cb == nil || cb.Status != model.CallbackStatusFailed {
 		t.Fatalf("expected FAILED status, got %+v", cb)
+	}
+}
+
+func TestGetCallbackStatus_InvalidCallbackID(t *testing.T) {
+	svc := NewCustomerService(&stubRepo{}, &stubCallClient{}, nil, 5, nil)
+
+	_, err := svc.GetCallbackStatus(context.Background(), "not-a-uuid", uuid.NewString())
+	if !errors.Is(err, ErrInvalidCallbackID) {
+		t.Fatalf("expected ErrInvalidCallbackID, got %v", err)
 	}
 }

@@ -14,8 +14,7 @@ import (
 var ErrCallbackNotFound = errors.New("callback request not found")
 
 type CallbackRepository interface {
-	Create(ctx context.Context, req *model.CallbackRequest) error
-	HasRecentOrActiveCallback(ctx context.Context, userID uuid.UUID, since time.Time) (bool, error)
+	CreateIfNoRecentOrActiveCallback(ctx context.Context, req *model.CallbackRequest, since time.Time) (bool, error)
 	UpdateCallResult(ctx context.Context, id uuid.UUID, status model.CallbackStatus, externalCallID *string, errMsg *string) error
 	GetByIDAndUserID(ctx context.Context, id, userID uuid.UUID) (*model.CallbackRequest, error)
 }
@@ -28,38 +27,64 @@ func NewCallbackRepository(pool *pgxpool.Pool) CallbackRepository {
 	return &pgCallbackRepository{pool: pool}
 }
 
-func (r *pgCallbackRepository) Create(ctx context.Context, req *model.CallbackRequest) error {
-	query := `
+func (r *pgCallbackRepository) CreateIfNoRecentOrActiveCallback(
+	ctx context.Context,
+	req *model.CallbackRequest,
+	since time.Time,
+) (bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Serialize concurrent callback requests per user to prevent cooldown bypasses.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, req.UserID.String()); err != nil {
+		return false, err
+	}
+
+	var exists bool
+	checkQuery := `
+		SELECT EXISTS (
+			SELECT 1
+			FROM callback_requests
+			WHERE user_id = $1
+			  AND (
+				status IN ('PENDING', 'IN_PROGRESS')
+				OR (created_at >= $2 AND status NOT IN ('FAILED', 'CANCELLED'))
+			  )
+		)
+	`
+	if err := tx.QueryRow(ctx, checkQuery, req.UserID, since).Scan(&exists); err != nil {
+		return false, err
+	}
+	if exists {
+		return false, nil
+	}
+
+	insertQuery := `
 		INSERT INTO callback_requests (
 			id, user_id, phone_number, status, external_call_id, error_message
 		) VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING created_at, updated_at
 	`
-	return r.pool.QueryRow(
+	if err := tx.QueryRow(
 		ctx,
-		query,
+		insertQuery,
 		req.ID,
 		req.UserID,
 		req.PhoneNumber,
 		string(req.Status),
 		req.ExternalCallID,
 		req.ErrorMessage,
-	).Scan(&req.CreatedAt, &req.UpdatedAt)
-}
+	).Scan(&req.CreatedAt, &req.UpdatedAt); err != nil {
+		return false, err
+	}
 
-func (r *pgCallbackRepository) HasRecentOrActiveCallback(ctx context.Context, userID uuid.UUID, since time.Time) (bool, error) {
-	query := `
-		SELECT EXISTS (
-			SELECT 1
-			FROM callback_requests
-			WHERE user_id = $1
-			  AND created_at >= $2
-			  AND status NOT IN ('FAILED', 'CANCELLED')
-		)
-	`
-	var exists bool
-	err := r.pool.QueryRow(ctx, query, userID, since).Scan(&exists)
-	return exists, err
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *pgCallbackRepository) UpdateCallResult(

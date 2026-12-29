@@ -17,7 +17,9 @@ import (
 
 var (
 	ErrInvalidUserID      = errors.New("invalid user id")
+	ErrInvalidCallbackID  = errors.New("invalid callback id")
 	ErrInvalidPhoneNumber = errors.New("please enter a valid phone number with country code (e.g. +919876543210)")
+	ErrPhoneMismatch      = errors.New("phone number must match your registered profile phone number")
 	ErrDuplicateCallback  = errors.New("a callback request was already placed recently; please wait before trying again")
 	ErrCallbackFailed     = errors.New("unable to initiate callback at this time")
 )
@@ -67,10 +69,21 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 	}
 
 	phone := normalizePhoneNumber(input.PhoneNumber)
-	if phone == "" && s.userLookup != nil {
-		profilePhone, lookupErr := s.userLookup.GetPhoneNumber(ctx, userUUID.String())
-		if lookupErr == nil {
-			phone = normalizePhoneNumber(profilePhone)
+	if s.userLookup != nil {
+		profilePhoneRaw, lookupErr := s.userLookup.GetPhoneNumber(ctx, userUUID.String())
+		if lookupErr != nil && s.log != nil {
+			s.log.Warn("Failed to look up user profile phone",
+				slog.String("user_id", userUUID.String()),
+				slog.Any("error", lookupErr),
+			)
+		}
+		profilePhone := normalizePhoneNumber(profilePhoneRaw)
+		if profilePhone != "" {
+			if phone == "" {
+				phone = profilePhone
+			} else if !phonesMatch(phone, profilePhone) {
+				return nil, "", ErrPhoneMismatch
+			}
 		}
 	}
 	if !e164Regex.MatchString(phone) {
@@ -78,14 +91,6 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 	}
 
 	since := time.Now().UTC().Add(-time.Duration(s.cooldownMinutes) * time.Minute)
-	exists, err := s.repo.HasRecentOrActiveCallback(ctx, userUUID, since)
-	if err != nil {
-		return nil, "", fmt.Errorf("check recent callback: %w", err)
-	}
-	if exists {
-		return nil, "", ErrDuplicateCallback
-	}
-
 	cb := &model.CallbackRequest{
 		ID:          uuid.New(),
 		UserID:      userUUID,
@@ -93,8 +98,12 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 		Status:      model.CallbackStatusPending,
 	}
 
-	if err := s.repo.Create(ctx, cb); err != nil {
+	created, err := s.repo.CreateIfNoRecentOrActiveCallback(ctx, cb, since)
+	if err != nil {
 		return nil, "", fmt.Errorf("create callback request: %w", err)
+	}
+	if !created {
+		return nil, "", ErrDuplicateCallback
 	}
 
 	externalCallID, callErr := s.callClient.TriggerOutboundCall(ctx, phone, map[string]string{
@@ -103,9 +112,18 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 	})
 	if callErr != nil {
 		errText := "outbound call initiation failed"
-		_ = s.repo.UpdateCallResult(ctx, cb.ID, model.CallbackStatusFailed, nil, &errText)
-		cb.Status = model.CallbackStatusFailed
-		cb.ErrorMessage = &errText
+		if updateErr := s.repo.UpdateCallResult(ctx, cb.ID, model.CallbackStatusFailed, nil, &errText); updateErr != nil {
+			if s.log != nil {
+				s.log.Error("Failed to update callback status to FAILED",
+					slog.String("callback_id", cb.ID.String()),
+					slog.String("user_id", userUUID.String()),
+					slog.Any("error", updateErr),
+				)
+			}
+		} else {
+			cb.Status = model.CallbackStatusFailed
+			cb.ErrorMessage = &errText
+		}
 		if s.log != nil {
 			s.log.Error("Outbound callback initiation failed",
 				slog.String("callback_id", cb.ID.String()),
@@ -117,6 +135,13 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 	}
 
 	if err := s.repo.UpdateCallResult(ctx, cb.ID, model.CallbackStatusInitiated, &externalCallID, nil); err != nil {
+		if s.log != nil {
+			s.log.Error("Failed to update callback status to INITIATED",
+				slog.String("callback_id", cb.ID.String()),
+				slog.String("user_id", userUUID.String()),
+				slog.Any("error", err),
+			)
+		}
 		return nil, "", fmt.Errorf("update callback status: %w", err)
 	}
 	cb.Status = model.CallbackStatusInitiated
@@ -128,13 +153,25 @@ func (s *CustomerService) RequestCallback(ctx context.Context, input RequestCall
 func (s *CustomerService) GetCallbackStatus(ctx context.Context, callbackID, userID string) (*model.CallbackRequest, error) {
 	cbUUID, err := uuid.Parse(strings.TrimSpace(callbackID))
 	if err != nil {
-		return nil, errors.New("invalid callback id")
+		return nil, ErrInvalidCallbackID
 	}
 	userUUID, err := uuid.Parse(strings.TrimSpace(userID))
 	if err != nil {
 		return nil, ErrInvalidUserID
 	}
 	return s.repo.GetByIDAndUserID(ctx, cbUUID, userUUID)
+}
+
+func phonesMatch(submitted, profile string) bool {
+	if submitted == profile {
+		return true
+	}
+	sDigits := strings.TrimPrefix(submitted, "+")
+	pDigits := strings.TrimPrefix(profile, "+")
+	if len(pDigits) == 10 && len(sDigits) > 10 && strings.HasSuffix(sDigits, pDigits) {
+		return true
+	}
+	return false
 }
 
 func normalizePhoneNumber(raw string) string {

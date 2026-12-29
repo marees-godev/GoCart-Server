@@ -8,7 +8,7 @@ enum CallbackStatus {
 }
 
 input CallbackInput {
-  phoneNumber: String!
+  phoneNumber: String
 }
 
 type CallbackResponse {
@@ -31,5 +31,5 @@ extend type Query {
 }
 
 extend type Mutation {
-  requestCallback(input: CallbackInput!): CallbackResponse!
+  requestCallback(input: CallbackInput): CallbackResponse!
 }

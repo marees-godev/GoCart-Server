@@ -15,7 +15,7 @@ import (
 )
 
 // RequestCallback is the resolver for the requestCallback field.
-func (r *mutationResolver) RequestCallback(ctx context.Context, input model.CallbackInput) (*model.CallbackResponse, error) {
+func (r *mutationResolver) RequestCallback(ctx context.Context, input *model.CallbackInput) (*model.CallbackResponse, error) {
 	if r.Clients == nil || r.Clients.CustomerClient == nil {
 		return nil, appErrors.ServiceUnavailable("customer service is unavailable")
 	}
@@ -25,9 +25,14 @@ func (r *mutationResolver) RequestCallback(ctx context.Context, input model.Call
 		return nil, appErrors.Unauthorized("authentication required")
 	}
 
+	phoneNumber := ""
+	if input != nil && input.PhoneNumber != nil {
+		phoneNumber = strings.TrimSpace(*input.PhoneNumber)
+	}
+
 	res, err := r.Clients.CustomerClient.RequestCallback(ctx, &customerpb.RequestCallbackRequest{
 		UserId:      userID,
-		PhoneNumber: strings.TrimSpace(input.PhoneNumber),
+		PhoneNumber: phoneNumber,
 	})
 	if err != nil {
 		return nil, grpcclient.TranslateGRPCError(err)

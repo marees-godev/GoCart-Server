@@ -676,7 +676,7 @@ type ComplexityRoot struct {
 		ReleaseStock                   func(childComplexity int, reservationID string) int
 		RemoveFromCart                 func(childComplexity int, userID *string, productID string, variantID *string) int
 		ReportProduct                  func(childComplexity int, input model.ReportProductInput) int
-		RequestCallback                func(childComplexity int, input model.CallbackInput) int
+		RequestCallback                func(childComplexity int, input *model.CallbackInput) int
 		RequestReplacement             func(childComplexity int, input model.RequestReplacementInput) int
 		RequestReturn                  func(childComplexity int, input model.RequestReturnInput) int
 		ResendVerificationEmail        func(childComplexity int, email string, role model.AuthRole) int
@@ -1413,7 +1413,7 @@ type MutationResolver interface {
 	CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.Category, error)
 	UpdateCategory(ctx context.Context, id string, input model.UpdateCategoryInput) (*model.Category, error)
 	DeleteCategory(ctx context.Context, id string) (*model.DeleteCategoryResponse, error)
-	RequestCallback(ctx context.Context, input model.CallbackInput) (*model.CallbackResponse, error)
+	RequestCallback(ctx context.Context, input *model.CallbackInput) (*model.CallbackResponse, error)
 	CreateDelivery(ctx context.Context, input model.CreateDeliveryInput) (*model.Delivery, error)
 	UpdateDeliveryStatus(ctx context.Context, id string, status model.DeliveryStatus, location *string, notes *string, estimatedDeliveryAt *string) (*model.Delivery, error)
 	CancelDelivery(ctx context.Context, id string, reason *string) (*model.Delivery, error)
@@ -5141,7 +5141,7 @@ func (e *executableSchema) Complexity(typeName, field string, childComplexity in
 			return 0, false
 		}
 
-		return e.complexity.Mutation.RequestCallback(childComplexity, args["input"].(model.CallbackInput)), true
+		return e.complexity.Mutation.RequestCallback(childComplexity, args["input"].(*model.CallbackInput)), true
 
 	case "Mutation.requestReplacement":
 		if e.complexity.Mutation.RequestReplacement == nil {
@@ -9801,7 +9801,7 @@ type Mutation {
 }
 
 input CallbackInput {
-  phoneNumber: String!
+  phoneNumber: String
 }
 
 type CallbackResponse {
@@ -9824,7 +9824,7 @@ extend type Query {
 }
 
 extend type Mutation {
-  requestCallback(input: CallbackInput!): CallbackResponse!
+  requestCallback(input: CallbackInput): CallbackResponse!
 }
 `, BuiltIn: false},
 	{Name: "../../../../../contracts/graphql/delivery/delivery.graphql", Input: `enum DeliveryStatus {
@@ -13294,10 +13294,10 @@ func (ec *executionContext) field_Mutation_reportProduct_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_requestCallback_args(ctx context.Context, rawArgs map[string]interface{}) (map[string]interface{}, error) {
 	var err error
 	args := map[string]interface{}{}
-	var arg0 model.CallbackInput
+	var arg0 *model.CallbackInput
 	if tmp, ok := rawArgs["input"]; ok {
 		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
-		arg0, err = ec.unmarshalNCallbackInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx, tmp)
+		arg0, err = ec.unmarshalOCallbackInput2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx, tmp)
 		if err != nil {
 			return nil, err
 		}
@@ -33290,7 +33290,7 @@ func (ec *executionContext) _Mutation_requestCallback(ctx context.Context, field
 	}()
 	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (interface{}, error) {
 		ctx = rctx // use context from middleware stack in children
-		return ec.resolvers.Mutation().RequestCallback(rctx, fc.Args["input"].(model.CallbackInput))
+		return ec.resolvers.Mutation().RequestCallback(rctx, fc.Args["input"].(*model.CallbackInput))
 	})
 	if err != nil {
 		ec.Error(ctx, err)
@@ -71214,7 +71214,7 @@ func (ec *executionContext) unmarshalInputCallbackInput(ctx context.Context, obj
 		switch k {
 		case "phoneNumber":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("phoneNumber"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -85743,11 +85743,6 @@ func (ec *executionContext) marshalNCallbackDetails2ᚖgithubᚗcomᚋmareesᚑg
 	return ec._CallbackDetails(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNCallbackInput2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx context.Context, v interface{}) (model.CallbackInput, error) {
-	res, err := ec.unmarshalInputCallbackInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) marshalNCallbackResponse2githubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackResponse(ctx context.Context, sel ast.SelectionSet, v model.CallbackResponse) graphql.Marshaler {
 	return ec._CallbackResponse(ctx, sel, &v)
 }
@@ -89726,6 +89721,14 @@ func (ec *executionContext) marshalOBoolean2ᚖbool(ctx context.Context, sel ast
 	}
 	res := graphql.MarshalBoolean(*v)
 	return res
+}
+
+func (ec *executionContext) unmarshalOCallbackInput2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCallbackInput(ctx context.Context, v interface{}) (*model.CallbackInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputCallbackInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOCart2ᚖgithubᚗcomᚋmareesᚑgodevᚋGoCartᚑServerᚋgatewayᚋapiᚑgatewayᚋinternalᚋgraphqlᚋmodelᚐCart(ctx context.Context, sel ast.SelectionSet, v *model.Cart) graphql.Marshaler {

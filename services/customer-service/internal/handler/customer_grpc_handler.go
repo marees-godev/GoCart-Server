@@ -38,6 +38,8 @@ func (h *CustomerGRPCHandler) RequestCallback(
 		case errors.Is(err, service.ErrInvalidUserID),
 			errors.Is(err, service.ErrInvalidPhoneNumber):
 			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, service.ErrPhoneMismatch):
+			return nil, status.Error(codes.PermissionDenied, err.Error())
 		case errors.Is(err, service.ErrDuplicateCallback):
 			return nil, status.Error(codes.ResourceExhausted, err.Error())
 		case errors.Is(err, service.ErrCallbackFailed):
@@ -77,7 +79,7 @@ func (h *CustomerGRPCHandler) GetCallbackStatus(
 		if errors.Is(err, repository.ErrCallbackNotFound) {
 			return nil, status.Error(codes.NotFound, err.Error())
 		}
-		if errors.Is(err, service.ErrInvalidUserID) {
+		if errors.Is(err, service.ErrInvalidUserID) || errors.Is(err, service.ErrInvalidCallbackID) {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
 		return nil, status.Error(codes.Internal, "failed to fetch callback status")

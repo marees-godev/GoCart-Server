@@ -125,7 +125,7 @@ type CallbackDetails struct {
 }
 
 type CallbackInput struct {
-	PhoneNumber string `json:"phoneNumber"`
+	PhoneNumber *string `json:"phoneNumber,omitempty"`
 }
 
 type CallbackResponse struct {
