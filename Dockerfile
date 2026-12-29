@@ -38,6 +38,7 @@ RUN go build -ldflags="-w -s" -o /app/bin/auth-service ./services/auth-service/c
     go build -ldflags="-w -s" -o /app/bin/return-service ./services/return-service/cmd/server && \
     go build -ldflags="-w -s" -o /app/bin/rating-service ./services/rating-service/cmd/server && \
     go build -ldflags="-w -s" -o /app/bin/personalization-service ./services/personalization-service/cmd/server && \
+    go build -ldflags="-w -s" -o /app/bin/customer-service ./services/customer-service/cmd/server && \
     go build -ldflags="-w -s" -o /app/bin/api-gateway ./gateway/api-gateway/cmd/server
 
 # ------------------------------------------------------------------------------
