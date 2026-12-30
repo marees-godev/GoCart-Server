@@ -118,7 +118,16 @@ func TestWalletResolvers_AuthAndIsolation(t *testing.T) {
 		t.Errorf("expected Forbidden when customer passes non-zero initialBalance, got %v", err)
 	}
 
-	// Owner (customer/merchant) CAN call CreditWallet on their own wallet (>= ₹5)
+	// Owner (customer/merchant) cannot call CreditWallet without paymentId
+	_, err = mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         100,
+		IdempotencyKey: "self-credit-no-pay",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
+		t.Errorf("expected BadRequest when non-admin calls CreditWallet without paymentId, got %v", err)
+	}
+
+	// Owner (customer/merchant) CAN call CreditWallet on their own wallet (>= ₹100) with paymentId
 	mock.balanceResp = &paymentpb.WalletBalanceResponse{
 		Wallet: &paymentpb.Wallet{
 			Id:       "wal-1",
@@ -140,8 +149,10 @@ func TestWalletResolvers_AuthAndIsolation(t *testing.T) {
 			CreatedAt:            "2026-12-29T00:00:00Z",
 		},
 	}
+	payID := "22222222-2222-2222-2222-222222222222"
 	creditRes, err := mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
 		Amount:         100,
+		PaymentID:      &payID,
 		IdempotencyKey: "self-credit",
 	})
 	if err != nil || creditRes.Wallet.Balance != 200 {

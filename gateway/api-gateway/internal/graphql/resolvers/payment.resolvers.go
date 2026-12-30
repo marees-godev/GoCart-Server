@@ -331,13 +331,16 @@ func (r *mutationResolver) CreditWallet(ctx context.Context, input model.UpdateW
 	if err != nil {
 		return nil, err
 	}
-	if input.Amount < 100 {
-		return nil, appErrors.BadRequest("minimum wallet recharge amount is ₹100")
-	}
 
 	req := buildUpdateWalletBalanceRequest(userCtx, input, "CREDIT")
 	if userCtx.Role != auth.RoleAdmin && req.UserId != "" && req.UserId != userCtx.UserID {
 		return nil, appErrors.Forbidden("unauthorized access to another user's wallet")
+	}
+	if input.Amount < 100 {
+		return nil, appErrors.BadRequest("minimum wallet recharge amount is ₹100")
+	}
+	if userCtx.Role != auth.RoleAdmin && (input.PaymentID == nil || strings.TrimSpace(*input.PaymentID) == "") {
+		return nil, appErrors.BadRequest("paymentId is required for wallet recharge")
 	}
 
 	resp, err := pClient.CreditWallet(ctx, req)

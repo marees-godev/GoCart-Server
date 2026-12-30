@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	appErrors "github.com/marees-godev/GoCart-Server/pkg/errors"
+	"github.com/marees-godev/GoCart-Server/services/payment-service/internal/client"
 	"github.com/marees-godev/GoCart-Server/services/payment-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/payment-service/internal/repository"
 )
@@ -67,11 +68,28 @@ type WalletService interface {
 }
 
 type walletService struct {
-	repo repository.WalletRepository
+	repo        repository.WalletRepository
+	paymentRepo repository.PaymentRepository
+	orderClient client.OrderClient
 }
 
-func NewWalletService(repo repository.WalletRepository) WalletService {
-	return &walletService{repo: repo}
+func NewWalletService(repo repository.WalletRepository, paymentRepo ...repository.PaymentRepository) WalletService {
+	var pRepo repository.PaymentRepository
+	if len(paymentRepo) > 0 {
+		pRepo = paymentRepo[0]
+	}
+	return &walletService{
+		repo:        repo,
+		paymentRepo: pRepo,
+	}
+}
+
+func NewWalletServiceWithDependencies(repo repository.WalletRepository, paymentRepo repository.PaymentRepository, orderClient client.OrderClient) WalletService {
+	return &walletService{
+		repo:        repo,
+		paymentRepo: paymentRepo,
+		orderClient: orderClient,
+	}
 }
 
 func (s *walletService) CreateWallet(ctx context.Context, dto *CreateWalletDTO) (*model.Wallet, error) {
@@ -219,25 +237,132 @@ func (s *walletService) CreditWallet(ctx context.Context, dto *UpdateWalletBalan
 	if txType == model.WalletTransactionCredit && model.RoundAmount(dto.Amount) < minWalletCreditAmount {
 		return nil, nil, appErrors.BadRequest("minimum wallet recharge amount is ₹100")
 	}
-	return s.applyBalanceChange(ctx, dto, txType)
+
+	creditDTO := *dto
+	if !isAdminRole(dto.RequesterRole) {
+		paymentID := strings.TrimSpace(dto.PaymentID)
+		if paymentID == "" {
+			return nil, nil, appErrors.BadRequest("payment_id is required for wallet recharge")
+		}
+		parsedPayID, err := uuid.Parse(paymentID)
+		if err != nil {
+			return nil, nil, appErrors.BadRequest("valid payment_id UUID is required")
+		}
+		paymentID = parsedPayID.String()
+		creditDTO.PaymentID = paymentID
+		if s.paymentRepo == nil {
+			return nil, nil, appErrors.Internal(nil, "payment verification repository unavailable")
+		}
+		p, err := s.paymentRepo.GetPaymentByID(ctx, paymentID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if p == nil {
+			return nil, nil, appErrors.NotFound("payment not found")
+		}
+		if p.UserID == "" || p.UserID != strings.TrimSpace(dto.RequesterUserID) {
+			return nil, nil, appErrors.Forbidden("payment does not belong to requester")
+		}
+		if p.Status != model.PaymentStatusSuccess {
+			return nil, nil, appErrors.BadRequest("payment is not verified or completed")
+		}
+		if strings.EqualFold(model.NormalizePaymentMethod(p.PaymentMethod), "WALLET") {
+			return nil, nil, appErrors.BadRequest("cannot recharge wallet using wallet payment")
+		}
+		if model.RoundAmount(dto.Amount) != model.RoundAmount(p.Amount) {
+			return nil, nil, appErrors.BadRequest("recharge amount must match verified payment amount")
+		}
+		if strings.TrimSpace(dto.Currency) != "" {
+			reqCurr, ok := model.NormalizeCurrency(dto.Currency)
+			if !ok {
+				return nil, nil, appErrors.BadRequest("unsupported or invalid currency code")
+			}
+			if !strings.EqualFold(reqCurr, p.Currency) {
+				return nil, nil, appErrors.BadRequest("recharge currency must match verified payment currency")
+			}
+		} else {
+			creditDTO.Currency = p.Currency
+		}
+		if strings.TrimSpace(creditDTO.ReferenceType) == "" {
+			creditDTO.ReferenceType = "PAYMENT"
+		}
+		if strings.TrimSpace(creditDTO.ReferenceID) == "" {
+			creditDTO.ReferenceID = p.ID
+		}
+	}
+
+	return s.applyBalanceChange(ctx, &creditDTO, txType)
 }
 
 func (s *walletService) DebitWallet(ctx context.Context, dto *UpdateWalletBalanceDTO) (*model.Wallet, *model.WalletTransaction, error) {
 	if dto == nil {
 		return nil, nil, appErrors.BadRequest("debit payload cannot be nil")
 	}
+	if strings.TrimSpace(dto.RequesterUserID) == "" {
+		return nil, nil, appErrors.Unauthorized("authentication required")
+	}
 	refType := strings.ToUpper(strings.TrimSpace(dto.ReferenceType))
 	if refType != "" && refType != "ORDER" && refType != "PRODUCT_PURCHASE" {
 		return nil, nil, appErrors.Forbidden("wallet withdrawals or transfers to bank accounts or other payment methods are not allowed")
 	}
-	if strings.TrimSpace(dto.OrderID) == "" {
+	orderID := strings.TrimSpace(dto.OrderID)
+	if orderID == "" {
 		return nil, nil, appErrors.BadRequest("wallet balance can only be used to purchase products with a valid order_id")
 	}
+	parsedOrderID, err := uuid.Parse(orderID)
+	if err != nil {
+		return nil, nil, appErrors.BadRequest("valid order_id UUID is required")
+	}
+	orderID = parsedOrderID.String()
+	if s.orderClient == nil {
+		return nil, nil, appErrors.Internal(nil, "order verification client unavailable")
+	}
+
+	ord, err := s.orderClient.GetOrder(ctx, orderID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ord == nil {
+		return nil, nil, appErrors.NotFound("authoritative order not found")
+	}
+	if !isAdminRole(dto.RequesterRole) && ord.UserID != strings.TrimSpace(dto.RequesterUserID) {
+		return nil, nil, appErrors.Forbidden("order does not belong to requester")
+	}
+	if targetUserID := strings.TrimSpace(dto.UserID); targetUserID != "" && ord.UserID != targetUserID {
+		return nil, nil, appErrors.Forbidden("order does not belong to wallet owner")
+	}
+	switch strings.ToUpper(strings.TrimSpace(ord.Status)) {
+	case "CANCELLED", "FAILED", "REFUNDED", "DELIVERED", "COMPLETED":
+		return nil, nil, appErrors.BadRequest("order is not in a payable state")
+	}
+	if ord.TotalAmount <= 0 {
+		return nil, nil, appErrors.BadRequest("order has no payable amount")
+	}
+	if model.RoundAmount(dto.Amount) != model.RoundAmount(ord.TotalAmount) {
+		return nil, nil, appErrors.BadRequest("debit amount must match authoritative order payable amount")
+	}
+
 	debitDTO := *dto
+	debitDTO.OrderID = orderID
+	if strings.TrimSpace(dto.Currency) != "" {
+		reqCurr, ok := model.NormalizeCurrency(dto.Currency)
+		if !ok {
+			return nil, nil, appErrors.BadRequest("unsupported or invalid currency code")
+		}
+		if !strings.EqualFold(reqCurr, ord.Currency) {
+			return nil, nil, appErrors.BadRequest("debit currency must match order currency")
+		}
+	} else {
+		debitDTO.Currency = ord.Currency
+	}
+
 	if refType == "" {
 		debitDTO.ReferenceType = "ORDER"
 	} else {
 		debitDTO.ReferenceType = refType
+	}
+	if strings.TrimSpace(debitDTO.ReferenceID) == "" {
+		debitDTO.ReferenceID = orderID
 	}
 	return s.applyBalanceChange(ctx, &debitDTO, model.WalletTransactionDebit)
 }
@@ -296,15 +421,19 @@ func (s *walletService) applyBalanceChange(ctx context.Context, dto *UpdateWalle
 
 	orderID := strings.TrimSpace(dto.OrderID)
 	if orderID != "" {
-		if _, err := uuid.Parse(orderID); err != nil {
+		parsed, err := uuid.Parse(orderID)
+		if err != nil {
 			return nil, nil, appErrors.BadRequest("valid order_id UUID is required")
 		}
+		orderID = parsed.String()
 	}
 	paymentID := strings.TrimSpace(dto.PaymentID)
 	if paymentID != "" {
-		if _, err := uuid.Parse(paymentID); err != nil {
+		parsed, err := uuid.Parse(paymentID)
+		if err != nil {
 			return nil, nil, appErrors.BadRequest("valid payment_id UUID is required")
 		}
+		paymentID = parsed.String()
 	}
 
 	referenceType := strings.TrimSpace(dto.ReferenceType)

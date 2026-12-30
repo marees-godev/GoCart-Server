@@ -273,14 +273,18 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 		return nil, nil, appErrors.BadRequest("invalid wallet transaction type")
 	}
 	if params.OrderID != "" {
-		if _, err := uuid.Parse(params.OrderID); err != nil {
+		parsed, err := uuid.Parse(params.OrderID)
+		if err != nil {
 			return nil, nil, appErrors.BadRequest("valid order_id UUID is required")
 		}
+		params.OrderID = parsed.String()
 	}
 	if params.PaymentID != "" {
-		if _, err := uuid.Parse(params.PaymentID); err != nil {
+		parsed, err := uuid.Parse(params.PaymentID)
+		if err != nil {
 			return nil, nil, appErrors.BadRequest("valid payment_id UUID is required")
 		}
+		params.PaymentID = parsed.String()
 	}
 
 	tx, err := r.pool.Begin(ctx)
@@ -347,6 +351,36 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 	}
 	if params.Currency != "" && w.Currency != params.Currency {
 		return nil, nil, appErrors.BadRequest("currency mismatch: wallet uses " + w.Currency)
+	}
+
+	if params.TransactionType == model.WalletTransactionDebit && params.OrderID != "" {
+		var alreadyDebited bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM wallet_transactions
+				WHERE order_id = $1::uuid AND transaction_type = 'DEBIT'
+			)
+		`, params.OrderID).Scan(&alreadyDebited); err != nil {
+			return nil, nil, appErrors.Internal(err, "failed to verify existing order debit")
+		}
+		if alreadyDebited {
+			return nil, nil, appErrors.Conflict("order has already been debited from a wallet")
+		}
+	}
+
+	if params.TransactionType == model.WalletTransactionCredit && params.PaymentID != "" {
+		var alreadyCredited bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM wallet_transactions
+				WHERE payment_id = $1::uuid AND transaction_type = 'CREDIT'
+			)
+		`, params.PaymentID).Scan(&alreadyCredited); err != nil {
+			return nil, nil, appErrors.Internal(err, "failed to verify existing payment credit")
+		}
+		if alreadyCredited {
+			return nil, nil, appErrors.Conflict("payment has already been credited to a wallet")
+		}
 	}
 
 	balanceBefore := model.RoundAmount(w.Balance)
@@ -454,6 +488,12 @@ func (r *pgWalletRepository) ApplyBalanceUpdate(ctx context.Context, params Bala
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if strings.Contains(pgErr.ConstraintName, "credit_payment_id") {
+				return nil, nil, appErrors.Conflict("payment has already been credited to a wallet")
+			}
+			if strings.Contains(pgErr.ConstraintName, "debit_order_id") {
+				return nil, nil, appErrors.Conflict("order has already been debited from a wallet")
+			}
 			return nil, nil, appErrors.Conflict("duplicate wallet transaction reference or idempotency key")
 		}
 		return nil, nil, appErrors.Internal(err, "failed to record wallet transaction")
