@@ -152,6 +152,10 @@ message WalletTransaction {
   string idempotency_key = 10;
   string description = 11;
   string created_at = 12;
+  string transaction_reference = 13;
+  string reason = 14;
+  string order_id = 15;
+  string payment_id = 16;
 }
 
 message CreateWalletRequest {
@@ -193,6 +197,10 @@ message UpdateWalletBalanceRequest {
   string description = 9;
   string requester_user_id = 10;
   string requester_role = 11;
+  string transaction_reference = 12;
+  string reason = 13;
+  string order_id = 14;
+  string payment_id = 15;
 }
 
 message WalletResponse {
@@ -211,9 +219,14 @@ message ListWalletTransactionsRequest {
   int32 offset = 4;
   string requester_user_id = 5;
   string requester_role = 6;
+  string transaction_type = 7;
 }
 
 message ListWalletTransactionsResponse {
   repeated WalletTransaction transactions = 1;
+  int32 total_count = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+  bool has_more = 5;
 }
 

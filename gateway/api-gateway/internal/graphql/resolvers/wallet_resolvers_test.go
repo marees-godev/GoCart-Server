@@ -38,6 +38,29 @@ func (m *mockWalletPaymentClient) CreditWallet(ctx context.Context, in *paymentp
 	return m.balanceResp, m.balanceErr
 }
 
+func (m *mockWalletPaymentClient) ListWalletTransactions(ctx context.Context, in *paymentpb.ListWalletTransactionsRequest, opts ...grpcPkg.CallOption) (*paymentpb.ListWalletTransactionsResponse, error) {
+	return &paymentpb.ListWalletTransactionsResponse{
+		Transactions: []*paymentpb.WalletTransaction{
+			{
+				Id:                   "wtx-1",
+				WalletId:             "wal-1",
+				TransactionReference: "WTX-TESTREF1",
+				TransactionType:      "CREDIT",
+				Amount:               100,
+				Currency:             "INR",
+				BalanceBefore:        0,
+				BalanceAfter:         100,
+				Reason:               "Top-up",
+				CreatedAt:            "2026-12-29T00:00:00Z",
+			},
+		},
+		TotalCount: 2,
+		Limit:      1,
+		Offset:     0,
+		HasMore:    true,
+	}, nil
+}
+
 func TestWalletResolvers_AuthAndIsolation(t *testing.T) {
 	mock := &mockWalletPaymentClient{
 		walletResp: &paymentpb.WalletResponse{
@@ -95,12 +118,106 @@ func TestWalletResolvers_AuthAndIsolation(t *testing.T) {
 		t.Errorf("expected Forbidden when customer passes non-zero initialBalance, got %v", err)
 	}
 
-	// Customer cannot call CreditWallet directly
+	// Owner (customer/merchant) cannot call CreditWallet without paymentId
 	_, err = mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
 		Amount:         100,
+		IdempotencyKey: "self-credit-no-pay",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
+		t.Errorf("expected BadRequest when non-admin calls CreditWallet without paymentId, got %v", err)
+	}
+
+	// Owner (customer/merchant) CAN call CreditWallet on their own wallet (>= ₹100) with paymentId
+	mock.balanceResp = &paymentpb.WalletBalanceResponse{
+		Wallet: &paymentpb.Wallet{
+			Id:       "wal-1",
+			UserId:   "usr-alice",
+			Balance:  200,
+			Currency: "INR",
+			Status:   "ACTIVE",
+			Version:  2,
+		},
+		Transaction: &paymentpb.WalletTransaction{
+			Id:                   "wtx-credit-1",
+			WalletId:             "wal-1",
+			TransactionReference: "WTX-CREDIT1",
+			TransactionType:      "CREDIT",
+			Amount:               100,
+			Currency:             "INR",
+			BalanceBefore:        100,
+			BalanceAfter:         200,
+			CreatedAt:            "2026-12-29T00:00:00Z",
+		},
+	}
+	payID := "22222222-2222-2222-2222-222222222222"
+	creditRes, err := mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         100,
+		PaymentID:      &payID,
 		IdempotencyKey: "self-credit",
 	})
+	if err != nil || creditRes.Wallet.Balance != 200 {
+		t.Errorf("expected owner CreditWallet to succeed, got res=%+v err=%v", creditRes, err)
+	}
+
+	// Bob cannot credit Alice's wallet
+	bobTargetUserID := "usr-alice"
+	_, err = mut.CreditWallet(bobCtx, model.UpdateWalletBalanceInput{
+		UserID:         &bobTargetUserID,
+		Amount:         100,
+		IdempotencyKey: "bob-credit-alice",
+	})
 	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeForbidden {
-		t.Errorf("expected Forbidden when customer calls CreditWallet, got %v", err)
+		t.Errorf("expected Forbidden when Bob credits Alice's wallet, got %v", err)
+	}
+
+	// Cannot recharge wallet below ₹100
+	_, err = mut.CreditWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         99.99,
+		IdempotencyKey: "below-min-recharge",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
+		t.Errorf("expected BadRequest when recharge amount is below ₹100, got %v", err)
+	}
+
+	// Wallet withdrawal / bank transfer is forbidden
+	bankRef := "BANK_WITHDRAWAL"
+	orderRef := "11111111-1111-1111-1111-111111111111"
+	_, err = mut.DebitWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         50,
+		OrderID:        &orderRef,
+		ReferenceType:  &bankRef,
+		IdempotencyKey: "withdraw-attempt",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeForbidden {
+		t.Errorf("expected Forbidden when attempting wallet withdrawal, got %v", err)
+	}
+
+	// Debit without orderId is rejected
+	_, err = mut.DebitWallet(aliceCtx, model.UpdateWalletBalanceInput{
+		Amount:         50,
+		IdempotencyKey: "debit-no-order",
+	})
+	if appErr, ok := err.(*appErrors.AppError); !ok || appErr.Code != appErrors.CodeBadRequest {
+		t.Errorf("expected BadRequest when debiting without orderId, got %v", err)
+	}
+
+	// Owner can retrieve paginated transaction history
+	limit := 1
+	offset := 0
+	page, err := qry.WalletTransactionHistory(aliceCtx, nil, nil, nil, &limit, &offset)
+	if err != nil {
+		t.Fatalf("WalletTransactionHistory failed: %v", err)
+	}
+	if page.TotalCount != 2 || !page.HasMore || len(page.Transactions) != 1 {
+		t.Fatalf("unexpected page response: %+v", page)
+	}
+	if page.Transactions[0].TransactionReference != "WTX-TESTREF1" {
+		t.Errorf("expected transactionReference WTX-TESTREF1, got %s", page.Transactions[0].TransactionReference)
+	}
+
+	// Bob cannot retrieve Alice's transaction history
+	aliceID := "usr-alice"
+	if _, err := qry.WalletTransactionHistory(bobCtx, nil, &aliceID, nil, &limit, &offset); err == nil {
+		t.Fatal("expected Forbidden when Bob queries Alice's transaction history")
 	}
 }

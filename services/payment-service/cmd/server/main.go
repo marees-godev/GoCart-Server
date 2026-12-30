@@ -160,7 +160,7 @@ func main() {
 
 	orderClient := client.NewOrderClient(cfg.Services.OrderServiceURL)
 	paymentService := service.NewPaymentService(paymentRepo, paymentGW, orderClient, gwConfig.Timeout)
-	walletService := service.NewWalletService(walletRepo)
+	walletService := service.NewWalletServiceWithDependencies(walletRepo, paymentRepo, orderClient)
 
 	// 6b. Start Kafka Event Consumer for OrderCreated and ReturnRefundEligible events
 	if cfg.Kafka.Enabled && len(cfg.Kafka.Brokers) > 0 && kafkaProducer != nil {

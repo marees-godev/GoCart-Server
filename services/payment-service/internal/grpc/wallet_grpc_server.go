@@ -131,17 +131,21 @@ func (s *PaymentGRPCServer) CreditWallet(ctx context.Context, req *paymentpb.Upd
 	}
 
 	w, tx, err := s.walletService.CreditWallet(ctx, &service.UpdateWalletBalanceDTO{
-		WalletID:        req.WalletId,
-		UserID:          req.UserId,
-		Amount:          req.Amount,
-		Currency:        req.Currency,
-		TransactionType: model.WalletTransactionType(req.TransactionType),
-		ReferenceType:   req.ReferenceType,
-		ReferenceID:     req.ReferenceId,
-		IdempotencyKey:  req.IdempotencyKey,
-		Description:     req.Description,
-		RequesterUserID: req.RequesterUserId,
-		RequesterRole:   req.RequesterRole,
+		WalletID:             req.WalletId,
+		UserID:               req.UserId,
+		Amount:               req.Amount,
+		Currency:             req.Currency,
+		TransactionReference: req.TransactionReference,
+		TransactionType:      model.WalletTransactionType(req.TransactionType),
+		Reason:               req.Reason,
+		OrderID:              req.OrderId,
+		PaymentID:            req.PaymentId,
+		ReferenceType:        req.ReferenceType,
+		ReferenceID:          req.ReferenceId,
+		IdempotencyKey:       req.IdempotencyKey,
+		Description:          req.Description,
+		RequesterUserID:      req.RequesterUserId,
+		RequesterRole:        req.RequesterRole,
 	})
 	if err != nil {
 		return nil, grpcclient.MapAppErrorToGRPC(err)
@@ -162,17 +166,21 @@ func (s *PaymentGRPCServer) DebitWallet(ctx context.Context, req *paymentpb.Upda
 	}
 
 	w, tx, err := s.walletService.DebitWallet(ctx, &service.UpdateWalletBalanceDTO{
-		WalletID:        req.WalletId,
-		UserID:          req.UserId,
-		Amount:          req.Amount,
-		Currency:        req.Currency,
-		TransactionType: model.WalletTransactionDebit,
-		ReferenceType:   req.ReferenceType,
-		ReferenceID:     req.ReferenceId,
-		IdempotencyKey:  req.IdempotencyKey,
-		Description:     req.Description,
-		RequesterUserID: req.RequesterUserId,
-		RequesterRole:   req.RequesterRole,
+		WalletID:             req.WalletId,
+		UserID:               req.UserId,
+		Amount:               req.Amount,
+		Currency:             req.Currency,
+		TransactionReference: req.TransactionReference,
+		TransactionType:      model.WalletTransactionDebit,
+		Reason:               req.Reason,
+		OrderID:              req.OrderId,
+		PaymentID:            req.PaymentId,
+		ReferenceType:        req.ReferenceType,
+		ReferenceID:          req.ReferenceId,
+		IdempotencyKey:       req.IdempotencyKey,
+		Description:          req.Description,
+		RequesterUserID:      req.RequesterUserId,
+		RequesterRole:        req.RequesterRole,
 	})
 	if err != nil {
 		return nil, grpcclient.MapAppErrorToGRPC(err)
@@ -192,20 +200,24 @@ func (s *PaymentGRPCServer) ListWalletTransactions(ctx context.Context, req *pay
 		return nil, grpcclient.MapAppErrorToGRPC(appErrors.BadRequest("request cannot be nil"))
 	}
 
-	items, err := s.walletService.ListWalletTransactions(ctx, service.WalletAccessDTO{
+	page, err := s.walletService.ListWalletTransactionsPaginated(ctx, service.WalletAccessDTO{
 		WalletID:        req.WalletId,
 		UserID:          req.UserId,
 		RequesterUserID: req.RequesterUserId,
 		RequesterRole:   req.RequesterRole,
-	}, int(req.Limit), int(req.Offset))
+	}, int(req.Limit), int(req.Offset), model.WalletTransactionType(req.TransactionType))
 	if err != nil {
 		return nil, grpcclient.MapAppErrorToGRPC(err)
 	}
 
 	resp := &paymentpb.ListWalletTransactionsResponse{
-		Transactions: make([]*paymentpb.WalletTransaction, 0, len(items)),
+		Transactions: make([]*paymentpb.WalletTransaction, 0, len(page.Transactions)),
+		TotalCount:   int32(page.TotalCount),
+		Limit:        int32(page.Limit),
+		Offset:       int32(page.Offset),
+		HasMore:      page.HasMore,
 	}
-	for _, item := range items {
+	for _, item := range page.Transactions {
 		resp.Transactions = append(resp.Transactions, mapModelToProtoWalletTransaction(item))
 	}
 	return resp, nil
@@ -241,17 +253,21 @@ func mapModelToProtoWalletTransaction(tx *model.WalletTransaction) *paymentpb.Wa
 		return nil
 	}
 	return &paymentpb.WalletTransaction{
-		Id:              tx.ID,
-		WalletId:        tx.WalletID,
-		TransactionType: string(tx.TransactionType),
-		Amount:          tx.Amount,
-		Currency:        tx.Currency,
-		BalanceBefore:   tx.BalanceBefore,
-		BalanceAfter:    tx.BalanceAfter,
-		ReferenceType:   tx.ReferenceType,
-		ReferenceId:     tx.ReferenceID,
-		IdempotencyKey:  tx.IdempotencyKey,
-		Description:     tx.Description,
-		CreatedAt:       tx.CreatedAt.Format(time.RFC3339),
+		Id:                   tx.ID,
+		WalletId:             tx.WalletID,
+		TransactionReference: tx.TransactionReference,
+		TransactionType:      string(tx.TransactionType),
+		Amount:               tx.Amount,
+		Currency:             tx.Currency,
+		BalanceBefore:        tx.BalanceBefore,
+		BalanceAfter:         tx.BalanceAfter,
+		Reason:               tx.Reason,
+		OrderId:              tx.OrderID,
+		PaymentId:            tx.PaymentID,
+		ReferenceType:        tx.ReferenceType,
+		ReferenceId:          tx.ReferenceID,
+		IdempotencyKey:       tx.IdempotencyKey,
+		Description:          tx.Description,
+		CreatedAt:            tx.CreatedAt.Format(time.RFC3339),
 	}
 }

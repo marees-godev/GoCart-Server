@@ -87,4 +87,22 @@ func TestLiveDatabaseWalletConcurrencyAndLifecycle(t *testing.T) {
 	if got.Balance != expected {
 		t.Fatalf("expected balance %v, got %v", expected, got.Balance)
 	}
+
+	// Verify immutability trigger blocks UPDATE and DELETE on wallet_transactions
+	page, err := repo.ListWalletTransactionsPaginated(ctx, w.ID, 100, 0, "")
+	if err != nil {
+		t.Fatalf("ListWalletTransactionsPaginated failed: %v", err)
+	}
+	if page.TotalCount != int(credits.Load())+1 {
+		t.Fatalf("expected %d ledger rows, got %d", credits.Load()+1, page.TotalCount)
+	}
+	if len(page.Transactions) > 0 {
+		txID := page.Transactions[0].ID
+		if _, uErr := pool.Exec(ctx, "UPDATE wallet_transactions SET amount = 999 WHERE id = $1::uuid", txID); uErr == nil {
+			t.Fatal("expected immutability trigger to reject UPDATE on wallet_transactions")
+		}
+		if _, dErr := pool.Exec(ctx, "DELETE FROM wallet_transactions WHERE id = $1::uuid", txID); dErr == nil {
+			t.Fatal("expected immutability trigger to reject DELETE on wallet_transactions")
+		}
+	}
 }
