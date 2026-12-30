@@ -4,6 +4,7 @@ import (
 	"github.com/marees-godev/GoCart-Server/contracts/protobuf/auth"
 	cartpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/cart"
 	categorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/category"
+	customerpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/customer"
 	inventorypb "github.com/marees-godev/GoCart-Server/contracts/protobuf/inventory"
 	notificationpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/notification"
 	orderpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/order"
@@ -32,6 +33,7 @@ type Clients struct {
 	DeliveryClient     deliverypb.DeliveryServiceClient
 	ReturnClient       returnpb.ReturnServiceClient
 	NotificationClient notificationpb.NotificationServiceClient
+	CustomerClient     customerpb.CustomerServiceClient
 	conns              []*grpc.ClientConn
 }
 
@@ -206,6 +208,26 @@ func NewClients(cfg *config.Config, extraOpts ...grpc.DialOption) (*Clients, err
 		return nil, err
 	}
 
+	customerAddr := cfg.GRPC.CustomerServiceAddr
+	if customerAddr == "" {
+		customerAddr = "localhost:50066"
+	}
+	customerConn, err := grpc.NewClient(customerAddr, opts...)
+	if err != nil {
+		authConn.Close()
+		userConn.Close()
+		productConn.Close()
+		cartConn.Close()
+		orderConn.Close()
+		storeConn.Close()
+		categoryConn.Close()
+		invConn.Close()
+		deliveryConn.Close()
+		returnConn.Close()
+		notifConn.Close()
+		return nil, err
+	}
+
 	return &Clients{
 		AuthClient:         auth.NewAuthServiceClient(authConn),
 		UserClient:         userpb.NewUserServiceClient(userConn),
@@ -218,8 +240,9 @@ func NewClients(cfg *config.Config, extraOpts ...grpc.DialOption) (*Clients, err
 		DeliveryClient:     deliverypb.NewDeliveryServiceClient(deliveryConn),
 		ReturnClient:       returnpb.NewReturnServiceClient(returnConn),
 		NotificationClient: notificationpb.NewNotificationServiceClient(notifConn),
+		CustomerClient:     customerpb.NewCustomerServiceClient(customerConn),
 		conns: []*grpc.ClientConn{
-			authConn, userConn, productConn, cartConn, orderConn, storeConn, categoryConn, invConn, deliveryConn, returnConn, notifConn,
+			authConn, userConn, productConn, cartConn, orderConn, storeConn, categoryConn, invConn, deliveryConn, returnConn, notifConn, customerConn,
 		},
 	}, nil
 }
@@ -264,6 +287,9 @@ func NewClientsWithServices(
 		}
 		if notif, ok := svc.(notificationpb.NotificationServiceClient); ok {
 			c.NotificationClient = notif
+		}
+		if cust, ok := svc.(customerpb.CustomerServiceClient); ok {
+			c.CustomerClient = cust
 		}
 	}
 	return c

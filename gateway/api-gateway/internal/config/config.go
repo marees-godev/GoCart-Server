@@ -92,6 +92,7 @@ type GRPCConfig struct {
 	RatingServiceAddr       string
 	NotificationServiceAddr string
 	PersonalizationServiceAddr string
+	CustomerServiceAddr        string
 }
 
 type JWTConfig struct {
@@ -182,6 +183,7 @@ func LoadEnv() *Config {
 			RatingServiceAddr:       GetEnv("RATING_SERVICE_GRPC_ADDR", "localhost:50063"),
 			NotificationServiceAddr: GetEnv("NOTIFICATION_SERVICE_GRPC_ADDR", "localhost:50064"),
 			PersonalizationServiceAddr: GetEnv("PERSONALIZATION_SERVICE_GRPC_ADDR", "localhost:50065"),
+			CustomerServiceAddr:        GetEnv("CUSTOMER_SERVICE_GRPC_ADDR", "localhost:50066"),
 		},
 		JWT: JWTConfig{
 			Secret: GetEnv("JWT_SECRET", "gocart-secret-key-change-in-production"),

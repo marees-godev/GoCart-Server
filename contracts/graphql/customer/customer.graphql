@@ -1,0 +1,35 @@
+enum CallbackStatus {
+  PENDING
+  INITIATED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+input CallbackInput {
+  phoneNumber: String
+}
+
+type CallbackResponse {
+  callbackId: ID!
+  status: CallbackStatus!
+  message: String!
+}
+
+type CallbackDetails {
+  callbackId: ID!
+  phoneNumber: String!
+  status: CallbackStatus!
+  errorMessage: String
+  createdAt: String!
+  updatedAt: String!
+}
+
+extend type Query {
+  getCallbackStatus(callbackId: ID!): CallbackDetails!
+}
+
+extend type Mutation {
+  requestCallback(input: CallbackInput): CallbackResponse!
+}

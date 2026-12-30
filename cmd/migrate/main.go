@@ -37,6 +37,7 @@ var services = []serviceDef{
 	{Name: "return", Aliases: []string{"return", "returns", "return-service"}, ServiceDir: "return-service", EnvKey: "RETURN_SERVICE_DATABASE_URL", MigrationsPath: "services/return-service/migrations"},
 	{Name: "rating", Aliases: []string{"rating", "ratings", "rating-service"}, ServiceDir: "rating-service", EnvKey: "RATINGS_SERVICE_DATABASE_URL", MigrationsPath: "services/rating-service/migrations"},
 	{Name: "notification", Aliases: []string{"notification", "notifications", "notification-service"}, ServiceDir: "notification-service", EnvKey: "NOTIFICATIONS_SERVICE_DATABASE_URL", MigrationsPath: "services/notification-service/migrations"},
+	{Name: "customer", Aliases: []string{"customer", "customers", "customer-service"}, ServiceDir: "customer-service", EnvKey: "CUSTOMER_SERVICE_DATABASE_URL", MigrationsPath: "services/customer-service/migrations"},
 }
 
 func main() {
