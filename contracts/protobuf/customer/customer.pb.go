@@ -293,6 +293,238 @@ func (x *GetCallbackStatusResponse) GetUpdatedAt() string {
 	return ""
 }
 
+type ListCallbacksRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCallbacksRequest) Reset() {
+	*x = ListCallbacksRequest{}
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCallbacksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCallbacksRequest) ProtoMessage() {}
+
+func (x *ListCallbacksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCallbacksRequest.ProtoReflect.Descriptor instead.
+func (*ListCallbacksRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_customer_customer_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListCallbacksRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ListCallbacksRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListCallbacksRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type ListCallbacksResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Callbacks     []*GetCallbackStatusResponse `protobuf:"bytes,1,rep,name=callbacks,proto3" json:"callbacks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCallbacksResponse) Reset() {
+	*x = ListCallbacksResponse{}
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCallbacksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCallbacksResponse) ProtoMessage() {}
+
+func (x *ListCallbacksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCallbacksResponse.ProtoReflect.Descriptor instead.
+func (*ListCallbacksResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_customer_customer_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListCallbacksResponse) GetCallbacks() []*GetCallbackStatusResponse {
+	if x != nil {
+		return x.Callbacks
+	}
+	return nil
+}
+
+type ProcessBolnaWebhookRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ExternalCallId    string                 `protobuf:"bytes,1,opt,name=external_call_id,json=externalCallId,proto3" json:"external_call_id,omitempty"`
+	Status            string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	TerminationReason string                 `protobuf:"bytes,3,opt,name=termination_reason,json=terminationReason,proto3" json:"termination_reason,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ProcessBolnaWebhookRequest) Reset() {
+	*x = ProcessBolnaWebhookRequest{}
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessBolnaWebhookRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessBolnaWebhookRequest) ProtoMessage() {}
+
+func (x *ProcessBolnaWebhookRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessBolnaWebhookRequest.ProtoReflect.Descriptor instead.
+func (*ProcessBolnaWebhookRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_customer_customer_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ProcessBolnaWebhookRequest) GetExternalCallId() string {
+	if x != nil {
+		return x.ExternalCallId
+	}
+	return ""
+}
+
+func (x *ProcessBolnaWebhookRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ProcessBolnaWebhookRequest) GetTerminationReason() string {
+	if x != nil {
+		return x.TerminationReason
+	}
+	return ""
+}
+
+type ProcessBolnaWebhookResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Processed     bool                   `protobuf:"varint,1,opt,name=processed,proto3" json:"processed,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	UnknownCall   bool                   `protobuf:"varint,3,opt,name=unknown_call,json=unknownCall,proto3" json:"unknown_call,omitempty"`
+	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessBolnaWebhookResponse) Reset() {
+	*x = ProcessBolnaWebhookResponse{}
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessBolnaWebhookResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessBolnaWebhookResponse) ProtoMessage() {}
+
+func (x *ProcessBolnaWebhookResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_customer_customer_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessBolnaWebhookResponse.ProtoReflect.Descriptor instead.
+func (*ProcessBolnaWebhookResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_customer_customer_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ProcessBolnaWebhookResponse) GetProcessed() bool {
+	if x != nil {
+		return x.Processed
+	}
+	return false
+}
+
+func (x *ProcessBolnaWebhookResponse) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *ProcessBolnaWebhookResponse) GetUnknownCall() bool {
+	if x != nil {
+		return x.UnknownCall
+	}
+	return false
+}
+
+func (x *ProcessBolnaWebhookResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 var File_contracts_protobuf_customer_customer_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_customer_customer_proto_rawDesc = "" +
@@ -322,10 +554,27 @@ const file_contracts_protobuf_customer_customer_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\tR\tupdatedAt2\xef\x01\n" +
+	"updated_at\x18\b \x01(\tR\tupdatedAt\"]\n" +
+	"\x14ListCallbacksRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\"d\n" +
+	"\x15ListCallbacksResponse\x12K\n" +
+	"\tcallbacks\x18\x01 \x03(\v2-.gocart.customer.v1.GetCallbackStatusResponseR\tcallbacks\"\x8d\x01\n" +
+	"\x1aProcessBolnaWebhookRequest\x12(\n" +
+	"\x10external_call_id\x18\x01 \x01(\tR\x0eexternalCallId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12-\n" +
+	"\x12termination_reason\x18\x03 \x01(\tR\x11terminationReason\"\x94\x01\n" +
+	"\x1bProcessBolnaWebhookResponse\x12\x1c\n" +
+	"\tprocessed\x18\x01 \x01(\bR\tprocessed\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12!\n" +
+	"\funknown_call\x18\x03 \x01(\bR\vunknownCall\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status2\xcd\x03\n" +
 	"\x0fCustomerService\x12j\n" +
 	"\x0fRequestCallback\x12*.gocart.customer.v1.RequestCallbackRequest\x1a+.gocart.customer.v1.RequestCallbackResponse\x12p\n" +
-	"\x11GetCallbackStatus\x12,.gocart.customer.v1.GetCallbackStatusRequest\x1a-.gocart.customer.v1.GetCallbackStatusResponseBNZLgithub.com/marees-godev/GoCart-Server/contracts/protobuf/customer;customerpbb\x06proto3"
+	"\x11GetCallbackStatus\x12,.gocart.customer.v1.GetCallbackStatusRequest\x1a-.gocart.customer.v1.GetCallbackStatusResponse\x12d\n" +
+	"\rListCallbacks\x12(.gocart.customer.v1.ListCallbacksRequest\x1a).gocart.customer.v1.ListCallbacksResponse\x12v\n" +
+	"\x13ProcessBolnaWebhook\x12..gocart.customer.v1.ProcessBolnaWebhookRequest\x1a/.gocart.customer.v1.ProcessBolnaWebhookResponseBNZLgithub.com/marees-godev/GoCart-Server/contracts/protobuf/customer;customerpbb\x06proto3"
 
 var (
 	file_contracts_protobuf_customer_customer_proto_rawDescOnce sync.Once
@@ -339,23 +588,32 @@ func file_contracts_protobuf_customer_customer_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_customer_customer_proto_rawDescData
 }
 
-var file_contracts_protobuf_customer_customer_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_contracts_protobuf_customer_customer_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_contracts_protobuf_customer_customer_proto_goTypes = []any{
-	(*RequestCallbackRequest)(nil),    // 0: gocart.customer.v1.RequestCallbackRequest
-	(*RequestCallbackResponse)(nil),   // 1: gocart.customer.v1.RequestCallbackResponse
-	(*GetCallbackStatusRequest)(nil),  // 2: gocart.customer.v1.GetCallbackStatusRequest
-	(*GetCallbackStatusResponse)(nil), // 3: gocart.customer.v1.GetCallbackStatusResponse
+	(*RequestCallbackRequest)(nil),      // 0: gocart.customer.v1.RequestCallbackRequest
+	(*RequestCallbackResponse)(nil),     // 1: gocart.customer.v1.RequestCallbackResponse
+	(*GetCallbackStatusRequest)(nil),    // 2: gocart.customer.v1.GetCallbackStatusRequest
+	(*GetCallbackStatusResponse)(nil),   // 3: gocart.customer.v1.GetCallbackStatusResponse
+	(*ListCallbacksRequest)(nil),        // 4: gocart.customer.v1.ListCallbacksRequest
+	(*ListCallbacksResponse)(nil),       // 5: gocart.customer.v1.ListCallbacksResponse
+	(*ProcessBolnaWebhookRequest)(nil),  // 6: gocart.customer.v1.ProcessBolnaWebhookRequest
+	(*ProcessBolnaWebhookResponse)(nil), // 7: gocart.customer.v1.ProcessBolnaWebhookResponse
 }
 var file_contracts_protobuf_customer_customer_proto_depIdxs = []int32{
-	0, // 0: gocart.customer.v1.CustomerService.RequestCallback:input_type -> gocart.customer.v1.RequestCallbackRequest
-	2, // 1: gocart.customer.v1.CustomerService.GetCallbackStatus:input_type -> gocart.customer.v1.GetCallbackStatusRequest
-	1, // 2: gocart.customer.v1.CustomerService.RequestCallback:output_type -> gocart.customer.v1.RequestCallbackResponse
-	3, // 3: gocart.customer.v1.CustomerService.GetCallbackStatus:output_type -> gocart.customer.v1.GetCallbackStatusResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: gocart.customer.v1.ListCallbacksResponse.callbacks:type_name -> gocart.customer.v1.GetCallbackStatusResponse
+	0, // 1: gocart.customer.v1.CustomerService.RequestCallback:input_type -> gocart.customer.v1.RequestCallbackRequest
+	2, // 2: gocart.customer.v1.CustomerService.GetCallbackStatus:input_type -> gocart.customer.v1.GetCallbackStatusRequest
+	4, // 3: gocart.customer.v1.CustomerService.ListCallbacks:input_type -> gocart.customer.v1.ListCallbacksRequest
+	6, // 4: gocart.customer.v1.CustomerService.ProcessBolnaWebhook:input_type -> gocart.customer.v1.ProcessBolnaWebhookRequest
+	1, // 5: gocart.customer.v1.CustomerService.RequestCallback:output_type -> gocart.customer.v1.RequestCallbackResponse
+	3, // 6: gocart.customer.v1.CustomerService.GetCallbackStatus:output_type -> gocart.customer.v1.GetCallbackStatusResponse
+	5, // 7: gocart.customer.v1.CustomerService.ListCallbacks:output_type -> gocart.customer.v1.ListCallbacksResponse
+	7, // 8: gocart.customer.v1.CustomerService.ProcessBolnaWebhook:output_type -> gocart.customer.v1.ProcessBolnaWebhookResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_contracts_protobuf_customer_customer_proto_init() }
@@ -369,7 +627,7 @@ func file_contracts_protobuf_customer_customer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_customer_customer_proto_rawDesc), len(file_contracts_protobuf_customer_customer_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

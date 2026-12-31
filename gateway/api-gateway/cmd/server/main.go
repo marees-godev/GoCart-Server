@@ -125,6 +125,7 @@ func main() {
 	gqlHandler := gwGraphQL.NewHandler(gqlSchema, cfg)
 	gqlHandler.RegisterRoutes(app)
 	routes.RegisterNotificationRoutes(app, grpcClients)
+	routes.RegisterCustomerRoutes(app, grpcClients, cfg.BolnaWebhookSecret)
 
 	wsMux := http.NewServeMux()
 	routes.RegisterDeliveryWSRoutes(wsMux, cfg.WS.DeliveryServiceWSURL, cfg.JWT.Secret, grpcClients, cfg.CORS.AllowedOrigins...)

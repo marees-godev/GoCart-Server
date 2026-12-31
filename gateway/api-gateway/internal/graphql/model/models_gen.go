@@ -1871,26 +1871,36 @@ func (e AuthRole) MarshalGQL(w io.Writer) {
 type CallbackStatus string
 
 const (
+	CallbackStatusRequested  CallbackStatus = "REQUESTED"
 	CallbackStatusPending    CallbackStatus = "PENDING"
+	CallbackStatusInitiating CallbackStatus = "INITIATING"
 	CallbackStatusInitiated  CallbackStatus = "INITIATED"
+	CallbackStatusRinging    CallbackStatus = "RINGING"
 	CallbackStatusInProgress CallbackStatus = "IN_PROGRESS"
 	CallbackStatusCompleted  CallbackStatus = "COMPLETED"
 	CallbackStatusFailed     CallbackStatus = "FAILED"
+	CallbackStatusNoAnswer   CallbackStatus = "NO_ANSWER"
+	CallbackStatusBusy       CallbackStatus = "BUSY"
 	CallbackStatusCancelled  CallbackStatus = "CANCELLED"
 )
 
 var AllCallbackStatus = []CallbackStatus{
+	CallbackStatusRequested,
 	CallbackStatusPending,
+	CallbackStatusInitiating,
 	CallbackStatusInitiated,
+	CallbackStatusRinging,
 	CallbackStatusInProgress,
 	CallbackStatusCompleted,
 	CallbackStatusFailed,
+	CallbackStatusNoAnswer,
+	CallbackStatusBusy,
 	CallbackStatusCancelled,
 }
 
 func (e CallbackStatus) IsValid() bool {
 	switch e {
-	case CallbackStatusPending, CallbackStatusInitiated, CallbackStatusInProgress, CallbackStatusCompleted, CallbackStatusFailed, CallbackStatusCancelled:
+	case CallbackStatusRequested, CallbackStatusPending, CallbackStatusInitiating, CallbackStatusInitiated, CallbackStatusRinging, CallbackStatusInProgress, CallbackStatusCompleted, CallbackStatusFailed, CallbackStatusNoAnswer, CallbackStatusBusy, CallbackStatusCancelled:
 		return true
 	}
 	return false

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	customerpb "github.com/marees-godev/GoCart-Server/contracts/protobuf/customer"
+	"github.com/marees-godev/GoCart-Server/services/customer-service/internal/model"
 	"github.com/marees-godev/GoCart-Server/services/customer-service/internal/repository"
 	"github.com/marees-godev/GoCart-Server/services/customer-service/internal/service"
 	"google.golang.org/grpc/codes"
@@ -85,6 +86,57 @@ func (h *CustomerGRPCHandler) GetCallbackStatus(
 		return nil, status.Error(codes.Internal, "failed to fetch callback status")
 	}
 
+	return toCallbackStatusProto(cb), nil
+}
+
+func (h *CustomerGRPCHandler) ListCallbacks(
+	ctx context.Context,
+	req *customerpb.ListCallbacksRequest,
+) (*customerpb.ListCallbacksResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	items, err := h.svc.ListCallbacks(ctx, req.GetUserId(), int(req.GetLimit()), int(req.GetOffset()))
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidUserID) {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+		return nil, status.Error(codes.Internal, "failed to list callbacks")
+	}
+
+	out := make([]*customerpb.GetCallbackStatusResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, toCallbackStatusProto(item))
+	}
+	return &customerpb.ListCallbacksResponse{Callbacks: out}, nil
+}
+
+func (h *CustomerGRPCHandler) ProcessBolnaWebhook(
+	ctx context.Context,
+	req *customerpb.ProcessBolnaWebhookRequest,
+) (*customerpb.ProcessBolnaWebhookResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	res, err := h.svc.ProcessBolnaWebhook(ctx, req.GetExternalCallId(), req.GetStatus(), req.GetTerminationReason())
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidWebhook) {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+		return nil, status.Error(codes.Internal, "failed to process webhook")
+	}
+
+	return &customerpb.ProcessBolnaWebhookResponse{
+		Processed:   res.Processed,
+		Duplicate:   res.Duplicate,
+		UnknownCall: res.UnknownCall,
+		Status:      string(res.Status),
+	}, nil
+}
+
+func toCallbackStatusProto(cb *model.CallbackRequest) *customerpb.GetCallbackStatusResponse {
 	extID := ""
 	if cb.ExternalCallID != nil {
 		extID = *cb.ExternalCallID
@@ -103,5 +155,5 @@ func (h *CustomerGRPCHandler) GetCallbackStatus(
 		ErrorMessage:   errMsg,
 		CreatedAt:      cb.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:      cb.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	}
 }
