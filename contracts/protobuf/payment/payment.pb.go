@@ -1981,6 +1981,102 @@ func (x *ListWalletTransactionsResponse) GetHasMore() bool {
 	return false
 }
 
+type HandleRazorpayWebhookRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Payload       []byte                 `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HandleRazorpayWebhookRequest) Reset() {
+	*x = HandleRazorpayWebhookRequest{}
+	mi := &file_contracts_protobuf_payment_payment_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandleRazorpayWebhookRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandleRazorpayWebhookRequest) ProtoMessage() {}
+
+func (x *HandleRazorpayWebhookRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_payment_payment_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandleRazorpayWebhookRequest.ProtoReflect.Descriptor instead.
+func (*HandleRazorpayWebhookRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_payment_payment_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *HandleRazorpayWebhookRequest) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type HandleRazorpayWebhookResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HandleRazorpayWebhookResponse) Reset() {
+	*x = HandleRazorpayWebhookResponse{}
+	mi := &file_contracts_protobuf_payment_payment_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandleRazorpayWebhookResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandleRazorpayWebhookResponse) ProtoMessage() {}
+
+func (x *HandleRazorpayWebhookResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_protobuf_payment_payment_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandleRazorpayWebhookResponse.ProtoReflect.Descriptor instead.
+func (*HandleRazorpayWebhookResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_protobuf_payment_payment_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *HandleRazorpayWebhookResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *HandleRazorpayWebhookResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 var File_contracts_protobuf_payment_payment_proto protoreflect.FileDescriptor
 
 const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
@@ -2161,7 +2257,12 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	"totalCount\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\x05R\x06offset\x12\x19\n" +
-	"\bhas_more\x18\x05 \x01(\bR\ahasMore2\x91\f\n" +
+	"\bhas_more\x18\x05 \x01(\bR\ahasMore\"8\n" +
+	"\x1cHandleRazorpayWebhookRequest\x12\x18\n" +
+	"\apayload\x18\x01 \x01(\fR\apayload\"S\n" +
+	"\x1dHandleRazorpayWebhookResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage2\x8d\r\n" +
 	"\x0ePaymentService\x12e\n" +
 	"\x0eProcessPayment\x12(.gocart.payment.v1.ProcessPaymentRequest\x1a).gocart.payment.v1.ProcessPaymentResponse\x12Y\n" +
 	"\n" +
@@ -2170,7 +2271,8 @@ const file_contracts_protobuf_payment_payment_proto_rawDesc = "" +
 	"\fCreateRefund\x12&.gocart.payment.v1.CreateRefundRequest\x1a'.gocart.payment.v1.CreateRefundResponse\x12b\n" +
 	"\rCancelPayment\x12'.gocart.payment.v1.CancelPaymentRequest\x1a(.gocart.payment.v1.CancelPaymentResponse\x12z\n" +
 	"\x15GetRefundsByPaymentID\x12/.gocart.payment.v1.GetRefundsByPaymentIDRequest\x1a0.gocart.payment.v1.GetRefundsByPaymentIDResponse\x12b\n" +
-	"\rVerifyPayment\x12'.gocart.payment.v1.VerifyPaymentRequest\x1a(.gocart.payment.v1.VerifyPaymentResponse\x12Y\n" +
+	"\rVerifyPayment\x12'.gocart.payment.v1.VerifyPaymentRequest\x1a(.gocart.payment.v1.VerifyPaymentResponse\x12z\n" +
+	"\x15HandleRazorpayWebhook\x12/.gocart.payment.v1.HandleRazorpayWebhookRequest\x1a0.gocart.payment.v1.HandleRazorpayWebhookResponse\x12Y\n" +
 	"\fCreateWallet\x12&.gocart.payment.v1.CreateWalletRequest\x1a!.gocart.payment.v1.WalletResponse\x12S\n" +
 	"\tGetWallet\x12#.gocart.payment.v1.GetWalletRequest\x1a!.gocart.payment.v1.WalletResponse\x12c\n" +
 	"\x11GetWalletByUserID\x12+.gocart.payment.v1.GetWalletByUserIDRequest\x1a!.gocart.payment.v1.WalletResponse\x12a\n" +
@@ -2192,7 +2294,7 @@ func file_contracts_protobuf_payment_payment_proto_rawDescGZIP() []byte {
 	return file_contracts_protobuf_payment_payment_proto_rawDescData
 }
 
-var file_contracts_protobuf_payment_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_contracts_protobuf_payment_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_contracts_protobuf_payment_payment_proto_goTypes = []any{
 	(*Payment)(nil),                        // 0: gocart.payment.v1.Payment
 	(*ProcessPaymentRequest)(nil),          // 1: gocart.payment.v1.ProcessPaymentRequest
@@ -2220,6 +2322,8 @@ var file_contracts_protobuf_payment_payment_proto_goTypes = []any{
 	(*WalletBalanceResponse)(nil),          // 23: gocart.payment.v1.WalletBalanceResponse
 	(*ListWalletTransactionsRequest)(nil),  // 24: gocart.payment.v1.ListWalletTransactionsRequest
 	(*ListWalletTransactionsResponse)(nil), // 25: gocart.payment.v1.ListWalletTransactionsResponse
+	(*HandleRazorpayWebhookRequest)(nil),   // 26: gocart.payment.v1.HandleRazorpayWebhookRequest
+	(*HandleRazorpayWebhookResponse)(nil),  // 27: gocart.payment.v1.HandleRazorpayWebhookResponse
 }
 var file_contracts_protobuf_payment_payment_proto_depIdxs = []int32{
 	0,  // 0: gocart.payment.v1.ProcessPaymentResponse.payment:type_name -> gocart.payment.v1.Payment
@@ -2238,31 +2342,33 @@ var file_contracts_protobuf_payment_payment_proto_depIdxs = []int32{
 	8,  // 13: gocart.payment.v1.PaymentService.CancelPayment:input_type -> gocart.payment.v1.CancelPaymentRequest
 	13, // 14: gocart.payment.v1.PaymentService.GetRefundsByPaymentID:input_type -> gocart.payment.v1.GetRefundsByPaymentIDRequest
 	10, // 15: gocart.payment.v1.PaymentService.VerifyPayment:input_type -> gocart.payment.v1.VerifyPaymentRequest
-	17, // 16: gocart.payment.v1.PaymentService.CreateWallet:input_type -> gocart.payment.v1.CreateWalletRequest
-	18, // 17: gocart.payment.v1.PaymentService.GetWallet:input_type -> gocart.payment.v1.GetWalletRequest
-	19, // 18: gocart.payment.v1.PaymentService.GetWalletByUserID:input_type -> gocart.payment.v1.GetWalletByUserIDRequest
-	20, // 19: gocart.payment.v1.PaymentService.ActivateWallet:input_type -> gocart.payment.v1.UpdateWalletStatusRequest
-	20, // 20: gocart.payment.v1.PaymentService.DeactivateWallet:input_type -> gocart.payment.v1.UpdateWalletStatusRequest
-	21, // 21: gocart.payment.v1.PaymentService.CreditWallet:input_type -> gocart.payment.v1.UpdateWalletBalanceRequest
-	21, // 22: gocart.payment.v1.PaymentService.DebitWallet:input_type -> gocart.payment.v1.UpdateWalletBalanceRequest
-	24, // 23: gocart.payment.v1.PaymentService.ListWalletTransactions:input_type -> gocart.payment.v1.ListWalletTransactionsRequest
-	2,  // 24: gocart.payment.v1.PaymentService.ProcessPayment:output_type -> gocart.payment.v1.ProcessPaymentResponse
-	5,  // 25: gocart.payment.v1.PaymentService.GetPayment:output_type -> gocart.payment.v1.GetPaymentResponse
-	5,  // 26: gocart.payment.v1.PaymentService.GetPaymentByOrderID:output_type -> gocart.payment.v1.GetPaymentResponse
-	7,  // 27: gocart.payment.v1.PaymentService.CreateRefund:output_type -> gocart.payment.v1.CreateRefundResponse
-	9,  // 28: gocart.payment.v1.PaymentService.CancelPayment:output_type -> gocart.payment.v1.CancelPaymentResponse
-	14, // 29: gocart.payment.v1.PaymentService.GetRefundsByPaymentID:output_type -> gocart.payment.v1.GetRefundsByPaymentIDResponse
-	11, // 30: gocart.payment.v1.PaymentService.VerifyPayment:output_type -> gocart.payment.v1.VerifyPaymentResponse
-	22, // 31: gocart.payment.v1.PaymentService.CreateWallet:output_type -> gocart.payment.v1.WalletResponse
-	22, // 32: gocart.payment.v1.PaymentService.GetWallet:output_type -> gocart.payment.v1.WalletResponse
-	22, // 33: gocart.payment.v1.PaymentService.GetWalletByUserID:output_type -> gocart.payment.v1.WalletResponse
-	22, // 34: gocart.payment.v1.PaymentService.ActivateWallet:output_type -> gocart.payment.v1.WalletResponse
-	22, // 35: gocart.payment.v1.PaymentService.DeactivateWallet:output_type -> gocart.payment.v1.WalletResponse
-	23, // 36: gocart.payment.v1.PaymentService.CreditWallet:output_type -> gocart.payment.v1.WalletBalanceResponse
-	23, // 37: gocart.payment.v1.PaymentService.DebitWallet:output_type -> gocart.payment.v1.WalletBalanceResponse
-	25, // 38: gocart.payment.v1.PaymentService.ListWalletTransactions:output_type -> gocart.payment.v1.ListWalletTransactionsResponse
-	24, // [24:39] is the sub-list for method output_type
-	9,  // [9:24] is the sub-list for method input_type
+	26, // 16: gocart.payment.v1.PaymentService.HandleRazorpayWebhook:input_type -> gocart.payment.v1.HandleRazorpayWebhookRequest
+	17, // 17: gocart.payment.v1.PaymentService.CreateWallet:input_type -> gocart.payment.v1.CreateWalletRequest
+	18, // 18: gocart.payment.v1.PaymentService.GetWallet:input_type -> gocart.payment.v1.GetWalletRequest
+	19, // 19: gocart.payment.v1.PaymentService.GetWalletByUserID:input_type -> gocart.payment.v1.GetWalletByUserIDRequest
+	20, // 20: gocart.payment.v1.PaymentService.ActivateWallet:input_type -> gocart.payment.v1.UpdateWalletStatusRequest
+	20, // 21: gocart.payment.v1.PaymentService.DeactivateWallet:input_type -> gocart.payment.v1.UpdateWalletStatusRequest
+	21, // 22: gocart.payment.v1.PaymentService.CreditWallet:input_type -> gocart.payment.v1.UpdateWalletBalanceRequest
+	21, // 23: gocart.payment.v1.PaymentService.DebitWallet:input_type -> gocart.payment.v1.UpdateWalletBalanceRequest
+	24, // 24: gocart.payment.v1.PaymentService.ListWalletTransactions:input_type -> gocart.payment.v1.ListWalletTransactionsRequest
+	2,  // 25: gocart.payment.v1.PaymentService.ProcessPayment:output_type -> gocart.payment.v1.ProcessPaymentResponse
+	5,  // 26: gocart.payment.v1.PaymentService.GetPayment:output_type -> gocart.payment.v1.GetPaymentResponse
+	5,  // 27: gocart.payment.v1.PaymentService.GetPaymentByOrderID:output_type -> gocart.payment.v1.GetPaymentResponse
+	7,  // 28: gocart.payment.v1.PaymentService.CreateRefund:output_type -> gocart.payment.v1.CreateRefundResponse
+	9,  // 29: gocart.payment.v1.PaymentService.CancelPayment:output_type -> gocart.payment.v1.CancelPaymentResponse
+	14, // 30: gocart.payment.v1.PaymentService.GetRefundsByPaymentID:output_type -> gocart.payment.v1.GetRefundsByPaymentIDResponse
+	11, // 31: gocart.payment.v1.PaymentService.VerifyPayment:output_type -> gocart.payment.v1.VerifyPaymentResponse
+	27, // 32: gocart.payment.v1.PaymentService.HandleRazorpayWebhook:output_type -> gocart.payment.v1.HandleRazorpayWebhookResponse
+	22, // 33: gocart.payment.v1.PaymentService.CreateWallet:output_type -> gocart.payment.v1.WalletResponse
+	22, // 34: gocart.payment.v1.PaymentService.GetWallet:output_type -> gocart.payment.v1.WalletResponse
+	22, // 35: gocart.payment.v1.PaymentService.GetWalletByUserID:output_type -> gocart.payment.v1.WalletResponse
+	22, // 36: gocart.payment.v1.PaymentService.ActivateWallet:output_type -> gocart.payment.v1.WalletResponse
+	22, // 37: gocart.payment.v1.PaymentService.DeactivateWallet:output_type -> gocart.payment.v1.WalletResponse
+	23, // 38: gocart.payment.v1.PaymentService.CreditWallet:output_type -> gocart.payment.v1.WalletBalanceResponse
+	23, // 39: gocart.payment.v1.PaymentService.DebitWallet:output_type -> gocart.payment.v1.WalletBalanceResponse
+	25, // 40: gocart.payment.v1.PaymentService.ListWalletTransactions:output_type -> gocart.payment.v1.ListWalletTransactionsResponse
+	25, // [25:41] is the sub-list for method output_type
+	9,  // [9:25] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -2279,7 +2385,7 @@ func file_contracts_protobuf_payment_payment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_protobuf_payment_payment_proto_rawDesc), len(file_contracts_protobuf_payment_payment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -218,6 +218,19 @@ func (s *PaymentGRPCServer) VerifyPayment(ctx context.Context, req *paymentpb.Ve
 	}, nil
 }
 
+func (s *PaymentGRPCServer) HandleRazorpayWebhook(ctx context.Context, req *paymentpb.HandleRazorpayWebhookRequest) (*paymentpb.HandleRazorpayWebhookResponse, error) {
+	if req == nil || len(req.Payload) == 0 {
+		return nil, grpcclient.MapAppErrorToGRPC(appErrors.BadRequest("webhook payload cannot be empty"))
+	}
+	if err := s.paymentService.HandleRazorpayWebhook(ctx, req.Payload); err != nil {
+		return nil, grpcclient.MapAppErrorToGRPC(err)
+	}
+	return &paymentpb.HandleRazorpayWebhookResponse{
+		Success: true,
+		Message: "webhook processed successfully",
+	}, nil
+}
+
 func mapModelToProtoPayment(p *model.Payment) *paymentpb.Payment {
 	if p == nil {
 		return nil

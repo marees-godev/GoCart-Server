@@ -26,6 +26,7 @@ const (
 	PaymentService_CancelPayment_FullMethodName          = "/gocart.payment.v1.PaymentService/CancelPayment"
 	PaymentService_GetRefundsByPaymentID_FullMethodName  = "/gocart.payment.v1.PaymentService/GetRefundsByPaymentID"
 	PaymentService_VerifyPayment_FullMethodName          = "/gocart.payment.v1.PaymentService/VerifyPayment"
+	PaymentService_HandleRazorpayWebhook_FullMethodName  = "/gocart.payment.v1.PaymentService/HandleRazorpayWebhook"
 	PaymentService_CreateWallet_FullMethodName           = "/gocart.payment.v1.PaymentService/CreateWallet"
 	PaymentService_GetWallet_FullMethodName              = "/gocart.payment.v1.PaymentService/GetWallet"
 	PaymentService_GetWalletByUserID_FullMethodName      = "/gocart.payment.v1.PaymentService/GetWalletByUserID"
@@ -47,6 +48,7 @@ type PaymentServiceClient interface {
 	CancelPayment(ctx context.Context, in *CancelPaymentRequest, opts ...grpc.CallOption) (*CancelPaymentResponse, error)
 	GetRefundsByPaymentID(ctx context.Context, in *GetRefundsByPaymentIDRequest, opts ...grpc.CallOption) (*GetRefundsByPaymentIDResponse, error)
 	VerifyPayment(ctx context.Context, in *VerifyPaymentRequest, opts ...grpc.CallOption) (*VerifyPaymentResponse, error)
+	HandleRazorpayWebhook(ctx context.Context, in *HandleRazorpayWebhookRequest, opts ...grpc.CallOption) (*HandleRazorpayWebhookResponse, error)
 	// Wallet management RPCs
 	CreateWallet(ctx context.Context, in *CreateWalletRequest, opts ...grpc.CallOption) (*WalletResponse, error)
 	GetWallet(ctx context.Context, in *GetWalletRequest, opts ...grpc.CallOption) (*WalletResponse, error)
@@ -130,6 +132,16 @@ func (c *paymentServiceClient) VerifyPayment(ctx context.Context, in *VerifyPaym
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(VerifyPaymentResponse)
 	err := c.cc.Invoke(ctx, PaymentService_VerifyPayment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentServiceClient) HandleRazorpayWebhook(ctx context.Context, in *HandleRazorpayWebhookRequest, opts ...grpc.CallOption) (*HandleRazorpayWebhookResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HandleRazorpayWebhookResponse)
+	err := c.cc.Invoke(ctx, PaymentService_HandleRazorpayWebhook_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +239,7 @@ type PaymentServiceServer interface {
 	CancelPayment(context.Context, *CancelPaymentRequest) (*CancelPaymentResponse, error)
 	GetRefundsByPaymentID(context.Context, *GetRefundsByPaymentIDRequest) (*GetRefundsByPaymentIDResponse, error)
 	VerifyPayment(context.Context, *VerifyPaymentRequest) (*VerifyPaymentResponse, error)
+	HandleRazorpayWebhook(context.Context, *HandleRazorpayWebhookRequest) (*HandleRazorpayWebhookResponse, error)
 	// Wallet management RPCs
 	CreateWallet(context.Context, *CreateWalletRequest) (*WalletResponse, error)
 	GetWallet(context.Context, *GetWalletRequest) (*WalletResponse, error)
@@ -266,6 +279,9 @@ func (UnimplementedPaymentServiceServer) GetRefundsByPaymentID(context.Context, 
 }
 func (UnimplementedPaymentServiceServer) VerifyPayment(context.Context, *VerifyPaymentRequest) (*VerifyPaymentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyPayment not implemented")
+}
+func (UnimplementedPaymentServiceServer) HandleRazorpayWebhook(context.Context, *HandleRazorpayWebhookRequest) (*HandleRazorpayWebhookResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method HandleRazorpayWebhook not implemented")
 }
 func (UnimplementedPaymentServiceServer) CreateWallet(context.Context, *CreateWalletRequest) (*WalletResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateWallet not implemented")
@@ -434,6 +450,24 @@ func _PaymentService_VerifyPayment_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PaymentServiceServer).VerifyPayment(ctx, req.(*VerifyPaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentService_HandleRazorpayWebhook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HandleRazorpayWebhookRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServiceServer).HandleRazorpayWebhook(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentService_HandleRazorpayWebhook_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServiceServer).HandleRazorpayWebhook(ctx, req.(*HandleRazorpayWebhookRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -616,6 +650,10 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyPayment",
 			Handler:    _PaymentService_VerifyPayment_Handler,
+		},
+		{
+			MethodName: "HandleRazorpayWebhook",
+			Handler:    _PaymentService_HandleRazorpayWebhook_Handler,
 		},
 		{
 			MethodName: "CreateWallet",

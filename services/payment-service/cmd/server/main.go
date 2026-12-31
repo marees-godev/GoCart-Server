@@ -238,10 +238,6 @@ func main() {
 	paymentHandler := handler.NewPaymentHandler(paymentRepo, paymentGW, gwConfig, log, orderClient)
 	paymentHandler.RegisterRoutes(app)
 
-	// Webhook endpoints
-	webhookHandler := handler.NewWebhookHandler(paymentService, gwConfig.RazorpayWebhookSecret)
-	webhookHandler.RegisterRoutes(app)
-
 	go func() {
 		log.Info("HTTP service listening", "service", cfg.App.Name, "port", cfg.HTTP.Port)
 		if err := app.Listen(fmt.Sprintf(":%s", cfg.HTTP.Port)); err != nil {

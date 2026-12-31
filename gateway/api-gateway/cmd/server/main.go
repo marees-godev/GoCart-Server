@@ -125,6 +125,7 @@ func main() {
 	gqlHandler := gwGraphQL.NewHandler(gqlSchema, cfg)
 	gqlHandler.RegisterRoutes(app)
 	routes.RegisterNotificationRoutes(app, grpcClients)
+	routes.RegisterPaymentRoutes(app, clientMgr.PaymentClient, cfg.RazorpayWebhookSecret)
 
 	wsMux := http.NewServeMux()
 	routes.RegisterDeliveryWSRoutes(wsMux, cfg.WS.DeliveryServiceWSURL, cfg.JWT.Secret, grpcClients, cfg.CORS.AllowedOrigins...)

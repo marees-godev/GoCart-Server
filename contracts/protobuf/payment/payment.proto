@@ -12,6 +12,7 @@ service PaymentService {
   rpc CancelPayment(CancelPaymentRequest) returns (CancelPaymentResponse);
   rpc GetRefundsByPaymentID(GetRefundsByPaymentIDRequest) returns (GetRefundsByPaymentIDResponse);
   rpc VerifyPayment(VerifyPaymentRequest) returns (VerifyPaymentResponse);
+  rpc HandleRazorpayWebhook(HandleRazorpayWebhookRequest) returns (HandleRazorpayWebhookResponse);
 
   // Wallet management RPCs
   rpc CreateWallet(CreateWalletRequest) returns (WalletResponse);
@@ -228,5 +229,14 @@ message ListWalletTransactionsResponse {
   int32 limit = 3;
   int32 offset = 4;
   bool has_more = 5;
+}
+
+message HandleRazorpayWebhookRequest {
+  bytes payload = 1;
+}
+
+message HandleRazorpayWebhookResponse {
+  bool success = 1;
+  string message = 2;
 }
 

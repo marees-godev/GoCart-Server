@@ -34,6 +34,7 @@ type Config struct {
 	GraphQLIntrospectionEnabled bool
 	AdminAPIKey                 string
 	AdminUserID                 string
+	RazorpayWebhookSecret       string
 }
 
 type AppConfig struct {
@@ -230,6 +231,7 @@ func LoadEnv() *Config {
 		GraphQLIntrospectionEnabled: introEnabled,
 		AdminAPIKey:                 GetEnv("ADMIN_KEY", GetEnv("ADMIN_API_KEY", "")),
 		AdminUserID:                 GetEnv("ADMIN_USER_ID", "admin"),
+		RazorpayWebhookSecret:       GetEnv("RAZORPAY_WEBHOOK_SECRET", ""),
 		Google: GoogleConfig{
 			ClientID:     GetEnv("GOOGLE_CLIENT_ID", ""),
 			ClientSecret: GetEnv("GOOGLE_CLIENT_SECRET", ""),
