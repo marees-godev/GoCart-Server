@@ -1,9 +1,14 @@
 enum CallbackStatus {
+  REQUESTED
   PENDING
+  INITIATING
   INITIATED
+  RINGING
   IN_PROGRESS
   COMPLETED
   FAILED
+  NO_ANSWER
+  BUSY
   CANCELLED
 }
 
@@ -28,6 +33,7 @@ type CallbackDetails {
 
 extend type Query {
   getCallbackStatus(callbackId: ID!): CallbackDetails!
+  getMyCallbacks(limit: Int, offset: Int): [CallbackDetails!]!
 }
 
 extend type Mutation {

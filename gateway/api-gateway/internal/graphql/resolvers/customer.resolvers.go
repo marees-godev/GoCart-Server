@@ -69,11 +69,55 @@ func (r *queryResolver) GetCallbackStatus(ctx context.Context, callbackID string
 		return nil, grpcclient.TranslateGRPCError(err)
 	}
 
+	return mapCallbackDetails(res), nil
+}
+
+// GetMyCallbacks is the resolver for the getMyCallbacks field.
+func (r *queryResolver) GetMyCallbacks(ctx context.Context, limit *int, offset *int) ([]*model.CallbackDetails, error) {
+	if r.Clients == nil || r.Clients.CustomerClient == nil {
+		return nil, appErrors.ServiceUnavailable("customer service is unavailable")
+	}
+
+	userID := strings.TrimSpace(getAuthUserIDFromCtx(ctx))
+	if userID == "" {
+		return nil, appErrors.Unauthorized("authentication required")
+	}
+
+	var lim, off int32
+	if limit != nil {
+		lim = int32(*limit)
+	}
+	if offset != nil {
+		off = int32(*offset)
+	}
+
+	res, err := r.Clients.CustomerClient.ListCallbacks(ctx, &customerpb.ListCallbacksRequest{
+		UserId: userID,
+		Limit:  lim,
+		Offset: off,
+	})
+	if err != nil {
+		return nil, grpcclient.TranslateGRPCError(err)
+	}
+
+	items := make([]*model.CallbackDetails, 0, len(res.GetCallbacks()))
+	for _, cb := range res.GetCallbacks() {
+		items = append(items, mapCallbackDetails(cb))
+	}
+	return items, nil
+}
+
+// !!! WARNING !!!
+// The code below was going to be deleted when updating resolvers. It has been copied here so you have
+// one last chance to move it out of harms way if you want. There are two reasons this happens:
+//   - When renaming or deleting a resolver the old code will be put in here. You can safely delete
+//     it when you're done.
+//   - You have helper methods in this file. Move them out to keep these resolver files clean.
+func mapCallbackDetails(res *customerpb.GetCallbackStatusResponse) *model.CallbackDetails {
 	var errMsg *string
 	if msg := strings.TrimSpace(res.GetErrorMessage()); msg != "" {
 		errMsg = &msg
 	}
-
 	return &model.CallbackDetails{
 		CallbackID:   res.GetCallbackId(),
 		PhoneNumber:  res.GetPhoneNumber(),
@@ -81,5 +125,5 @@ func (r *queryResolver) GetCallbackStatus(ctx context.Context, callbackID string
 		ErrorMessage: errMsg,
 		CreatedAt:    res.GetCreatedAt(),
 		UpdatedAt:    res.GetUpdatedAt(),
-	}, nil
+	}
 }

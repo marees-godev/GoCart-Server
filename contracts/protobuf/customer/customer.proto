@@ -7,6 +7,8 @@ option go_package = "github.com/marees-godev/GoCart-Server/contracts/protobuf/cu
 service CustomerService {
   rpc RequestCallback (RequestCallbackRequest) returns (RequestCallbackResponse);
   rpc GetCallbackStatus (GetCallbackStatusRequest) returns (GetCallbackStatusResponse);
+  rpc ListCallbacks (ListCallbacksRequest) returns (ListCallbacksResponse);
+  rpc ProcessBolnaWebhook (ProcessBolnaWebhookRequest) returns (ProcessBolnaWebhookResponse);
 }
 
 message RequestCallbackRequest {
@@ -35,4 +37,27 @@ message GetCallbackStatusResponse {
   string error_message = 6;
   string created_at = 7;
   string updated_at = 8;
+}
+
+message ListCallbacksRequest {
+  string user_id = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message ListCallbacksResponse {
+  repeated GetCallbackStatusResponse callbacks = 1;
+}
+
+message ProcessBolnaWebhookRequest {
+  string external_call_id = 1;
+  string status = 2;
+  string termination_reason = 3;
+}
+
+message ProcessBolnaWebhookResponse {
+  bool processed = 1;
+  bool duplicate = 2;
+  bool unknown_call = 3;
+  string status = 4;
 }

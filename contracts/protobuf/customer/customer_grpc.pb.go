@@ -19,8 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CustomerService_RequestCallback_FullMethodName   = "/gocart.customer.v1.CustomerService/RequestCallback"
-	CustomerService_GetCallbackStatus_FullMethodName = "/gocart.customer.v1.CustomerService/GetCallbackStatus"
+	CustomerService_RequestCallback_FullMethodName     = "/gocart.customer.v1.CustomerService/RequestCallback"
+	CustomerService_GetCallbackStatus_FullMethodName   = "/gocart.customer.v1.CustomerService/GetCallbackStatus"
+	CustomerService_ListCallbacks_FullMethodName       = "/gocart.customer.v1.CustomerService/ListCallbacks"
+	CustomerService_ProcessBolnaWebhook_FullMethodName = "/gocart.customer.v1.CustomerService/ProcessBolnaWebhook"
 )
 
 // CustomerServiceClient is the client API for CustomerService service.
@@ -29,6 +31,8 @@ const (
 type CustomerServiceClient interface {
 	RequestCallback(ctx context.Context, in *RequestCallbackRequest, opts ...grpc.CallOption) (*RequestCallbackResponse, error)
 	GetCallbackStatus(ctx context.Context, in *GetCallbackStatusRequest, opts ...grpc.CallOption) (*GetCallbackStatusResponse, error)
+	ListCallbacks(ctx context.Context, in *ListCallbacksRequest, opts ...grpc.CallOption) (*ListCallbacksResponse, error)
+	ProcessBolnaWebhook(ctx context.Context, in *ProcessBolnaWebhookRequest, opts ...grpc.CallOption) (*ProcessBolnaWebhookResponse, error)
 }
 
 type customerServiceClient struct {
@@ -59,12 +63,34 @@ func (c *customerServiceClient) GetCallbackStatus(ctx context.Context, in *GetCa
 	return out, nil
 }
 
+func (c *customerServiceClient) ListCallbacks(ctx context.Context, in *ListCallbacksRequest, opts ...grpc.CallOption) (*ListCallbacksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCallbacksResponse)
+	err := c.cc.Invoke(ctx, CustomerService_ListCallbacks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *customerServiceClient) ProcessBolnaWebhook(ctx context.Context, in *ProcessBolnaWebhookRequest, opts ...grpc.CallOption) (*ProcessBolnaWebhookResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ProcessBolnaWebhookResponse)
+	err := c.cc.Invoke(ctx, CustomerService_ProcessBolnaWebhook_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CustomerServiceServer is the server API for CustomerService service.
 // All implementations must embed UnimplementedCustomerServiceServer
 // for forward compatibility.
 type CustomerServiceServer interface {
 	RequestCallback(context.Context, *RequestCallbackRequest) (*RequestCallbackResponse, error)
 	GetCallbackStatus(context.Context, *GetCallbackStatusRequest) (*GetCallbackStatusResponse, error)
+	ListCallbacks(context.Context, *ListCallbacksRequest) (*ListCallbacksResponse, error)
+	ProcessBolnaWebhook(context.Context, *ProcessBolnaWebhookRequest) (*ProcessBolnaWebhookResponse, error)
 	mustEmbedUnimplementedCustomerServiceServer()
 }
 
@@ -80,6 +106,12 @@ func (UnimplementedCustomerServiceServer) RequestCallback(context.Context, *Requ
 }
 func (UnimplementedCustomerServiceServer) GetCallbackStatus(context.Context, *GetCallbackStatusRequest) (*GetCallbackStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCallbackStatus not implemented")
+}
+func (UnimplementedCustomerServiceServer) ListCallbacks(context.Context, *ListCallbacksRequest) (*ListCallbacksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCallbacks not implemented")
+}
+func (UnimplementedCustomerServiceServer) ProcessBolnaWebhook(context.Context, *ProcessBolnaWebhookRequest) (*ProcessBolnaWebhookResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ProcessBolnaWebhook not implemented")
 }
 func (UnimplementedCustomerServiceServer) mustEmbedUnimplementedCustomerServiceServer() {}
 func (UnimplementedCustomerServiceServer) testEmbeddedByValue()                         {}
@@ -138,6 +170,42 @@ func _CustomerService_GetCallbackStatus_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CustomerService_ListCallbacks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCallbacksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CustomerServiceServer).ListCallbacks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CustomerService_ListCallbacks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CustomerServiceServer).ListCallbacks(ctx, req.(*ListCallbacksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CustomerService_ProcessBolnaWebhook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProcessBolnaWebhookRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CustomerServiceServer).ProcessBolnaWebhook(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CustomerService_ProcessBolnaWebhook_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CustomerServiceServer).ProcessBolnaWebhook(ctx, req.(*ProcessBolnaWebhookRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CustomerService_ServiceDesc is the grpc.ServiceDesc for CustomerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +220,14 @@ var CustomerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCallbackStatus",
 			Handler:    _CustomerService_GetCallbackStatus_Handler,
+		},
+		{
+			MethodName: "ListCallbacks",
+			Handler:    _CustomerService_ListCallbacks_Handler,
+		},
+		{
+			MethodName: "ProcessBolnaWebhook",
+			Handler:    _CustomerService_ProcessBolnaWebhook_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
