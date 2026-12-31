@@ -81,7 +81,7 @@ func (s *stubRepo) RecordWebhookAndUpdateStatus(
 		return repository.WebhookUpdateResult{Duplicate: true, Status: cur}, nil
 	}
 	s.seenEvents[key] = true
-	if s.created != nil && !s.created.Status.IsTerminal() {
+	if s.created != nil && s.created.Status.CanTransitionTo(newStatus) {
 		s.created.Status = newStatus
 	}
 	cur := newStatus
@@ -228,6 +228,16 @@ func TestProcessBolnaWebhook_StatusMappingAndIdempotency(t *testing.T) {
 	dup, err := svc.ProcessBolnaWebhook(context.Background(), "exec-1", "ringing", "")
 	if err != nil || !dup.Duplicate {
 		t.Fatalf("expected duplicate=true, got %+v err=%v", dup, err)
+	}
+
+	// Out-of-order status (ringing after in-progress) should not move backwards.
+	inProg, err := svc.ProcessBolnaWebhook(context.Background(), "exec-1", "in-progress", "")
+	if err != nil || inProg.Status != model.CallbackStatusInProgress {
+		t.Fatalf("expected IN_PROGRESS, got %+v err=%v", inProg, err)
+	}
+	backward, err := svc.ProcessBolnaWebhook(context.Background(), "exec-1", "queued", "")
+	if err != nil || backward.Status != model.CallbackStatusInProgress {
+		t.Fatalf("expected status to remain IN_PROGRESS, got %+v err=%v", backward, err)
 	}
 
 	// Terminal status completed.

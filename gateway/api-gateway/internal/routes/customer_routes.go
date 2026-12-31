@@ -59,11 +59,17 @@ func RegisterCustomerRoutes(app *fiber.App, grpcClients *gatewayGRPC.Clients, we
 			})
 		}
 
+		if resp.GetUnknownCall() {
+			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+				"error": "callback reference not found yet",
+			})
+		}
+
 		return c.Status(fiber.StatusOK).JSON(fiber.Map{
 			"received":     true,
 			"processed":    resp.GetProcessed(),
 			"duplicate":    resp.GetDuplicate(),
-			"unknown_call": resp.GetUnknownCall(),
+			"unknown_call": false,
 			"status":       resp.GetStatus(),
 		})
 	})
@@ -74,9 +80,6 @@ func isValidBolnaSecret(c *fiber.Ctx, expected string) bool {
 		return false
 	}
 	provided := strings.TrimSpace(c.Get("x-bolna-secret"))
-	if provided == "" {
-		provided = strings.TrimSpace(c.Query("token"))
-	}
 	if len(provided) != len(expected) {
 		return false
 	}

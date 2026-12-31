@@ -64,7 +64,7 @@ func (r *pgCallbackRepository) CreateIfNoRecentOrActiveCallback(
 			FROM callback_requests
 			WHERE user_id = $1
 			  AND (
-				status IN ('PENDING', 'REQUESTED', 'INITIATING', 'RINGING', 'IN_PROGRESS')
+				status IN ('PENDING', 'REQUESTED', 'INITIATING', 'INITIATED', 'RINGING', 'IN_PROGRESS')
 				OR (created_at >= $2 AND status NOT IN ('FAILED', 'NO_ANSWER', 'BUSY', 'CANCELLED'))
 			  )
 		)
@@ -243,7 +243,7 @@ func (r *pgCallbackRepository) RecordWebhookAndUpdateStatus(
 	}
 
 	finalStatus := currentStatus
-	if !currentStatus.IsTerminal() {
+	if currentStatus.CanTransitionTo(newStatus) {
 		updateQuery := `
 			UPDATE callback_requests
 			SET status = $2,
